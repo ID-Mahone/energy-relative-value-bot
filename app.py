@@ -7,7 +7,6 @@ st.set_page_config(page_title="Energy RV Bot Control Center", layout="wide")
 st.title("⚡ Energy Relative Value Trading Bot Control Center")
 st.markdown("---")
 
-# 1. Signale & Stress Index laden
 signals_file = PROCESSED_DATA_DIR / "market_signals.csv"
 orders_file = PROCESSED_DATA_DIR / "paper_orders.csv"
 
@@ -26,10 +25,9 @@ if signals_file.exists():
 else:
     st.warning("Keine Signal-Daten gefunden. Bitte zuerst main.py ausführen.")
 
-# 2. Paper Orders anzeigen
 st.subheader("📜 Ausgeführte Paper-Trading Orders")
 if orders_file.exists():
     df_orders = pd.read_csv(orders_file)
-    st.dataframe(df_orders, use_container_width=True)
+    st.dataframe(df_orders, width="stretch")
 else:
     st.info("Noch keine Paper-Orders in paper_orders.csv verzeichnet.")
