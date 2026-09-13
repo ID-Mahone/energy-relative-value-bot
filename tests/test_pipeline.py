@@ -1,0 +1,55 @@
+import pytest
+import pandas as pd
+import numpy as np
+from src.features.signals import SignalEngine
+from src.features.stress_index import CompositeEnergyStressIndex
+from src.execution.broker import PaperBroker
+
+@pytest.fixture
+def dummy_market_data():
+    """Generiert kontrollierte Testdaten für Vorhersagbarkeit."""
+    dates = pd.date_range(start="2026-01-01", periods=48, freq="h")
+    wind = np.random.uniform(1000, 5000, 48)
+    solar = np.random.uniform(0, 2000, 48)
+    load = np.random.uniform(8000, 12000, 48)
+    res_load = load - (wind + solar)
+    
+    return pd.DataFrame({
+        "timestamp": dates,
+        "wind_mw": wind,
+        "solar_mw": solar,
+        "load_mw": load,
+        "residual_load_mw": res_load,
+        "gas_price_eur_mwh": [35.0] * 48,
+        "co2_price_eur_ton": [70.0] * 48,
+        "power_price_eur_mwh": np.random.uniform(40, 90, 48)
+    })
+
+def test_clean_spark_spread_calculation(dummy_market_data):
+    engine = SignalEngine()
+    df_res = engine.process_data(dummy_market_data)
+    
+    assert "clean_spark_spread" in df_res.columns
+    assert "css_zscore" in df_res.columns
+    assert not df_res["clean_spark_spread"].isnull().any()
+
+def test_composite_stress_index(dummy_market_data):
+    engine = SignalEngine()
+    df_sig = engine.process_data(dummy_market_data)
+    
+    indexer = CompositeEnergyStressIndex()
+    df_out = indexer.calculate_stress_index(df_sig)
+    
+    assert "energy_stress_score" in df_out.columns
+    assert isinstance(df_out["energy_stress_score"].iloc[-1], (float, np.floating))
+
+def test_paper_broker_order_execution(tmp_path):
+    broker = PaperBroker(initial_capital=100000.0, stop_loss_pct=0.02, take_profit_pct=0.04)
+    broker.orders_file = tmp_path / "test_orders.csv"
+
+    order = broker.execute_order(stock="RWE.DE", action="BUY", current_price=50.0, leverage=1.0)
+
+    assert order["shares"] == 200.0
+    assert order["stop_loss_price"] == 49.0
+    assert order["take_profit_price"] == 52.0
+    assert broker.orders_file.exists()
