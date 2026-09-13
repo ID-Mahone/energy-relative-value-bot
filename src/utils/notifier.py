@@ -1,49 +1,47 @@
+import os
 import logging
 import requests
-from typing import Optional
+from dotenv import load_dotenv
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+load_dotenv()
 
 class TradeNotifier:
-    """Sendet Trading-Signale und System-Alerts via Telegram oder Konsole."""
+    """Sendet Echtzeit-Trading-Alerts via Telegram API."""
 
-    def __init__(self, bot_token: Optional[str] = None, chat_id: Optional[str] = None):
-        self.bot_token = bot_token
-        self.chat_id = chat_id
+    def __init__(self):
+        self.bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
+        self.chat_id = os.getenv("TELEGRAM_CHAT_ID")
 
-    def send_trade_alert(self, stock: str, action: str, leverage: float, css_zscore: float, res_load_zscore: float):
+    def send_trade_alert(self, stock: str, action: str, leverage: float, css_zscore: float, res_load_zscore: float, allocated_capital: float = None):
+        cap_str = f"\n💰 **Kelly Allocation:** {allocated_capital:.2f} EUR" if allocated_capital else ""
+        
         message = (
             f"⚡ **ENERGY BOT TRADING ALERT** ⚡\n\n"
             f"📌 **Asset:** {stock}\n"
             f"🎯 **Action:** {action}\n"
-            f"⚖️ **Target Leverage:** {leverage:.2f}x\n"
+            f"⚖️ **Target Leverage:** {leverage:.2f}x{cap_str}\n"
             f"📊 **CSS Z-Score:** {css_zscore:+.2f}σ\n"
             f"💨 **Res Load Z-Score:** {res_load_zscore:+.2f}σ\n\n"
             f"🚀 *Execution Window: Intraday (Open D -> Close D)*"
         )
-        
-        print("\n--- NOTIFICATION PREVIEW ---")
-        print(message)
-        print("----------------------------\n")
 
         if self.bot_token and self.chat_id:
             url = f"https://api.telegram.org/bot{self.bot_token}/sendMessage"
             payload = {"chat_id": self.chat_id, "text": message, "parse_mode": "Markdown"}
             try:
-                res = requests.post(url, json=payload, timeout=5)
-                res.raise_for_status()
-                logging.info("Telegram-Nachricht erfolgreich gesendet!")
+                response = requests.post(url, json=payload, timeout=5)
+                if response.status_code == 200:
+                    logging.info("Telegram-Alert erfolgreich gesendet.")
+                else:
+                    logging.error(f"Telegram-Fehler: {response.status_code} - {response.text}")
             except Exception as e:
-                logging.error(f"Fehler beim Senden der Telegram-Nachricht: {e}")
+                logging.error(f"Telegram-Verbindungsfehler: {e}")
         else:
-            logging.info("Kein Telegram Bot-Token konfiguriert. Alert wurde in der Konsole ausgegeben.")
+            logging.info("Kein Telegram Bot-Token/Chat-ID in .env gefunden. Signal-Preview:")
+            print("\n--- TELEGRAM ALERT PREVIEW ---")
+            print(message)
+            print("------------------------------\n")
 
 if __name__ == "__main__":
     notifier = TradeNotifier()
-    notifier.send_trade_alert(
-        stock="RWE.DE", 
-        action="BUY (LONG)", 
-        leverage=1.02, 
-        css_zscore=1.45, 
-        res_load_zscore=0.88
-    )
+    notifier.send_trade_alert("RWE.DE", "BUY (LONG)", 1.0, 0.42, 0.38, 12712.87)

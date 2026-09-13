@@ -85,7 +85,8 @@ def run_pipeline(mode: str = "mock"):
             action="BUY (LONG)",
             leverage=1.0,
             css_zscore=last_row['css_zscore'],
-            res_load_zscore=last_row['res_load_zscore']
+            res_load_zscore=last_row['res_load_zscore'],
+            allocated_capital=allocated_capital
         )
 
     # 5. Dashboard Visualisierung
