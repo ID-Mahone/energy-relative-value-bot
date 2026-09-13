@@ -5,10 +5,11 @@ from src.utils.config import RAW_DATA_DIR, PROCESSED_DATA_DIR
 class SignalEngine:
     """Berechnet Relative-Value-Signale basierend auf Residuallast-Shocks und Clean Spark Spreads (CSS)."""
 
-    def __init__(self, heat_rate: float = 1.8, emission_factor: float = 0.37, rolling_window_hours: int = 168):
+    def __init__(self, heat_rate: float = 1.8, emission_factor: float = 0.37, rolling_window_hours: int = 168, z_threshold: float = 1.0):
         self.heat_rate = heat_rate
         self.emission_factor = emission_factor
         self.window = rolling_window_hours
+        self.z_threshold = z_threshold
 
     def process_data(self, df: pd.DataFrame) -> pd.DataFrame:
         df = df.copy()
@@ -35,8 +36,8 @@ class SignalEngine:
 
         # Relative Value Signal (+1: Long Power, -1: Short Power, 0: Neutral)
         df['signal'] = 0
-        df.loc[(df['res_load_zscore'] > 1.0) & (df['css_zscore'] < 0.0), 'signal'] = 1
-        df.loc[(df['res_load_zscore'] < -1.0) & (df['css_zscore'] > 0.0), 'signal'] = -1
+        df.loc[(df['res_load_zscore'] > self.z_threshold) & (df['css_zscore'] < 0.0), 'signal'] = 1
+        df.loc[(df['res_load_zscore'] < -self.z_threshold) & (df['css_zscore'] > 0.0), 'signal'] = -1
 
         return df
 
