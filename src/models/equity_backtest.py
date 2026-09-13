@@ -5,7 +5,7 @@ from src.utils.config import RAW_DATA_DIR, PROCESSED_DATA_DIR
 class CrossAssetBacktester:
     """Testet D-1 Energie-Signale gegen D Aktien-Renditen mit Volatilitaets-Skalierung."""
 
-    def __init__(self, min_signal_hours: int = 2, target_vol: float = 0.015, max_leverage: float = 2.0):
+    def __init__(self, min_signal_hours: int = 1, target_vol: float = 0.015, max_leverage: float = 2.0):
         self.min_signal_hours = min_signal_hours
         self.target_vol = target_vol
         self.max_leverage = max_leverage
@@ -72,5 +72,5 @@ class CrossAssetBacktester:
         return df_summary
 
 if __name__ == "__main__":
-    tester = CrossAssetBacktester(min_signal_hours=2)
+    tester = CrossAssetBacktester(min_signal_hours=1)
     tester.run_full_backtest()

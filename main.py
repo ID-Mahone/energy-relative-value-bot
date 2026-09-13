@@ -26,9 +26,9 @@ def run_pipeline(mode: str = "mock"):
     else:
         raise ValueError("Ungültiger Modus. Bitte 'mock' oder 'live' wählen.")
 
-    # 1. Signal Generierung
+    # 1. Signal Generierung (Z-Score Threshold gesenkt von 1.0 auf 0.2 für mehr Signale)
     logging.info("Berechne Signals & Clean Spark Spread...")
-    engine = SignalEngine()
+    engine = SignalEngine(z_threshold=0.2)
     df_signals = engine.process_data(df_raw)
     df_signals.to_csv(PROCESSED_DATA_DIR / "market_signals.csv", index=False)
 
@@ -42,7 +42,7 @@ def run_pipeline(mode: str = "mock"):
     logging.info("Hole Aktiendaten & starte Cross-Asset Backtest...")
     stock_fetcher = StockDataFetcher()
     stock_fetcher.fetch_stock_prices()
-    equity_tester = CrossAssetBacktester(min_signal_hours=2)
+    equity_tester = CrossAssetBacktester(min_signal_hours=1)
     equity_tester.run_full_backtest()
 
     # 4. Visualisierung
