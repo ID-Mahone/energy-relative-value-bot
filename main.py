@@ -3,8 +3,10 @@ import logging
 import pandas as pd
 from src.data_fetchers.mock_generator import generate_mock_energy_data
 from src.data_fetchers.gas_carbon_client import MarketDataFetcher
+from src.data_fetchers.stock_client import StockDataFetcher
 from src.features.signals import SignalEngine
 from src.models.backtest import EnergyBacktester
+from src.models.equity_backtest import CrossAssetBacktester
 from src.models.plot_results import plot_backtest_results
 from src.utils.config import RAW_DATA_DIR, PROCESSED_DATA_DIR
 
@@ -30,13 +32,20 @@ def run_pipeline(mode: str = "mock"):
     df_signals = engine.process_data(df_raw)
     df_signals.to_csv(PROCESSED_DATA_DIR / "market_signals.csv", index=False)
 
-    # 2. Backtesting
-    logging.info("Starte Backtesting...")
+    # 2. Physischer Strom-Backtest
+    logging.info("Starte physischen Strom-Backtest...")
     backtester = EnergyBacktester()
     df_results = backtester.run_backtest(df_signals)
     df_results.to_csv(PROCESSED_DATA_DIR / "backtest_results.csv", index=False)
 
-    # 3. Visualisierung
+    # 3. Cross-Asset Aktien-Backtest
+    logging.info("Hole Aktiendaten & starte Cross-Asset Backtest...")
+    stock_fetcher = StockDataFetcher()
+    stock_fetcher.fetch_stock_prices()
+    equity_tester = CrossAssetBacktester(min_signal_hours=2)
+    equity_tester.run_full_backtest()
+
+    # 4. Visualisierung
     logging.info("Erstelle Performance-Dashboard...")
     plot_backtest_results()
 
