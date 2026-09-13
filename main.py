@@ -9,6 +9,7 @@ from src.features.stress_index import CompositeEnergyStressIndex
 from src.models.backtest import EnergyBacktester
 from src.models.equity_backtest import CrossAssetBacktester
 from src.models.ml_classifier import MLSignalEngine
+from src.models.pair_trading import EnergyPairTrader
 from src.execution.broker import PaperBroker
 from src.utils.notifier import TradeNotifier
 from src.models.plot_results import plot_backtest_results
@@ -30,42 +31,43 @@ def run_pipeline(mode: str = "mock"):
     else:
         raise ValueError("Ungültiger Modus. Bitte 'mock' oder 'live' wählen.")
 
-    # 1. Base Signal Engine
+    # 1. Base Signal Engine & Composite Energy Stress Index
     logging.info("Berechne Signals & Clean Spark Spread...")
     engine = SignalEngine(z_threshold=0.2)
     df_signals = engine.process_data(df_raw)
 
-    # 2. Composite Energy Stress Index
     logging.info("Berechne Composite Energy Stress Index...")
     stress_engine = CompositeEnergyStressIndex()
     df_signals = stress_engine.calculate_stress_index(df_signals)
     df_signals.to_csv(PROCESSED_DATA_DIR / "market_signals.csv", index=False)
 
-    # 3. Physischer Strom-Backtest
+    # 2. Physischer Strom-Backtest
     logging.info("Starte physischen Strom-Backtest...")
     backtester = EnergyBacktester()
     df_results = backtester.run_backtest(df_signals)
     df_results.to_csv(PROCESSED_DATA_DIR / "backtest_results.csv", index=False)
 
-    # 4. Cross-Asset Aktien-Backtest
-    logging.info("Hole Aktiendaten & starte Cross-Asset Backtest...")
+    # 3. Cross-Asset Single-Stock & Pair Trading Backtests
+    logging.info("Hole Aktiendaten & starte Cross-Asset Backtests...")
     stock_fetcher = StockDataFetcher()
     stock_fetcher.fetch_stock_prices()
+    
     equity_tester = CrossAssetBacktester(min_signal_hours=1)
-    df_summary = equity_tester.run_full_backtest()
+    equity_tester.run_full_backtest()
 
-    # 5. Machine Learning Evaluation
+    logging.info("Starte Relative Value Pair Trading Backtest (RWE vs ENGIE)...")
+    pair_trader = EnergyPairTrader(long_stock='RWE', short_stock='ENGIE')
+    pair_trader.run_pair_backtest()
+
+    # 4. Machine Learning Evaluation
     logging.info("Starte Machine Learning Feature Importance Evaluation...")
     ml_engine = MLSignalEngine(target_stock='RWE')
     ml_engine.train_and_evaluate()
 
-    # 6. Execution & Notification System Trigger (Simulation für RWE)
+    # 5. Execution & Notification System Trigger
     logging.info("Prüfe aktuelle Trading-Alerts & erstelle Paper Order...")
     last_row = df_signals.iloc[-1]
-    last_css_z = last_row['css_zscore']
-    last_res_z = last_row['res_load_zscore']
     
-    # Trigger Order & Notification falls Stress-Score positiv
     if last_row['energy_stress_score'] > 0:
         broker = PaperBroker()
         broker.execute_order(stock="RWE.DE", action="BUY", current_price=34.50, leverage=1.0)
@@ -75,11 +77,11 @@ def run_pipeline(mode: str = "mock"):
             stock="RWE.DE",
             action="BUY (LONG)",
             leverage=1.0,
-            css_zscore=last_css_z,
-            res_load_zscore=last_res_z
+            css_zscore=last_row['css_zscore'],
+            res_load_zscore=last_row['res_load_zscore']
         )
 
-    # 7. Dashboard Visualisierung
+    # 6. Dashboard Visualisierung
     logging.info("Erstelle Performance-Dashboard...")
     plot_backtest_results()
 
