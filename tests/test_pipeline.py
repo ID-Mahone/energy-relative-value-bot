@@ -66,3 +66,14 @@ def test_kelly_position_sizer():
     # Test negative expectation (kein Trade)
     alloc_neg = sizer.calculate_position_size(win_rate=0.30, avg_win=1.0, avg_loss=2.0, portfolio_value=10000.0)
     assert alloc_neg == 0.0
+
+def test_entsoe_fetcher_without_key():
+    from src.data_fetchers.entsoe_client import ENTSOEDataFetcher
+    fetcher = ENTSOEDataFetcher()
+    
+    # Sollte ohne Key abfangen und leere DataFrames/Series zurückgeben
+    prices = fetcher.fetch_day_ahead_prices(pd.Timestamp("2026-01-01"), pd.Timestamp("2026-01-02"))
+    assert prices.empty
+    
+    res_load = fetcher.fetch_residual_load_data(pd.Timestamp("2026-01-01"), pd.Timestamp("2026-01-02"))
+    assert res_load.empty

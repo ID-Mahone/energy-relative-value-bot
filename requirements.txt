@@ -8,4 +8,5 @@ requests
 python-dotenv
 streamlit
 plotly
+entsoe-py
 pytest
