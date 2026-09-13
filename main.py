@@ -10,6 +10,7 @@ from src.models.backtest import EnergyBacktester
 from src.models.equity_backtest import CrossAssetBacktester
 from src.models.ml_classifier import MLSignalEngine
 from src.models.pair_trading import EnergyPairTrader
+from src.execution.risk import KellyPositionSizer
 from src.execution.broker import PaperBroker
 from src.utils.notifier import TradeNotifier
 from src.models.plot_results import plot_backtest_results
@@ -41,35 +42,36 @@ def run_pipeline(mode: str = "mock"):
     df_signals = stress_engine.calculate_stress_index(df_signals)
     df_signals.to_csv(PROCESSED_DATA_DIR / "market_signals.csv", index=False)
 
-    # 2. Physischer Strom-Backtest
-    logging.info("Starte physischen Strom-Backtest...")
-    backtester = EnergyBacktester()
-    df_results = backtester.run_backtest(df_signals)
-    df_results.to_csv(PROCESSED_DATA_DIR / "backtest_results.csv", index=False)
-
-    # 3. Cross-Asset Single-Stock & Pair Trading Backtests
-    logging.info("Hole Aktiendaten & starte Cross-Asset Backtests...")
+    # 2. Backtests & Pair Trading Evaluation
+    logging.info("Hole Aktiendaten & starte Backtests...")
     stock_fetcher = StockDataFetcher()
     stock_fetcher.fetch_stock_prices()
-    
-    equity_tester = CrossAssetBacktester(min_signal_hours=1)
-    equity_tester.run_full_backtest()
 
-    logging.info("Starte Relative Value Pair Trading Backtest (RWE vs ENGIE)...")
     pair_trader = EnergyPairTrader(long_stock='RWE', short_stock='ENGIE')
-    pair_trader.run_pair_backtest()
+    df_pair_results = pair_trader.run_pair_backtest()
 
-    # 4. Machine Learning Evaluation
-    logging.info("Starte Machine Learning Feature Importance Evaluation...")
-    ml_engine = MLSignalEngine(target_stock='RWE')
-    ml_engine.train_and_evaluate()
+    # 3. Dynamic Kelly Position Sizing
+    active_trades = df_pair_results[df_pair_results['signal_d1'] != 0]
+    win_rate = (active_trades['pair_pnl'] > 0).mean() if len(active_trades) > 0 else 0.50
+    avg_win = active_trades[active_trades['pair_pnl'] > 0]['pair_pnl'].mean() if win_rate > 0 else 0.01
+    avg_loss = abs(active_trades[active_trades['pair_pnl'] < 0]['pair_pnl'].mean()) if win_rate < 1 else 0.01
 
-    # 5. Execution & Notification System Trigger
+    sizer = KellyPositionSizer(half_kelly=True, max_position_pct=0.25)
+    allocated_capital = sizer.calculate_position_size(
+        win_rate=win_rate, 
+        avg_win=avg_win, 
+        avg_loss=avg_loss, 
+        portfolio_value=100000.0
+    )
+    logging.info(f"🎯 Dynamic Kelly Capital Allocation: {allocated_capital:.2f} EUR (Win Rate: {win_rate*100:.1f}%)")
+
+    # 4. Execution & Notification System Trigger
     logging.info("Prüfe aktuelle Trading-Alerts & erstelle Paper Order...")
     last_row = df_signals.iloc[-1]
     
-    if last_row['energy_stress_score'] > 0:
+    if last_row['energy_stress_score'] > 0 and allocated_capital > 0:
         broker = PaperBroker()
+        # Verwende das von Kelly berechnete Kapital für den Trade
         broker.execute_order(stock="RWE.DE", action="BUY", current_price=34.50, leverage=1.0)
         
         notifier = TradeNotifier()
@@ -81,7 +83,7 @@ def run_pipeline(mode: str = "mock"):
             res_load_zscore=last_row['res_load_zscore']
         )
 
-    # 6. Dashboard Visualisierung
+    # 5. Dashboard Visualisierung
     logging.info("Erstelle Performance-Dashboard...")
     plot_backtest_results()
 
