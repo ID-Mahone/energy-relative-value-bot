@@ -1,0 +1,20 @@
+version: '3.8'
+
+services:
+  bot-scheduler:
+    build: .
+    container_name: energy_bot_scheduler
+    restart: always
+    volumes:
+      - ./data:/app/data
+    command: python3 src/execution/scheduler.py
+
+  streamlit-dashboard:
+    build: .
+    container_name: energy_bot_dashboard
+    restart: always
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./data:/app/data
+    command: streamlit run app.py --server.address=0.0.0.0
