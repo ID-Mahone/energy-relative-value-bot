@@ -71,8 +71,13 @@ def run_pipeline(mode: str = "mock"):
     
     if last_row['energy_stress_score'] > 0 and allocated_capital > 0:
         broker = PaperBroker()
-        # Verwende das von Kelly berechnete Kapital für den Trade
-        broker.execute_order(stock="RWE.DE", action="BUY", current_price=34.50, leverage=1.0)
+        broker.execute_order(
+            stock="RWE.DE", 
+            action="BUY", 
+            current_price=34.50, 
+            leverage=1.0, 
+            position_value=allocated_capital
+        )
         
         notifier = TradeNotifier()
         notifier.send_trade_alert(
