@@ -1,19 +1,19 @@
-FROM python:3.9-slim
+FROM python:3.12-slim
 
 WORKDIR /app
 
-# System-Abhängigkeiten installieren
+# System-Abhängigkeiten für C-Extensions und Networking installieren
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
-    && rm -rf /var/lib/apt/lists/*
+    curl \
+    && rm -rf /var/lib/apt-get/lists/*
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-ENV PYTHONPATH=.
+ENV PYTHONPATH=/app
 
-EXPOSE 8501
-
-CMD ["python3", "main.py", "--mode", "mock"]
+CMD ["python3", "src/run_scheduler.py"]
