@@ -20,3 +20,24 @@ services:
         max-size: "10m"
         max-file: "3"
     command: python3 src/run_scheduler.py
+
+  bot-dashboard:
+    build: .
+    container_name: energy_bot_dashboard
+    env_file:
+      - .env
+    environment:
+      - PYTHONPATH=/app
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./data:/app/data
+      - ./src:/app/src
+      - ./app.py:/app/app.py
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    command: streamlit run app.py --server.port=8501 --server.address=0.0.0.0
