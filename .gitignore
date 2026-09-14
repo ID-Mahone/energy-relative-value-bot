@@ -1,11 +1,7 @@
-venv/
+.env
 __pycache__/
 *.pyc
-.env
-.DS_Store
 data/raw/*
 data/processed/*
-!data/raw/.gitkeep
-!data/processed/.gitkeep
-.vscode/
-.env
+data/*.db
+.pytest_cache/

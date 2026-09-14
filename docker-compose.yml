@@ -1,32 +1,17 @@
+version: '3.8'
+
 services:
   bot-scheduler:
     build: .
     container_name: energy_bot_scheduler
-    restart: always
     env_file:
       - .env
+    environment:
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
+      - ENTSOE_API_KEY=${ENTSOE_API_KEY}
     volumes:
-      - .:/app
-    command: python3 src/execution/scheduler.py
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-  streamlit-dashboard:
-    build: .
-    container_name: energy_bot_dashboard
+      - ./data:/app/data
+      - ./src:/app/src
     restart: always
-    ports:
-      - "8501:8501"
-    env_file:
-      - .env
-    volumes:
-      - .:/app
-    command: streamlit run app.py --server.address=0.0.0.0
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
+    command: python3 src/run_scheduler.py
