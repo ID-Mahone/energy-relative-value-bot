@@ -1,45 +1,90 @@
+import sqlite3
+import logging
 import pandas as pd
 from pathlib import Path
-from src.utils.config import PROCESSED_DATA_DIR
+from datetime import datetime
+
+logger = logging.getLogger(__name__)
+
+DB_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "energy_bot.db"
 
 class PaperBroker:
-    """Simuliert Orderausführungen mit Stopp-Loss und Take-Profit Limits."""
+    def __init__(self, db_path: Path = DB_PATH):
+        self.db_path = db_path
+        self._ensure_db_exists()
 
-    def __init__(self, initial_capital: float = 100000.0, stop_loss_pct: float = 0.02, take_profit_pct: float = 0.04):
-        self.capital = initial_capital
-        self.stop_loss_pct = stop_loss_pct
-        self.take_profit_pct = take_profit_pct
-        self.orders_file = PROCESSED_DATA_DIR / "paper_orders.csv"
+    def _ensure_db_exists(self):
+        """Stellt sicher, dass das DB-Schema vorhanden ist."""
+        from src.execution.database import init_db
+        init_db()
 
-    def execute_order(self, stock: str, action: str, current_price: float, leverage: float = 1.0, position_value: float = None) -> dict:
-        if position_value is None or position_value <= 0:
-            position_value = self.capital * 0.10
+    def execute_order(self, stock: str, action: str, current_price: float, leverage: float = 1.0, position_value: float = 10000.0, strategy_signal: str = "CSS_LONG"):
+        """Führt eine Paper-Order aus und speichert Order sowie Position in SQLite."""
+        if position_value <= 0:
+            logger.warning("Order ignoriert: Positionsgröße ist 0 EUR.")
+            return
 
-        shares = round(position_value / current_price, 2)
-        actual_value = round(shares * current_price, 2)
+        quantity = round(position_value / current_price, 4)
+        order_id = f"ORD_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}_{stock.replace('.', '_')}"
 
-        stop_loss_price = round(current_price * (1 - self.stop_loss_pct), 2)
-        take_profit_price = round(current_price * (1 + self.take_profit_pct), 2)
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
 
-        order = {
-            "timestamp": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "stock": stock,
-            "action": action,
-            "shares": shares,
-            "entry_price": current_price,
-            "position_value_eur": actual_value,
-            "stop_loss_price": stop_loss_price,
-            "take_profit_price": take_profit_price,
-            "leverage": leverage
-        }
+        try:
+            # 1. Order eintragen (8 Spalten, 8 Werte)
+            cursor.execute("""
+                INSERT INTO orders (order_id, timestamp, symbol, action, quantity, price, status, strategy_signal)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, (order_id, datetime.utcnow(), stock, action, quantity, current_price, "FILLED", strategy_signal))
 
-        df_new = pd.DataFrame([order])
-        if self.orders_file.exists():
-            df_existing = pd.read_csv(self.orders_file)
-            df_combined = pd.concat([df_existing, df_new], ignore_index=True)
-        else:
-            df_combined = df_new
+            # 2. Open Position verwalten
+            cursor.execute("SELECT quantity, entry_price FROM positions WHERE symbol = ?", (stock,))
+            existing = cursor.fetchone()
 
-        df_combined.to_csv(self.orders_file, index=False)
-        print(f"Paper Order ausgefuehrt: {action} {shares}x {stock} @ {current_price:.2f} EUR (Value: {actual_value:.2f} EUR | SL: {stop_loss_price:.2f} EUR | TP: {take_profit_price:.2f} EUR)")
-        return order
+            if existing:
+                old_qty, old_entry = existing
+                new_qty = old_qty + quantity if action == "BUY" else old_qty - quantity
+                
+                if new_qty <= 0:
+                    realized_pnl = (current_price - old_entry) * old_qty
+                    return_pct = ((current_price / old_entry) - 1.0) * 100 if old_entry > 0 else 0.0
+                    
+                    cursor.execute("""
+                        INSERT INTO trade_history (symbol, entry_timestamp, exit_timestamp, entry_price, exit_price, quantity, realized_pnl, return_pct)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """, (stock, datetime.utcnow(), datetime.utcnow(), old_entry, current_price, old_qty, realized_pnl, return_pct))
+                    
+                    cursor.execute("DELETE FROM positions WHERE symbol = ?", (stock,))
+                    logger.info(f"🔴 Position für {stock} geschlossen. Realisierter PnL: {realized_pnl:.2f} EUR ({return_pct:.2f}%)")
+                else:
+                    avg_entry = ((old_qty * old_entry) + (quantity * current_price)) / new_qty
+                    unrealized_pnl = (current_price - avg_entry) * new_qty
+                    cursor.execute("""
+                        UPDATE positions 
+                        SET quantity = ?, entry_price = ?, current_price = ?, unrealized_pnl = ?, last_updated = ?
+                        WHERE symbol = ?
+                    """, (new_qty, avg_entry, current_price, unrealized_pnl, datetime.utcnow(), stock))
+            else:
+                if action == "BUY":
+                    # Exact 6 parameters: symbol, quantity, entry_price, current_price, unrealized_pnl, last_updated
+                    cursor.execute("""
+                        INSERT INTO positions (symbol, quantity, entry_price, current_price, unrealized_pnl, last_updated)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """, (stock, quantity, current_price, 0.0, 0.0, datetime.utcnow()))
+                    logger.info(f"🟢 Neue Position eröffnet: {quantity}x {stock} @ {current_price:.2f} EUR (Wert: {position_value:.2f} EUR)")
+
+            conn.commit()
+            logger.info(f"💾 Order {order_id} erfolgreich in SQLite gespeichert.")
+
+        except Exception as e:
+            conn.rollback()
+            logger.error(f"Fehler bei SQLite Order Execution: {e}")
+        finally:
+            conn.close()
+
+    def get_open_positions(self):
+        """Holt alle aktuell offenen Positionen aus der SQLite DB."""
+        conn = sqlite3.connect(self.db_path)
+        df = pd.read_sql_query("SELECT * FROM positions", conn)
+        conn.close()
+        return df
