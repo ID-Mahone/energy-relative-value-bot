@@ -8,9 +8,15 @@ services:
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
       - ENTSOE_API_KEY=${ENTSOE_API_KEY}
+      - PYTHONPATH=/app
     volumes:
       - ./data:/app/data
       - ./src:/app/src
       - ./main.py:/app/main.py
-    restart: always
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
     command: python3 src/run_scheduler.py
