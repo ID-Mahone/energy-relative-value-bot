@@ -10,3 +10,4 @@ streamlit
 plotly
 entsoe-py
 pytest
+schedule

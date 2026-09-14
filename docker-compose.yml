@@ -3,9 +3,16 @@ services:
     build: .
     container_name: energy_bot_scheduler
     restart: always
+    env_file:
+      - .env
     volumes:
-      - ./data:/app/data
+      - .:/app
     command: python3 src/execution/scheduler.py
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   streamlit-dashboard:
     build: .
@@ -13,6 +20,13 @@ services:
     restart: always
     ports:
       - "8501:8501"
+    env_file:
+      - .env
     volumes:
-      - ./data:/app/data
+      - .:/app
     command: streamlit run app.py --server.address=0.0.0.0
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"

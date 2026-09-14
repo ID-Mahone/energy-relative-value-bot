@@ -18,45 +18,47 @@ from src.utils.config import RAW_DATA_DIR, PROCESSED_DATA_DIR
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
 def build_live_energy_dataframe(entsoe_prices, entsoe_res_load, df_gas_co2):
-    """
-    Führt die realen Datenströme von ENTSO-E, Gas und CO2 in einen einheitlichen stündlichen DataFrame zusammen.
-    """
     logging.info("Fusioniere reale ENTSO-E, Gas- und CO2-Marktdaten...")
     
-    # 1. Basis-Index von den ENTSO-E Strompreisen
     if entsoe_prices is not None and not entsoe_prices.empty:
         df_merged = entsoe_prices.copy()
+        df_merged.columns = ['power_price_eur_mwh'] if len(df_merged.columns) == 1 else df_merged.columns
         if 'price' in df_merged.columns:
-            df_merged.rename(columns={'price': 'electricity_price'}, inplace=True)
+            df_merged.rename(columns={'price': 'power_price_eur_mwh'}, inplace=True)
     else:
         raise ValueError("ENTSO-E Strompreise konnten nicht geladen werden.")
 
-    # 2. Residuallast mergen
     if entsoe_res_load is not None and not entsoe_res_load.empty:
-        df_merged = df_merged.join(entsoe_res_load, how='left')
+        res_df = entsoe_res_load.copy()
+        res_df.columns = ['residual_load_mw'] if len(res_df.columns) == 1 else res_df.columns
+        if 'residual_load' in res_df.columns:
+            res_df.rename(columns={'residual_load': 'residual_load_mw'}, inplace=True)
+        df_merged = df_merged.join(res_df, how='left')
     else:
         logging.warning("Residuallast-Daten fehlen, verwende Fallback-Spalte.")
-        df_merged['residual_load'] = np.nan
+        df_merged['residual_load_mw'] = 30000.0
 
-    # 3. Gas & CO2 Tageswerte auf Stundenebene bringen (Forward-Fill)
     if df_gas_co2 is not None and not df_gas_co2.empty:
-        # Index sicherstellen
         if 'Date' in df_gas_co2.columns:
             df_gas_co2['Date'] = pd.to_datetime(df_gas_co2['Date'])
             df_gas_co2.set_index('Date', inplace=True)
         
-        # Merge über Datum/Stunde via ffill
         df_merged = df_merged.join(df_gas_co2, how='left')
         df_merged.ffill(inplace=True)
         df_merged.bfill(inplace=True)
     
-    # Ausfallschutz für Spaltenbenennung & NaNs
     if 'TTF_Gas' not in df_merged.columns:
         df_merged['TTF_Gas'] = 35.0
     if 'EUA_Carbon' not in df_merged.columns:
         df_merged['EUA_Carbon'] = 65.0
-    if 'residual_load' not in df_merged.columns:
-        df_merged['residual_load'] = 30000.0
+    if 'residual_load_mw' not in df_merged.columns:
+        df_merged['residual_load_mw'] = 30000.0
+    if 'power_price_eur_mwh' not in df_merged.columns:
+        df_merged['power_price_eur_mwh'] = df_merged.iloc[:, 0]
+    if 'wind_mw' not in df_merged.columns:
+        df_merged['wind_mw'] = 15000.0
+    if 'solar_mw' not in df_merged.columns:
+        df_merged['solar_mw'] = 8000.0
 
     df_merged.reset_index(inplace=True)
     if 'index' in df_merged.columns:
@@ -64,10 +66,9 @@ def build_live_energy_dataframe(entsoe_prices, entsoe_res_load, df_gas_co2):
     elif 'Datetime' in df_merged.columns:
         df_merged.rename(columns={'Datetime': 'timestamp'}, inplace=True)
 
-    df_merged.fillna(method='ffill', inplace=True)
-    df_merged.fillna(method='bfill', inplace=True)
+    df_merged.ffill(inplace=True)
+    df_merged.bfill(inplace=True)
 
-    # Rohdaten abspeichern
     df_merged.to_csv(RAW_DATA_DIR / "real_fused_market_data.csv", index=False)
     logging.info(f"Reale Datenfusion erfolgreich: {len(df_merged)} Stundensätze verarbeitet.")
     return df_merged
@@ -93,12 +94,10 @@ def run_pipeline(mode: str = "mock"):
         gas_fetcher = MarketDataFetcher()
         df_gas_co2 = gas_fetcher.fetch_market_prices()
         
-        # ECHTE LIVE-DATENFUSION (Kein Platzhalter mehr!)
         df_raw = build_live_energy_dataframe(prices, res_load, df_gas_co2)
     else:
         raise ValueError("Ungültiger Modus. Bitte 'mock' oder 'live' wählen.")
 
-    # 1. Signals & Stress Index auf ECHTEN Daten berechnen
     engine = SignalEngine(z_threshold=0.2)
     df_signals = engine.process_data(df_raw)
 
@@ -106,7 +105,6 @@ def run_pipeline(mode: str = "mock"):
     df_signals = stress_engine.calculate_stress_index(df_signals)
     df_signals.to_csv(PROCESSED_DATA_DIR / "market_signals.csv", index=False)
 
-    # 2. Pair Trading & Risk Sizing
     stock_fetcher = StockDataFetcher()
     stock_fetcher.fetch_stock_prices()
 
@@ -114,9 +112,16 @@ def run_pipeline(mode: str = "mock"):
     df_pair_results = pair_trader.run_pair_backtest()
 
     active_trades = df_pair_results[df_pair_results['signal_d1'] != 0]
-    win_rate = (active_trades['pair_pnl'] > 0).mean() if len(active_trades) > 0 else 0.50
-    avg_win = active_trades[active_trades['pair_pnl'] > 0]['pair_pnl'].mean() if win_rate > 0 else 0.01
-    avg_loss = abs(active_trades[active_trades['pair_pnl'] < 0]['pair_pnl'].mean()) if win_rate < 1 else 0.01
+    if len(active_trades) > 0 and not active_trades['pair_pnl'].isna().all():
+        win_rate = (active_trades['pair_pnl'] > 0).mean()
+        avg_win = active_trades[active_trades['pair_pnl'] > 0]['pair_pnl'].mean() if (active_trades['pair_pnl'] > 0).any() else 0.01
+        avg_loss = abs(active_trades[active_trades['pair_pnl'] < 0]['pair_pnl'].mean()) if (active_trades['pair_pnl'] < 0).any() else 0.01
+    else:
+        win_rate, avg_win, avg_loss = 0.50, 0.01, 0.01
+
+    if np.isnan(avg_win) or avg_win <= 0: avg_win = 0.01
+    if np.isnan(avg_loss) or avg_loss <= 0: avg_loss = 0.01
+    if np.isnan(win_rate): win_rate = 0.50
 
     sizer = KellyPositionSizer(half_kelly=True, max_position_pct=0.25)
     allocated_capital = sizer.calculate_position_size(
@@ -127,7 +132,6 @@ def run_pipeline(mode: str = "mock"):
     )
     logging.info(f"🎯 Dynamic Kelly Capital Allocation: {allocated_capital:.2f} EUR (Win Rate: {win_rate*100:.1f}%)")
 
-    # 3. Execution & Alerts
     last_row = df_signals.iloc[-1]
     if last_row['energy_stress_score'] > 0 and allocated_capital > 0:
         broker = PaperBroker()
