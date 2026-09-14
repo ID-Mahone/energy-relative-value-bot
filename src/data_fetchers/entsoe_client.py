@@ -41,7 +41,7 @@ class ENTSOEDataFetcher:
         conn.close()
 
     def _get_latest_cached_timestamp(self) -> pd.Timestamp:
-        """Ermittelt den aktuellsten Timestamp in der SQLite-Datenbank (immer in UTC)."""
+        """Ermittelt den aktuellsten Timestamp in der SQLite-Datenbank (immer UTC)."""
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
         cursor.execute("SELECT MAX(timestamp) FROM entsoe_cache WHERE solar_mw IS NOT NULL")
@@ -94,7 +94,6 @@ class ENTSOEDataFetcher:
 
     def fetch_market_data_incremental(self, start: pd.Timestamp, end: pd.Timestamp, country_code: str = 'DE_LU') -> pd.DataFrame:
         """Holt Daten inkrementell: Lädt nur fehlendes Delta via API und liefert komplette Historie aus SQLite."""
-        # Sicherstellen, dass start/end UTC-aware sind
         start_utc = start.tz_convert('UTC') if start.tzinfo else start.tz_localize('UTC')
         end_utc = end.tz_convert('UTC') if end.tzinfo else end.tz_localize('UTC')
 
@@ -151,6 +150,8 @@ class ENTSOEDataFetcher:
 
         if not df_cached.empty:
             df_cached['timestamp'] = pd.to_datetime(df_cached['timestamp'], utc=True)
+            # Deduplizieren nach Timestamp!
+            df_cached = df_cached.drop_duplicates(subset=['timestamp'], keep='last')
             df_cached.set_index('timestamp', inplace=True)
             df_cached.sort_index(inplace=True)
             
