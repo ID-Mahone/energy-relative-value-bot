@@ -13,10 +13,7 @@ class TradeNotifier:
 
     def send_telegram_message(self, message: str):
         if not self.bot_token or not self.chat_id:
-            logger.info("Kein Telegram Bot-Token/Chat-ID in .env gefunden. Signal-Preview:\n")
-            print("--- TELEGRAM ALERT PREVIEW ---")
-            print(message)
-            print("------------------------------\n")
+            logger.info("Kein Telegram Bot-Token/Chat-ID in .env gefunden.")
             return
 
         url = f"https://api.telegram.org/bot{self.bot_token}/sendMessage"
@@ -35,20 +32,16 @@ class TradeNotifier:
             logger.error(f"❌ Fehler beim Senden der Telegram-Nachricht: {e}")
 
     def send_trade_alert(self, stock: str, action: str, leverage: float, css_zscore: float, res_load_zscore: float, allocated_capital: float, reason: str = ""):
-        # Dynamisches Icon basierend auf Signal
         action_icon = "🟢" if "BUY" in action else ("🔴" if "SELL" in action else "⚪")
         
+        # Falls kein reason übergeben wurde, erstelle automatischen Fallback-Text aus den Werten
+        if not reason:
+            reason = f"Dunkelflaute/Peak-Spike Signal für {stock} erkannt."
+
         msg = (
             f"⚡ *ENERGY BOT TRADING ALERT* ⚡\n\n"
             f"{action_icon} *Signal:* `{action}` für `{stock}`\n"
-        )
-        
-        if reason:
-            msg += f"💡 *Reason:* _{reason}_\n\n"
-        else:
-            msg += "\n"
-
-        msg += (
+            f"💡 *Reason:* _{reason}_\n\n"
             f"💰 *Kelly Allocation:* `{allocated_capital:.2f} EUR`\n"
             f"⚖️ *Target Leverage:* `{leverage:.2f}x`\n"
             f"📊 *CSS Z-Score:* `{css_zscore:.2f}σ`\n"
