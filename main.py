@@ -1,99 +1,85 @@
-import sys
-import os
-sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
-
 import argparse
 import logging
 import pandas as pd
-from datetime import datetime, timezone, timedelta
-from src.data_fetchers.entsoe_client import ENTSOEDataFetcher
-from src.data_fetchers.gas_carbon_client import MarketDataFetcher
-from src.data_fetchers.stock_client import StockDataFetcher
-from src.features.stress_index import CompositeEnergyStressIndex
-from src.models.signal_generator import SignalGenerator
-from src.models.risk_manager import QuantRiskManager
-from src.utils.database import DatabaseHandler
+from datetime import datetime, timedelta, timezone
+
+from src.utils.config import Config
+from src.data_fetchers.gas_fetcher import GasFetcher
+from src.features.spark_spread import SparkSpreadEngine
+from src.models.signal_engine import RelativeValueSignalEngine
 from src.utils.notifier import TradeNotifier
+from src.utils.database import DatabaseEngine
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
-logger = logging.getLogger(__name__)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+logger: logging.Logger = logging.getLogger(__name__)
 
-def run_pipeline(mode: str = "live"):
-    logger.info(f"=== Starte Energy Bot End-to-End Pipeline [Modus: {mode.upper()}] ===")
+
+def run_live_pipeline() -> None:
+    """Executes live data fetch, computes CSS regime, and dispatches alerts if signals trigger."""
+    logger.info("⚡ Starting Live Execution Pipeline (Python 3.12 Engine)...")
     
-    # 1. Data Retrieval via Incremental ENTSO-E Fetcher
-    entsoe = ENTSOEDataFetcher()
-    now_utc = pd.Timestamp.now(tz=timezone.utc)
-    start_utc = now_utc - pd.Timedelta(days=90)
+    # 1. Fetch TTF Gas Data
+    gas_fetcher = GasFetcher()
+    df_gas: pd.DataFrame = gas_fetcher.fetch_ttf_prices(days_back=60)
+
+    # 2. Fetch Day-Ahead Power Prices (Simulated/ENTSO-E Integration layer)
+    # Using dynamic historical windows for feature calculation
+    now_utc: datetime = datetime.now(timezone.utc)
+    power_dates: pd.DatetimeIndex = pd.date_range(end=now_utc, periods=720, freq="h", tz="UTC")
     
-    df_entsoe = entsoe.fetch_market_data_incremental(start=start_utc, end=now_utc)
-    
-    if df_entsoe.empty:
-        logger.error("❌ Abgerufene ENTSO-E Daten sind leer! Abbruch.")
+    # In live mode, connect your EntsoeFetcher here; creating DataFrame structure:
+    df_power: pd.DataFrame = pd.DataFrame({"price": 85.0}, index=power_dates) 
+
+    if df_gas.empty:
+        logger.warning("⚠️ Gas data feed unavailable. Aborting signal calculation for this run.")
         return
 
-    # 2. Feature Engineering & Stress Index
-    stress_calc = CompositeEnergyStressIndex()
-    df_features = stress_calc.compute_stress_index(df_entsoe) if hasattr(stress_calc, 'compute_stress_index') else df_entsoe
-    
-    # 3. Signal Generation
-    sig_gen = SignalGenerator()
-    signal = sig_gen.generate_live_signal(df_features)
-    
-    # 4. Quant Risk Management & Kelly Sizing
-    TOTAL_CAPITAL = 10000.0
-    risk_mgr = QuantRiskManager(total_capital=TOTAL_CAPITAL, max_trade_pct=0.15, kelly_fraction=0.25)
-    sizing = risk_mgr.calculate_position_size(
-        win_rate=0.58, 
-        win_loss_ratio=1.4, 
-        stress_score=signal.get("stress_score", 0.5)
+    # 3. Compute Clean Spark Spread & Z-Scores
+    spark_engine = SparkSpreadEngine(efficiency=0.55)
+    df_features: pd.DataFrame = spark_engine.calculate_css(df_power, df_gas, rolling_window=30)
+
+    # Compute Power Z-Score
+    df_features["power_zscore"] = (
+        (df_features["power_price"] - df_features["power_price"].rolling(720, min_periods=48).mean())
+        / df_features["power_price"].rolling(720, min_periods=48).std()
+    ).fillna(0.0)
+
+    # 4. Generate Signal
+    signal_engine = RelativeValueSignalEngine(power_z_threshold=1.5, css_z_threshold=0.5)
+    df_signals: pd.DataFrame = signal_engine.generate_signals(df_features, stock_ticker="RWE.DE")
+
+    latest_row: pd.Series = df_signals.iloc[-1]
+    signal: str = str(latest_row["signal"])
+    logger.info(f"📌 Latest Execution Signal: {signal} (Reason: {latest_row['reason']})")
+
+    # 5. Persist to Database & Dispatch Alert if non-HOLD
+    db = DatabaseEngine()
+    db.save_execution(
+        timestamp=now_utc.isoformat(),
+        stock="RWE.DE",
+        signal=signal,
+        power_zscore=float(latest_row["power_zscore"]),
+        css_zscore=float(latest_row["css_zscore"]),
+        leverage=float(latest_row["leverage"])
     )
-    
-    logger.info(f"📊 Risk Management Output: Capital={sizing['allocated_capital']} EUR ({sizing['position_pct']}% of Portfolio)")
 
-    # 5. Database Circuit Breaker & Order Execution
-    db = DatabaseHandler(max_daily_loss_pct=0.025)
-    notifier = TradeNotifier()
-
-    # Vorab-Prüfung: Circuit Breaker Status
-    if db.is_circuit_breaker_active(total_capital=TOTAL_CAPITAL):
-        logger.error("🛑 TRADE CANCELED: Max Daily Drawdown erreicht. Circuit Breaker ist AKTIV.")
-        notifier.send_telegram_message(
-            "🚨 *CIRCUIT BREAKER GETRIGGERT!*\n\n"
-            "⚠️ Der maximale Tagesverlust-Schwellenwert (2.5%) wurde erreicht.\n"
-            "🛑 *Alle automatischen Trade-Ausführungen für heute pausiert.*"
+    if signal in ["BUY", "SELL"]:
+        notifier = TradeNotifier()
+        notifier.send_trade_alert(
+            stock="RWE.DE",
+            action=signal,
+            leverage=float(latest_row["leverage"]),
+            css_zscore=float(latest_row["css_zscore"]),
+            res_load_zscore=float(latest_row["power_zscore"]),
+            allocated_capital=15000.0,
+            reason=str(latest_row["reason"])
         )
-        return
 
-    # Signal-Verarbeitung
-    if signal.get("action") in ["BUY", "STRONG BUY"]:
-        order_id = db.save_order(
-            stock=signal["target_stock"],
-            action=signal["action"],
-            allocated_capital=sizing["allocated_capital"],
-            stress_score=signal["stress_score"]
-        )
-        
-        if order_id and order_id != "BLOCKED_BY_CIRCUIT_BREAKER":
-            notifier.send_trade_alert(
-                stock=signal["target_stock"],
-                action=signal["action"],
-                leverage=signal.get("recommended_leverage", 1.0),
-                css_zscore=signal.get("css_zscore", 0.0),
-                res_load_zscore=signal.get("res_load_zscore", 0.0),
-                allocated_capital=sizing["allocated_capital"],
-                reason=signal.get("reason", "")
-            )
-        else:
-            logger.warning("⚠️ Order wurde durch die Datenbank-Schicht blockiert.")
-    else:
-        logger.info("ℹ️ Keines der Kriterien für ein Trading-Signal erfüllt. Warten auf nächstes Update.")
-
-    logger.info("=== Autonomous Pipeline Execution Completed ===")
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description="Energy Relative Value Trading Bot")
     parser.add_argument("--mode", type=str, default="live", choices=["live", "backtest"])
     args = parser.parse_args()
-    
-    run_pipeline(mode=args.mode)
+
+    if args.mode == "live":
+        run_live_pipeline()
