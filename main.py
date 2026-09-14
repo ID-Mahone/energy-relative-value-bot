@@ -2,6 +2,7 @@ import argparse
 import logging
 import pandas as pd
 import numpy as np
+from datetime import datetime, timezone
 from src.data_fetchers.mock_generator import generate_mock_energy_data
 from src.data_fetchers.gas_carbon_client import MarketDataFetcher
 from src.data_fetchers.stock_client import StockDataFetcher
@@ -17,8 +18,38 @@ from src.utils.config import RAW_DATA_DIR, PROCESSED_DATA_DIR
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
-def build_live_energy_dataframe(entsoe_prices, entsoe_res_load, df_gas_co2):
-    logging.info("Fusioniere reale ENTSO-E, Gas- und CO2-Marktdaten...")
+def validate_live_data(df: pd.DataFrame, max_stale_hours: int = 4) -> bool:
+    """Prüft Datenfrische und Datenqualität vor Signalgenerierung."""
+    if df is None or df.empty:
+        logging.error("❌ Data Quality Check FAILED: Dataframe ist leer!")
+        return False
+
+    latest_ts = pd.to_datetime(df['timestamp'].iloc[-1])
+    now = pd.Timestamp.now(tz='UTC')
+
+    if latest_ts.tzinfo is None:
+        latest_ts = latest_ts.tz_localize('UTC')
+
+    age_hours = (now - latest_ts).total_seconds() / 3600.0
+    logging.info(f"⏱️ Datenfrische-Prüfung: Neuester Timestamp = {latest_ts} (Alter: {age_hours:.2f} Stunden)")
+
+    if age_hours > max_stale_hours:
+        logging.error(f"🚨 DATA STALE GUARD TRIGGERED: Daten sind {age_hours:.2f}h alt (Limit: {max_stale_hours}h). Trading unterbrochen!")
+        notifier = TradeNotifier()
+        notifier.send_telegram_message(f"⚠️ *DATA STALE GUARD TRIGGERED*\nDaten sind {age_hours:.1f} Std alt! Trading pausiert.")
+        return False
+
+    critical_cols = ['power_price_eur_mwh', 'residual_load_mw', 'wind_mw', 'solar_mw']
+    for col in critical_cols:
+        if col in df.columns and df[col].isna().all():
+            logging.error(f"❌ Data Quality Check FAILED: Spalte '{col}' enthält nur NaN-Werte!")
+            return False
+
+    logging.info("✅ Data Quality & Stale Check ERFOLGREICH bestanden.")
+    return True
+
+def build_live_energy_dataframe(entsoe_prices, entsoe_res_load, df_renewables, df_gas_co2):
+    logging.info("Fusioniere reale ENTSO-E, Erneuerbare, Gas- und CO2-Marktdaten...")
     
     if entsoe_prices is not None and not entsoe_prices.empty:
         df_merged = entsoe_prices.copy()
@@ -35,8 +66,11 @@ def build_live_energy_dataframe(entsoe_prices, entsoe_res_load, df_gas_co2):
             res_df.rename(columns={'residual_load': 'residual_load_mw'}, inplace=True)
         df_merged = df_merged.join(res_df, how='left')
     else:
-        logging.warning("Residuallast-Daten fehlen, verwende Fallback-Spalte.")
+        logging.warning("Residuallast-Daten fehlen, verwende Not-Fallback.")
         df_merged['residual_load_mw'] = 30000.0
+
+    if df_renewables is not None and not df_renewables.empty:
+        df_merged = df_merged.join(df_renewables, how='left')
 
     if df_gas_co2 is not None and not df_gas_co2.empty:
         if 'Date' in df_gas_co2.columns:
@@ -44,21 +78,22 @@ def build_live_energy_dataframe(entsoe_prices, entsoe_res_load, df_gas_co2):
             df_gas_co2.set_index('Date', inplace=True)
         
         df_merged = df_merged.join(df_gas_co2, how='left')
-        df_merged.ffill(inplace=True)
-        df_merged.bfill(inplace=True)
-    
-    if 'TTF_Gas' not in df_merged.columns:
+
+    # Standard-Spalten-Mapping & Absicherung für SignalEngine
+    if 'TTF_Gas' in df_merged.columns:
+        df_merged['gas_price_eur_mwh'] = df_merged['TTF_Gas']
+    else:
+        df_merged['gas_price_eur_mwh'] = 35.0
         df_merged['TTF_Gas'] = 35.0
-    if 'EUA_Carbon' not in df_merged.columns:
+
+    if 'EUA_Carbon' in df_merged.columns:
+        df_merged['co2_price_eur_t'] = df_merged['EUA_Carbon']
+    else:
+        df_merged['co2_price_eur_t'] = 65.0
         df_merged['EUA_Carbon'] = 65.0
-    if 'residual_load_mw' not in df_merged.columns:
-        df_merged['residual_load_mw'] = 30000.0
-    if 'power_price_eur_mwh' not in df_merged.columns:
-        df_merged['power_price_eur_mwh'] = df_merged.iloc[:, 0]
-    if 'wind_mw' not in df_merged.columns:
-        df_merged['wind_mw'] = 15000.0
-    if 'solar_mw' not in df_merged.columns:
-        df_merged['solar_mw'] = 8000.0
+
+    if 'wind_mw' not in df_merged.columns: df_merged['wind_mw'] = 15000.0
+    if 'solar_mw' not in df_merged.columns: df_merged['solar_mw'] = 8000.0
 
     df_merged.reset_index(inplace=True)
     if 'index' in df_merged.columns:
@@ -86,15 +121,20 @@ def run_pipeline(mode: str = "mock"):
             return
 
         end = pd.Timestamp.now(tz='UTC')
-        start = end - pd.Timedelta(days=14)
+        start = end - pd.Timedelta(days=30)
         
         prices = entsoe.fetch_day_ahead_prices(start, end)
         res_load = entsoe.fetch_residual_load_data(start, end)
+        renewables = entsoe.fetch_renewable_forecast(start, end)
         
         gas_fetcher = MarketDataFetcher()
         df_gas_co2 = gas_fetcher.fetch_market_prices()
         
-        df_raw = build_live_energy_dataframe(prices, res_load, df_gas_co2)
+        df_raw = build_live_energy_dataframe(prices, res_load, renewables, df_gas_co2)
+        
+        if not validate_live_data(df_raw, max_stale_hours=4):
+            logging.error("🛑 Pipeline wegen mangelnder Datenqualität / Veraltung gestoppt.")
+            return
     else:
         raise ValueError("Ungültiger Modus. Bitte 'mock' oder 'live' wählen.")
 
