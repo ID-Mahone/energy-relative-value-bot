@@ -4,43 +4,57 @@ import requests
 from dotenv import load_dotenv
 
 load_dotenv(override=True)
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(__name__)
+
 
 class TradeNotifier:
-    def __init__(self):
-        self.bot_token = os.getenv("TELEGRAM_BOT_TOKEN") or os.getenv("TELEGRAM_TOKEN")
-        self.chat_id = os.getenv("TELEGRAM_CHAT_ID")
+    """Dispatches trade alerts and system health notifications to Telegram."""
 
-    def send_telegram_message(self, message: str):
+    def __init__(self) -> None:
+        self.bot_token: str | None = os.getenv("TELEGRAM_BOT_TOKEN") or os.getenv("TELEGRAM_TOKEN")
+        self.chat_id: str | None = os.getenv("TELEGRAM_CHAT_ID")
+
+    def send_telegram_message(self, message: str) -> bool:
+        """Sends a raw Markdown-formatted text message to Telegram."""
         if not self.bot_token or not self.chat_id:
-            logger.info("Kein Telegram Bot-Token/Chat-ID in .env gefunden.")
-            return
+            logger.warning("⚠️ Telegram Bot-Token or Chat-ID missing in environment.")
+            return False
 
-        url = f"https://api.telegram.org/bot{self.bot_token}/sendMessage"
-        payload = {
+        url: str = f"https://api.telegram.org/bot{self.bot_token}/sendMessage"
+        payload: dict[str, str] = {
             "chat_id": self.chat_id,
             "text": message,
-            "parse_mode": "Markdown"
+            "parse_mode": "Markdown",
         }
         try:
-            res = requests.post(url, json=payload, timeout=5)
+            res: requests.Response = requests.post(url, json=payload, timeout=5)
             if res.status_code == 200:
-                logger.info("📱 Telegram Trade Alert erfolgreich gesendet!")
-            else:
-                logger.error(f"❌ Telegram API Fehler ({res.status_code}): {res.text}")
+                logger.info("📱 Telegram alert successfully dispatched.")
+                return True
+            logger.error(f"❌ Telegram API Error ({res.status_code}): {res.text}")
+            return False
         except Exception as e:
-            logger.error(f"❌ Fehler beim Senden der Telegram-Nachricht: {e}")
+            logger.error(f"❌ Failed to dispatch Telegram message: {e}")
+            return False
 
-    def send_trade_alert(self, stock: str, action: str, leverage: float, css_zscore: float, res_load_zscore: float, allocated_capital: float, reason: str = ""):
-        action_icon = "🟢" if "BUY" in action else ("🔴" if "SELL" in action else "⚪")
-        
-        # Falls kein reason übergeben wurde, erstelle automatischen Fallback-Text aus den Werten
+    def send_trade_alert(
+        self,
+        stock: str,
+        action: str,
+        leverage: float,
+        css_zscore: float,
+        res_load_zscore: float,
+        allocated_capital: float,
+        reason: str = "",
+    ) -> bool:
+        """Formats and sends a structured trading alert."""
+        action_icon: str = "🟢" if "BUY" in action else ("🔴" if "SELL" in action else "⚪")
         if not reason:
-            reason = f"Dunkelflaute/Peak-Spike Signal für {stock} erkannt."
+            reason = f"Extreme market regime detected for {stock}."
 
-        msg = (
+        msg: str = (
             f"⚡ *ENERGY BOT TRADING ALERT* ⚡\n\n"
-            f"{action_icon} *Signal:* `{action}` für `{stock}`\n"
+            f"{action_icon} *Signal:* `{action}` for `{stock}`\n"
             f"💡 *Reason:* _{reason}_\n\n"
             f"💰 *Kelly Allocation:* `{allocated_capital:.2f} EUR`\n"
             f"⚖️ *Target Leverage:* `{leverage:.2f}x`\n"
@@ -48,4 +62,4 @@ class TradeNotifier:
             f"💨 *Res Load Z-Score:* `{res_load_zscore:.2f}σ`\n\n"
             f"🚀 *Execution Window: Intraday (Open D -> Close D)*"
         )
-        self.send_telegram_message(msg)
+        return self.send_telegram_message(msg)
