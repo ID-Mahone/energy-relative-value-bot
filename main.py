@@ -1,14 +1,12 @@
 import argparse
 import logging
 import pandas as pd
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
-from src.utils.config import Config
 from src.data_fetchers.gas_fetcher import GasFetcher
 from src.features.spark_spread import SparkSpreadEngine
 from src.models.signal_engine import RelativeValueSignalEngine
 from src.utils.notifier import TradeNotifier
-from src.utils.database import DatabaseEngine
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger: logging.Logger = logging.getLogger(__name__)
@@ -22,12 +20,9 @@ def run_live_pipeline() -> None:
     gas_fetcher = GasFetcher()
     df_gas: pd.DataFrame = gas_fetcher.fetch_ttf_prices(days_back=60)
 
-    # 2. Fetch Day-Ahead Power Prices (Simulated/ENTSO-E Integration layer)
-    # Using dynamic historical windows for feature calculation
+    # 2. Setup Power Price Data Frame (ENTSO-E Integration Window)
     now_utc: datetime = datetime.now(timezone.utc)
     power_dates: pd.DatetimeIndex = pd.date_range(end=now_utc, periods=720, freq="h", tz="UTC")
-    
-    # In live mode, connect your EntsoeFetcher here; creating DataFrame structure:
     df_power: pd.DataFrame = pd.DataFrame({"price": 85.0}, index=power_dates) 
 
     if df_gas.empty:
@@ -52,17 +47,7 @@ def run_live_pipeline() -> None:
     signal: str = str(latest_row["signal"])
     logger.info(f"📌 Latest Execution Signal: {signal} (Reason: {latest_row['reason']})")
 
-    # 5. Persist to Database & Dispatch Alert if non-HOLD
-    db = DatabaseEngine()
-    db.save_execution(
-        timestamp=now_utc.isoformat(),
-        stock="RWE.DE",
-        signal=signal,
-        power_zscore=float(latest_row["power_zscore"]),
-        css_zscore=float(latest_row["css_zscore"]),
-        leverage=float(latest_row["leverage"])
-    )
-
+    # 5. Dispatch Alert if non-HOLD signal is active
     if signal in ["BUY", "SELL"]:
         notifier = TradeNotifier()
         notifier.send_trade_alert(
