@@ -48,29 +48,13 @@ def validate_live_data(df: pd.DataFrame, max_stale_hours: int = 4) -> bool:
     logging.info("✅ Data Quality & Stale Check ERFOLGREICH bestanden.")
     return True
 
-def build_live_energy_dataframe(entsoe_prices, entsoe_res_load, df_renewables, df_gas_co2):
+def build_live_energy_dataframe(df_entsoe, df_gas_co2):
     logging.info("Fusioniere reale ENTSO-E, Erneuerbare, Gas- und CO2-Marktdaten...")
     
-    if entsoe_prices is not None and not entsoe_prices.empty:
-        df_merged = entsoe_prices.copy()
-        df_merged.columns = ['power_price_eur_mwh'] if len(df_merged.columns) == 1 else df_merged.columns
-        if 'price' in df_merged.columns:
-            df_merged.rename(columns={'price': 'power_price_eur_mwh'}, inplace=True)
-    else:
-        raise ValueError("ENTSO-E Strompreise konnten nicht geladen werden.")
+    if df_entsoe is None or df_entsoe.empty:
+        raise ValueError("ENTSO-E Daten konnten weder aus Cache noch via API geladen werden.")
 
-    if entsoe_res_load is not None and not entsoe_res_load.empty:
-        res_df = entsoe_res_load.copy()
-        res_df.columns = ['residual_load_mw'] if len(res_df.columns) == 1 else res_df.columns
-        if 'residual_load' in res_df.columns:
-            res_df.rename(columns={'residual_load': 'residual_load_mw'}, inplace=True)
-        df_merged = df_merged.join(res_df, how='left')
-    else:
-        logging.warning("Residuallast-Daten fehlen, verwende Not-Fallback.")
-        df_merged['residual_load_mw'] = 30000.0
-
-    if df_renewables is not None and not df_renewables.empty:
-        df_merged = df_merged.join(df_renewables, how='left')
+    df_merged = df_entsoe.copy()
 
     if df_gas_co2 is not None and not df_gas_co2.empty:
         if 'Date' in df_gas_co2.columns:
@@ -79,7 +63,7 @@ def build_live_energy_dataframe(entsoe_prices, entsoe_res_load, df_renewables, d
         
         df_merged = df_merged.join(df_gas_co2, how='left')
 
-    # Standard-Spalten-Mapping & Absicherung für SignalEngine
+    # Standard-Spalten-Mapping für SignalEngine
     if 'TTF_Gas' in df_merged.columns:
         df_merged['gas_price_eur_mwh'] = df_merged['TTF_Gas']
     else:
@@ -94,6 +78,7 @@ def build_live_energy_dataframe(entsoe_prices, entsoe_res_load, df_renewables, d
 
     if 'wind_mw' not in df_merged.columns: df_merged['wind_mw'] = 15000.0
     if 'solar_mw' not in df_merged.columns: df_merged['solar_mw'] = 8000.0
+    if 'residual_load_mw' not in df_merged.columns: df_merged['residual_load_mw'] = 30000.0
 
     df_merged.reset_index(inplace=True)
     if 'index' in df_merged.columns:
@@ -123,14 +108,13 @@ def run_pipeline(mode: str = "mock"):
         end = pd.Timestamp.now(tz='UTC')
         start = end - pd.Timedelta(days=30)
         
-        prices = entsoe.fetch_day_ahead_prices(start, end)
-        res_load = entsoe.fetch_residual_load_data(start, end)
-        renewables = entsoe.fetch_renewable_forecast(start, end)
+        # Incremental SQLite Fetcher nutzen!
+        df_entsoe = entsoe.fetch_market_data_incremental(start, end)
         
         gas_fetcher = MarketDataFetcher()
         df_gas_co2 = gas_fetcher.fetch_market_prices()
         
-        df_raw = build_live_energy_dataframe(prices, res_load, renewables, df_gas_co2)
+        df_raw = build_live_energy_dataframe(df_entsoe, df_gas_co2)
         
         if not validate_live_data(df_raw, max_stale_hours=4):
             logging.error("🛑 Pipeline wegen mangelnder Datenqualität / Veraltung gestoppt.")
