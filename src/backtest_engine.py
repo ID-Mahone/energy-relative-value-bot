@@ -22,7 +22,10 @@ def run_simulation(initial_capital=10000.0):
         conn.close()
         return
 
-    logging.info(f"📊 Evaluierte Datenpunkte: {len(df)} Stunden | Phase 5: Multi-Asset Directional Alpha")
+    start_date = df['timestamp'].iloc[0]
+    end_date = df['timestamp'].iloc[-1]
+    
+    logging.info(f"📊 Evaluierte Datenpunkte: {len(df)} Stunden ({start_date} bis {end_date}) | Phase 5: Multi-Asset Directional Alpha")
 
     # 1. Day-Ahead Stress Index
     df['rolling_mean'] = df['day_ahead_price'].rolling(window=48, min_periods=12).mean()
@@ -40,21 +43,18 @@ def run_simulation(initial_capital=10000.0):
         if "12:00:00" not in str(row['timestamp']):
             continue
             
-        # Entry bei Stress > 0.68
         if row['stress_score'] > 0.68 and position is None:
-            # Wähle das stärkste Asset im Versorger-Basket (RWE, ENGIE, VERBUND)
             rwe_p = row['rwe_close']
             eng_p = row['engie_close']
             ver_p = row['verbund_close']
             
-            # Auslese des besten Entry-Preises
             stock_candidates = {'RWE.DE': rwe_p, 'ENGI.PA': eng_p, 'VER.VI': ver_p}
             valid_candidates = {k: v for k, v in stock_candidates.items() if not pd.isna(v) and v > 0}
             
             if not valid_candidates:
                 continue
                 
-            selected_stock = 'RWE.DE'  # Primary Anchor
+            selected_stock = 'RWE.DE'
             entry_price = valid_candidates[selected_stock] if selected_stock in valid_candidates else list(valid_candidates.values())[0]
             
             stress = row['stress_score']
@@ -72,7 +72,6 @@ def run_simulation(initial_capital=10000.0):
                 'stress_score': stress
             }
             
-        # Exit strikt nach 24h
         elif position is not None and i >= position['entry_idx'] + 24:
             exit_price = row['rwe_close']
             if pd.isna(exit_price) or exit_price <= 0:
@@ -98,9 +97,9 @@ def run_simulation(initial_capital=10000.0):
         df_trades.to_sql('backtest_orders', conn, if_exists='replace', index=False)
     conn.close()
     
-    calculate_quant_metrics(df_trades, initial_capital)
+    calculate_quant_metrics(df_trades, initial_capital, start_date, end_date)
 
-def calculate_quant_metrics(df_trades, initial_capital=10000.0):
+def calculate_quant_metrics(df_trades, initial_capital=10000.0, start_date="", end_date=""):
     if df_trades.empty or len(df_trades) == 0:
         print("\n❌ Keine Trades im simulierten Zeitraum ausgeführt.")
         return
@@ -135,9 +134,9 @@ def calculate_quant_metrics(df_trades, initial_capital=10000.0):
     sharpe_ratio = (returns.mean() / returns.std()) * np.sqrt(252) if returns.std() > 0 else 0.0
 
     print("\n" + "="*55)
-    print("   📊 PHASE 5 FINAL PRODUCTION MODEL REPORT ")
+    print("   📊 DYNAMIC REAL HISTORICAL BACKTEST REPORT ")
     print("="*55)
-    print(f"Evaluierter Zeitraum                : 2024-01-01 bis 2026-09-01")
+    print(f"Evaluierter Zeitraum                : {start_date[:10]} bis {end_date[:10]}")
     print(f"Ausgefuehrte Trades                 : {total_trades}")
     print(f"Win Rate                            : {win_rate:.2f}%")
     print(f"Average Win                         : {avg_win:.2f} EUR")
