@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   bot-scheduler:
     build: .
@@ -13,5 +11,6 @@ services:
     volumes:
       - ./data:/app/data
       - ./src:/app/src
+      - ./main.py:/app/main.py
     restart: always
     command: python3 src/run_scheduler.py
