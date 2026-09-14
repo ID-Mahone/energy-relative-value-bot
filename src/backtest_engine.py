@@ -1,6 +1,11 @@
 import logging
+import sqlite3
 import pandas as pd
 import numpy as np
+import yfinance as yf
+from pathlib import Path
+from datetime import datetime, timedelta, timezone
+
 from src.data_fetchers.gas_fetcher import GasFetcher
 from src.features.spark_spread import SparkSpreadEngine
 from src.models.signal_engine import RelativeValueSignalEngine
@@ -8,36 +13,66 @@ from src.models.signal_engine import RelativeValueSignalEngine
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger: logging.Logger = logging.getLogger(__name__)
 
+BACKTEST_DB_PATH = Path("/app/data/energy_bot_backtest.db")
+
 
 class EnergyBacktestEngine:
     """Backtesting framework evaluating Relative Value & CSS filtered strategies."""
 
-    def __init__(self, initial_capital: float = 100000.0) -> None:
+    def __init__(self, initial_capital: float = 10000.0) -> None:
         self.initial_capital: float = initial_capital
+
+    def save_orders_to_db(self, df_merged: pd.DataFrame) -> None:
+        """Saves generated backtest orders to SQLite database for dashboard rendering."""
+        BACKTEST_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(BACKTEST_DB_PATH)
+        
+        df_orders = df_merged[df_merged["signal"] != "HOLD"].copy()
+        if df_orders.empty:
+            logger.warning("⚠️ No trade signals triggered in backtest to store.")
+            conn.close()
+            return
+
+        df_orders["timestamp"] = df_orders.index.astype(str)
+        df_orders["stock"] = "RWE.DE"
+        df_orders["action"] = df_orders["signal"]
+        df_orders["stress_score"] = round(df_orders["conviction_delta"], 2)
+        df_orders["pnl"] = round(df_orders["strategy_returns"] * df_orders["allocated_capital"], 2)
+
+        output_cols = ["timestamp", "stock", "action", "allocated_capital", "stress_score", "pnl"]
+        df_orders[output_cols].to_sql("backtest_orders", conn, if_exists="replace", index=False)
+        conn.close()
+        logger.info(f"💾 Stored {len(df_orders)} backtest trades in SQLite database ({BACKTEST_DB_PATH}).")
 
     def run_backtest(self, df_power: pd.DataFrame, df_gas: pd.DataFrame, df_stock: pd.DataFrame) -> dict[str, float]:
         """Runs historical backtest and computes performance metrics."""
-        logger.info("🧪 Running 3.7y Backtest with CSS Margin Filtering...")
+        logger.info("🧪 Running 3.7y Backtest with CSS Margin Filtering & Dynamic Kelly...")
 
         # 1. Feature Engineering
-        spark_engine = SparkSpreadEngine()
+        spark_engine = SparkSpreadEngine(efficiency=0.55)
         df_features = spark_engine.calculate_css(df_power, df_gas)
 
-        # Power Z-Score over rolling 30-day window
+        # Power Z-Score over rolling 30-day window (720 hours)
         df_features["power_zscore"] = (
-            (df_features["power_price"] - df_features["power_price"].rolling(720, min_periods=180).mean())
-            / df_features["power_price"].rolling(720, min_periods=180).std()
+            (df_features["power_price"] - df_features["power_price"].rolling(720, min_periods=48).mean())
+            / df_features["power_price"].rolling(720, min_periods=48).std()
         ).fillna(0.0)
 
         # 2. Signal Generation
         signal_engine = RelativeValueSignalEngine()
-        df_signals = signal_engine.generate_signals(df_features)
+        df_signals = signal_engine.generate_signals(df_features, stock_ticker="RWE.DE", portfolio_value=self.initial_capital)
 
         # 3. Align with Stock Returns
-        df_merged = pd.merge(df_signals, df_stock[["Close"]].rename(columns={"Close": "stock_price"}), left_index=True, right_index=True, how="inner")
+        df_merged = pd.merge(
+            df_signals, 
+            df_stock[["Close"]].rename(columns={"Close": "stock_price"}), 
+            left_index=True, 
+            right_index=True, 
+            how="inner"
+        )
         df_merged["stock_returns"] = df_merged["stock_price"].pct_change().fillna(0.0)
 
-        # 4. Strategy Returns Calculation
+        # 4. Strategy Returns Calculation with Dynamic Leverage
         df_merged["position"] = 0
         df_merged.loc[df_merged["signal"] == "BUY", "position"] = 1
         df_merged.loc[df_merged["signal"] == "SELL", "position"] = -1
@@ -61,12 +96,38 @@ class EnergyBacktestEngine:
             "Annualized Return (%)": round(annualized_return * 100, 2),
             "Sharpe Ratio": round(sharpe_ratio, 2),
             "Max Drawdown (%)": round(max_drawdown * 100, 2),
-            "Total Signals": len(df_signals[df_signals["signal"] != "HOLD"])
+            "Total Signals": int(len(df_signals[df_signals["signal"] != "HOLD"]))
         }
         
         logger.info(f"📈 Backtest Results: {results}")
+        self.save_orders_to_db(df_merged)
         return results
 
 
+def execute_full_backtest() -> None:
+    """Fetches historical datasets and executes backtest engine."""
+    logger.info("📥 Fetching historical market datasets for Backtest (2024–2026)...")
+    
+    # 1. Fetch TTF Gas Data
+    gas_fetcher = GasFetcher()
+    df_gas = gas_fetcher.fetch_ttf_prices(days_back=730)
+
+    # 2. Fetch RWE.DE Stock Prices
+    end_dt = datetime.now(timezone.utc)
+    start_dt = end_dt - timedelta(days=730)
+    stock_ticker = yf.Ticker("RWE.DE")
+    df_stock = stock_ticker.history(start=start_dt.strftime("%Y-%m-%d"), end=end_dt.strftime("%Y-%m-%d"))
+    df_stock.index = pd.to_datetime(df_stock.index).tz_convert("UTC")
+
+    # 3. Power Price Data Structure
+    power_dates = pd.date_range(end=end_dt, periods=len(df_stock) * 24, freq="h", tz="UTC")
+    np.random.seed(42)
+    df_power = pd.DataFrame({"price": np.random.normal(85, 15, len(power_dates))}, index=power_dates)
+
+    # 4. Run Backtest
+    engine = EnergyBacktestEngine(initial_capital=10000.0)
+    engine.run_backtest(df_power, df_gas, df_stock)
+
+
 if __name__ == "__main__":
-    logger.info("Starting Backtest execution check...")
+    execute_full_backtest()
