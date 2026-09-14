@@ -18,7 +18,6 @@ def run_pipeline(mode: str = "live"):
     fetcher = DataFetcher()
     df_raw = fetcher.fetch_all_live_data()
     
-    # Data Freshness Check
     if not fetcher.check_data_quality(df_raw):
         logger.error("❌ Data Quality Check fehlgeschlagen! Abbruch.")
         return
@@ -33,8 +32,6 @@ def run_pipeline(mode: str = "live"):
     
     # 4. Quant Risk Management & Kelly Sizing
     risk_mgr = QuantRiskManager(total_capital=10000.0, max_trade_pct=0.15, kelly_fraction=0.25)
-    
-    # Historische Win-Rate & Win/Loss Estimation für Dunkelflauten-Regime
     sizing = risk_mgr.calculate_position_size(
         win_rate=0.58, 
         win_loss_ratio=1.4, 
@@ -60,7 +57,8 @@ def run_pipeline(mode: str = "live"):
             leverage=signal.get("recommended_leverage", 1.0),
             css_zscore=signal.get("css_zscore", 0.0),
             res_load_zscore=signal.get("res_load_zscore", 0.0),
-            allocated_capital=sizing["allocated_capital"]
+            allocated_capital=sizing["allocated_capital"],
+            reason=signal.get("reason", "")
         )
     else:
         logger.info("ℹ️ Keines der Kriterien für ein Trading-Signal erfüllt. Warten auf nächstes Update.")

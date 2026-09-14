@@ -3,12 +3,11 @@ import logging
 import requests
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(override=True)
 logger = logging.getLogger(__name__)
 
 class TradeNotifier:
     def __init__(self):
-        # Akzeptiert sowohl TELEGRAM_BOT_TOKEN als auch TELEGRAM_TOKEN
         self.bot_token = os.getenv("TELEGRAM_BOT_TOKEN") or os.getenv("TELEGRAM_TOKEN")
         self.chat_id = os.getenv("TELEGRAM_CHAT_ID")
 
@@ -35,13 +34,23 @@ class TradeNotifier:
         except Exception as e:
             logger.error(f"❌ Fehler beim Senden der Telegram-Nachricht: {e}")
 
-    def send_trade_alert(self, stock: str, action: str, leverage: float, css_zscore: float, res_load_zscore: float, allocated_capital: float):
+    def send_trade_alert(self, stock: str, action: str, leverage: float, css_zscore: float, res_load_zscore: float, allocated_capital: float, reason: str = ""):
+        # Dynamisches Icon basierend auf Signal
+        action_icon = "🟢" if "BUY" in action else ("🔴" if "SELL" in action else "⚪")
+        
         msg = (
             f"⚡ *ENERGY BOT TRADING ALERT* ⚡\n\n"
-            f"📌 *Asset:* `{stock}`\n"
-            f"🎯 *Action:* `{action}`\n"
-            f"⚖️ *Target Leverage:* `{leverage:.2f}x`\n"
+            f"{action_icon} *Signal:* `{action}` für `{stock}`\n"
+        )
+        
+        if reason:
+            msg += f"💡 *Reason:* _{reason}_\n\n"
+        else:
+            msg += "\n"
+
+        msg += (
             f"💰 *Kelly Allocation:* `{allocated_capital:.2f} EUR`\n"
+            f"⚖️ *Target Leverage:* `{leverage:.2f}x`\n"
             f"📊 *CSS Z-Score:* `{css_zscore:.2f}σ`\n"
             f"💨 *Res Load Z-Score:* `{res_load_zscore:.2f}σ`\n\n"
             f"🚀 *Execution Window: Intraday (Open D -> Close D)*"
