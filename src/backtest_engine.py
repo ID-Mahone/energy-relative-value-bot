@@ -62,14 +62,9 @@ class EnergyBacktestEngine:
         signal_engine = RelativeValueSignalEngine()
         df_signals = signal_engine.generate_signals(df_features, stock_ticker="RWE.DE", portfolio_value=self.initial_capital)
 
-        # 3. Align with Stock Returns
-        df_merged = pd.merge(
-            df_signals, 
-            df_stock[["Close"]].rename(columns={"Close": "stock_price"}), 
-            left_index=True, 
-            right_index=True, 
-            how="inner"
-        )
+        # 3. Resample & Hourly Alignment for Stock Prices
+        df_stock_hourly = df_stock[["Close"]].rename(columns={"Close": "stock_price"}).reindex(df_signals.index).ffill().bfill()
+        df_merged = pd.merge(df_signals, df_stock_hourly, left_index=True, right_index=True, how="inner")
         df_merged["stock_returns"] = df_merged["stock_price"].pct_change().fillna(0.0)
 
         # 4. Strategy Returns Calculation with Dynamic Leverage
@@ -85,7 +80,8 @@ class EnergyBacktestEngine:
         
         annualized_return = (1 + total_return) ** (365 / max(len(df_merged) / 24, 1)) - 1.0
         daily_returns = df_merged["strategy_returns"].resample("D").sum()
-        sharpe_ratio = (daily_returns.mean() / daily_returns.std() * np.sqrt(365)) if daily_returns.std() != 0 else 0.0
+        std_daily = daily_returns.std()
+        sharpe_ratio = (daily_returns.mean() / std_daily * np.sqrt(365)) if std_daily > 0 else 0.0
         
         peak = cumulative_returns.cummax()
         drawdown = (cumulative_returns - peak) / peak
@@ -120,7 +116,7 @@ def execute_full_backtest() -> None:
     df_stock.index = pd.to_datetime(df_stock.index).tz_convert("UTC")
 
     # 3. Power Price Data Structure
-    power_dates = pd.date_range(end=end_dt, periods=len(df_stock) * 24, freq="h", tz="UTC")
+    power_dates = pd.date_range(end=end_dt, periods=730 * 24, freq="h", tz="UTC")
     np.random.seed(42)
     df_power = pd.DataFrame({"price": np.random.normal(85, 15, len(power_dates))}, index=power_dates)
 
