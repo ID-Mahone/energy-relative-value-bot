@@ -19,13 +19,13 @@ BACKTEST_DB_PATH = Path("/app/data/energy_bot_backtest.db")
 
 
 class EnergyBacktestEngine:
-    """Institutional Backtesting framework with CSS Margin Guard and Risk Management."""
+    """Institutional Backtesting framework with Strict Margin Guard and Asymmetric Risk/Reward."""
 
     def __init__(self, initial_capital: float = 10000.0) -> None:
         self.initial_capital: float = initial_capital
 
     def run_backtest(self, df_power: pd.DataFrame, df_gas: pd.DataFrame, df_stock: pd.DataFrame) -> None:
-        """Executes backtest with CSS Margin Guard, Take-Profit, and Stop-Loss."""
+        """Executes backtest with Strict CSS Margin Guard, 2.5:1 TP/SL, and Kelly Sizing."""
         
         # 1. Feature Engineering
         spark_engine = SparkSpreadEngine(efficiency=0.55)
@@ -37,8 +37,8 @@ class EnergyBacktestEngine:
             / df_features["power_price"].rolling(720, min_periods=48).std()
         ).fillna(0.0)
 
-        # 3. High-Conviction Signal Engine (CSS Margin Guard)
-        signal_engine = RelativeValueSignalEngine(power_z_threshold=1.8, css_z_threshold=1.0)
+        # 3. High-Conviction Signal Engine (Strict Thresholds)
+        signal_engine = RelativeValueSignalEngine(power_z_threshold=2.0, css_z_threshold=1.2)
         df_signals = signal_engine.generate_signals(df_features, stock_ticker="RWE.DE", portfolio_value=self.initial_capital)
 
         # 4. Align with Hourly Stock Prices
@@ -54,14 +54,14 @@ class EnergyBacktestEngine:
         df_trades = df[df["trade_entry"] & (df["position"] != 0)].copy()
 
         if df_trades.empty:
-            logger.warning("⚠️ No trade signals generated under Margin Guard conditions.")
+            logger.warning("⚠️ No trade signals generated under strict Margin Guard conditions.")
             return
 
         trade_pnls = []
         trade_returns = []
         trade_records = []
 
-        # 6. Simulate Trade Lifecycle with TP (+2%), SL (-1%), Max Hold 36h
+        # 6. Simulate Trade Lifecycle with Asymmetric TP (+2.5%), SL (-1.0%), Max Hold 24h
         for idx in range(len(df_trades)):
             entry_time = df_trades.index[idx]
             signal_type = df_trades.loc[entry_time, "signal"]
@@ -70,15 +70,15 @@ class EnergyBacktestEngine:
             lev = df_trades.loc[entry_time, "leverage"]
 
             pos = 1 if signal_type == "BUY" else -1
-            forward_window = df.loc[entry_time:entry_time + pd.Timedelta(hours=36)]
+            forward_window = df.loc[entry_time:entry_time + pd.Timedelta(hours=24)]
             
             exit_price = entry_price
             for _, row in forward_window.iterrows():
                 curr_price = row["stock_price"]
                 unrealized_ret = pos * ((curr_price - entry_price) / entry_price)
                 
-                # Take Profit (+2.0%) or Stop Loss (-1.0%)
-                if unrealized_ret >= 0.020 or unrealized_ret <= -0.010:
+                # Asymmetric Take Profit (+2.5%) or Tight Stop Loss (-1.0%)
+                if unrealized_ret >= 0.025 or unrealized_ret <= -0.010:
                     exit_price = curr_price
                     break
                 else:
@@ -130,7 +130,7 @@ class EnergyBacktestEngine:
         end_date_str = str(df_executed.index[-1].date()) if not df_executed.empty else "N/A"
 
         print("\n" + "="*80)
-        print("PHASE 5 MARGIN GUARD PRODUCTION MODEL REPORT")
+        print("PHASE 5 STRICT MARGIN GUARD PRODUCTION MODEL REPORT")
         print("="*80)
         print(f"Evaluierter Zeitraum                : {start_date_str} bis {end_date_str}")
         print(f"Ausgefuehrte Trades                 : {total_trades}")
@@ -156,7 +156,7 @@ class EnergyBacktestEngine:
         output_cols = ["timestamp", "stock", "action", "allocated_capital", "stress_score", "pnl"]
         df_executed[output_cols].to_sql("backtest_orders", conn, if_exists="replace", index=False)
         conn.close()
-        logger.info(f"💾 Stored {len(df_executed)} margin-guarded trades in SQLite database.")
+        logger.info(f"💾 Stored {len(df_executed)} strict margin-guarded trades in SQLite database.")
 
 
 def execute_full_backtest() -> None:
