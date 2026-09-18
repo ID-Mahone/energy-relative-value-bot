@@ -1,54 +1,45 @@
 import polars as pl
-import numpy as np
-import logging
+import pandas as pd
 
-logger = logging.getLogger(__name__)
 
 class PolarsSparkSpreadEngine:
-    """High-performance Polars feature engine for Clean Spark Spread & Z-Score vectorization."""
+    """Rust-accelerated Polars engine for Clean Spark Spread (CSS) and Z-Score calculations."""
 
     def __init__(self, efficiency: float = 0.55) -> None:
-        self.efficiency: float = efficiency
+        self.efficiency = efficiency
 
-    def compute_features(self, df_power_pd, df_gas_pd) -> pl.DataFrame:
-        """Converts Pandas inputs to Polars, aligns timestamps, and computes CSS + 720h Rolling Z-Scores."""
+    def compute_features(self, df_power: pd.DataFrame, df_gas: pd.DataFrame) -> pl.DataFrame:
+        """Computes CSS and rolling Z-scores using high-performance Polars vectors."""
+        # Convert pandas inputs to Polars DataFrames
+        pl_power = pl.from_pandas(df_power.reset_index(), include_index=False)
+        pl_gas = pl.from_pandas(df_gas.reset_index(), include_index=False)
+
+        # Standardize column naming
+        time_col = pl_power.columns[0]
+        power_val_col = pl_power.columns[1]
+        gas_val_col = pl_gas.columns[1]
+
+        pl_power = pl_power.rename({time_col: "timestamp", power_val_col: "power_price"})
+        pl_gas = pl_gas.rename({time_col: "timestamp", gas_val_col: "gas_price"})
+
+        # Join and compute Clean Spark Spread (CSS)
+        pl_df = pl_power.join(pl_gas, on="timestamp", how="inner")
         
-        # 1. Conversion to Polars DataFrames
-        pl_power = pl.from_pandas(df_power_pd.reset_index())
-        pl_gas = pl.from_pandas(df_gas_pd.reset_index())
-
-        # Ensure datetime column naming
-        time_col_power = pl_power.columns[0]
-        time_col_gas = pl_gas.columns[0]
-
-        pl_power = pl_power.rename({time_col_power: "timestamp", "price": "power_price"})
-        pl_gas = pl_gas.rename({time_col_gas: "timestamp", "gas_price": "gas_price"})
-
-        # Align timestamp precisions to milliseconds
-        pl_power = pl_power.with_columns(pl.col("timestamp").dt.cast_time_unit("ms"))
-        pl_gas = pl_gas.with_columns(pl.col("timestamp").dt.cast_time_unit("ms"))
-
-        # 2. Join & Forward Fill Gas Prices across Hourly Power Series
-        df_merged = (
-            pl_power.join(pl_gas, on="timestamp", how="left")
-            .sort("timestamp")
-            .with_columns(pl.col("gas_price").forward_fill().backward_fill())
+        pl_df = pl_df.with_columns(
+            (pl.col("power_price") - (pl.col("gas_price") / self.efficiency)).alias("css")
         )
 
-        # 3. Clean Spark Spread Calculation & Rolling 720h (30-day) Z-Scores
-        df_features = df_merged.with_columns([
-            (pl.col("power_price") - (pl.col("gas_price") / self.efficiency)).alias("css")
-        ]).with_columns([
-            # Power Rolling Statistics
-            pl.col("power_price").rolling_mean(window_size=720, min_periods=48).alias("power_mean"),
-            pl.col("power_price").rolling_std(window_size=720, min_periods=48).alias("power_std"),
-            # CSS Rolling Statistics
-            pl.col("css").rolling_mean(window_size=720, min_periods=48).alias("css_mean"),
-            pl.col("css").rolling_std(window_size=720, min_periods=48).alias("css_std")
-        ]).with_columns([
+        # Calculate Rolling Mean/Std and Z-Scores using modern Polars min_samples
+        pl_df = pl_df.with_columns([
+            pl.col("power_price").rolling_mean(window_size=720, min_samples=48).alias("power_mean"),
+            pl.col("power_price").rolling_std(window_size=720, min_samples=48).alias("power_std"),
+            pl.col("css").rolling_mean(window_size=720, min_samples=48).alias("css_mean"),
+            pl.col("css").rolling_std(window_size=720, min_samples=48).alias("css_std")
+        ])
+
+        pl_df = pl_df.with_columns([
             ((pl.col("power_price") - pl.col("power_mean")) / pl.col("power_std")).fill_null(0.0).alias("power_zscore"),
             ((pl.col("css") - pl.col("css_mean")) / pl.col("css_std")).fill_null(0.0).alias("css_zscore")
         ])
 
-        logger.info(f"⚡ Polars Engine processed {len(df_features)} rows in vectorized Rust memory.")
-        return df_features
+        return pl_df
