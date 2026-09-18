@@ -5,3 +5,6 @@ data/raw/*
 data/processed/*
 data/*.db
 .pytest_cache/
+
+data/*.parquet
+data/cache/

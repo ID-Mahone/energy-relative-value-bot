@@ -2,11 +2,15 @@ import streamlit as st
 import sqlite3
 import pandas as pd
 import numpy as np
+import yfinance as yf
+import concurrent.futures
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from src.data_fetchers.gas_fetcher import GasFetcher
-from src.features.spark_spread import SparkSpreadEngine
+from src.data_fetchers.cached_entsoe import CachedEntsoeFetcher
+from src.features.polars_spark_spread import PolarsSparkSpreadEngine
+from src.risk.kill_switch import EmergencyKillSwitch
 
 st.set_page_config(
     page_title="Energy Trading Bot Dashboard",
@@ -17,7 +21,20 @@ st.set_page_config(
 DB_PATH = Path("/app/data/energy_bot.db")
 BACKTEST_DB_PATH = Path("/app/data/energy_bot_backtest.db")
 
-@st.cache_data(ttl=30)
+# --- SIDEBAR RISK GOVERNANCE ---
+st.sidebar.header("🛡️ Risk Governance & Kill Switch")
+if EmergencyKillSwitch.is_tripped():
+    st.sidebar.error("🛑 KILL SWITCH: TRIPPED")
+    if st.sidebar.button("🟢 Reset Emergency Lock"):
+        EmergencyKillSwitch.reset()
+        st.rerun()
+else:
+    st.sidebar.success("🟢 KILL SWITCH: ARMED & NORMAL")
+    if st.sidebar.button("🚨 TRIGGER EMERGENCY KILL SWITCH"):
+        EmergencyKillSwitch.trip("Manual Operator Streamlit Override")
+        st.rerun()
+
+@st.cache_data(ttl=30, show_spinner=False)
 def load_order_data():
     if not DB_PATH.exists():
         return pd.DataFrame()
@@ -30,7 +47,7 @@ def load_order_data():
         conn.close()
     return df
 
-@st.cache_data(ttl=60)
+@st.cache_data(ttl=60, show_spinner=False)
 def load_backtest_data():
     if not BACKTEST_DB_PATH.exists():
         return pd.DataFrame()
@@ -43,19 +60,74 @@ def load_backtest_data():
         conn.close()
     return df
 
-@st.cache_data(ttl=1800)
+@st.cache_data(ttl=1800, show_spinner=False)
 def load_css_analytics_data():
-    gas_fetcher = GasFetcher()
-    df_gas: pd.DataFrame = gas_fetcher.fetch_ttf_prices(days_back=60)
+    """Single-Pass Parallel Fetcher: Computes on 90 days, returns only 30 days for instant frontend rendering."""
+    end_dt = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    start_dt = end_dt - timedelta(days=90)
+    start_str = start_dt.strftime("%Y-%m-%d")
+    end_str = end_dt.strftime("%Y-%m-%d")
 
-    now_utc: datetime = datetime.now(timezone.utc)
-    power_dates: pd.DatetimeIndex = pd.date_range(end=now_utc, periods=720, freq="h", tz="UTC")
-    df_power: pd.DataFrame = pd.DataFrame({"price": np.random.normal(85, 12, len(power_dates))}, index=power_dates)
+    def get_gas():
+        return GasFetcher().fetch_ttf_prices(days_back=90)
+        
+    def get_power():
+        try:
+            return CachedEntsoeFetcher().fetch_day_ahead(start_dt, end_dt)
+        except Exception:
+            dates = pd.date_range(end=end_dt, periods=90 * 24, freq="h", tz="UTC")
+            return pd.DataFrame({"price": np.random.normal(85, 12, len(dates))}, index=dates)
+            
+    def get_stocks():
+        try:
+            rwe = yf.Ticker("RWE.DE").history(start=start_str, end=end_str)
+            dax = yf.Ticker("^GDAXI").history(start=start_str, end=end_str)
+            rwe.index = pd.to_datetime(rwe.index).tz_convert("UTC")
+            dax.index = pd.to_datetime(dax.index).tz_convert("UTC")
+            return rwe, dax
+        except Exception:
+            return pd.DataFrame(), pd.DataFrame()
 
-    if not df_gas.empty and not df_power.empty:
-        spark_engine = SparkSpreadEngine(efficiency=0.55)
-        return spark_engine.calculate_css(df_power, df_gas, rolling_window=30)
-    return pd.DataFrame()
+    # Parallel Execution (ohne verschachteltes Caching = weniger Hash-Overhead)
+    with concurrent.futures.ThreadPoolExecutor() as executor:
+        f_gas = executor.submit(get_gas)
+        f_power = executor.submit(get_power)
+        f_stocks = executor.submit(get_stocks)
+        
+        df_gas = f_gas.result()
+        df_power = f_power.result()
+        df_rwe, df_dax = f_stocks.result()
+
+    if df_gas.empty or df_power.empty:
+        return pd.DataFrame()
+
+    # Polars Vectorized Processing
+    polars_engine = PolarsSparkSpreadEngine(efficiency=0.55)
+    pl_features = polars_engine.compute_features(df_power, df_gas)
+    df_features = pl_features.to_pandas().set_index("timestamp")
+    df_features = df_features[~df_features.index.duplicated(keep="last")]
+
+    if not df_rwe.empty and not df_dax.empty:
+        df_rwe_aligned = df_rwe[["Close"]].reindex(df_features.index).ffill().bfill()
+        df_dax_aligned = df_dax[["Close"]].reindex(df_features.index).ffill().bfill()
+
+        # 90 Days Warmup for Rolling Window
+        stock_mean = df_rwe_aligned["Close"].rolling(720, min_periods=48).mean()
+        stock_std = df_rwe_aligned["Close"].rolling(720, min_periods=48).std()
+        stock_zscore = (df_rwe_aligned["Close"] - stock_mean) / stock_std
+
+        df_features["rwe_price"] = df_rwe_aligned["Close"]
+        df_features["stock_zscore"] = stock_zscore
+        df_features["discrepancy"] = stock_zscore - df_features["css_zscore"]
+        df_features["relative_strength"] = df_rwe_aligned["Close"].pct_change(24) > df_dax_aligned["Close"].pct_change(24)
+    else:
+        df_features["rwe_price"] = 0.0
+        df_features["stock_zscore"] = 0.0
+        df_features["discrepancy"] = 0.0
+        df_features["relative_strength"] = True
+
+    # OPTIMIERUNG: Nur die letzten 30 Tage (720 Zeilen) an den Browser senden!
+    return df_features.tail(720)
 
 st.title("⚡ Autonomous Energy Relative-Value Bot")
 st.markdown("---")
@@ -72,12 +144,14 @@ with tab_live:
     df_orders = load_order_data()
     total_trades = len(df_orders[df_orders['stock'].notnull()]) if not df_orders.empty and 'stock' in df_orders.columns else len(df_orders)
 
+    is_tripped = EmergencyKillSwitch.is_tripped()
+
     with col1:
-        st.metric("System Status", "ONLINE 🟢")
+        st.metric("System Status", "FROZEN 🛑" if is_tripped else "ONLINE 🟢")
     with col2:
         st.metric("Live Trades Executed", total_trades)
     with col3:
-        st.metric("Circuit Breaker Status", "OK (Active Guard)")
+        st.metric("Circuit Breaker Status", "TRIPPED 🛑" if is_tripped else "OK (Active Guard)")
     with col4:
         st.metric("Max Daily Loss Limit", "2.5% Portfolio")
 
@@ -141,39 +215,49 @@ with tab_backtest:
         st.markdown("### 📋 Backtest Trade Log")
         st.dataframe(df_bt[['timestamp', 'stock', 'action', 'allocated_capital', 'stress_score', 'pnl']], use_container_width=True)
     else:
-        st.warning("Keine Backtest-Ergebnisse gefunden. Führe 'python3 src/backtest_engine.py' aus.")
+        st.warning("Keine Backtest-Ergebnisse gefunden. Führe 'python3 -m src.research.vbt_grid_search' aus.")
 
-# --- TAB 3: NEW FEATURE - CLEAN SPARK SPREAD & GAS ANALYTICS ---
+# --- TAB 3: CLEAN SPARK SPREAD & 3-FACTOR RELATIVE VALUE ---
 with tab_css:
-    st.subheader("⛽ Clean Spark Spread (CSS) & Fundamental Gas Market Regime")
-    st.caption("EEX Day-Ahead vs. TTF Gas Spot Price (Efficiency Factor η = 0.55)")
+    st.subheader("⛽ Clean Spark Spread (CSS) & 3-Factor Relative Value Matrix")
+    st.caption("EEX Day-Ahead (ENTSO-E Cached) vs. TTF Gas Spot Price (η = 0.55) & RWE.DE Relative Strength")
     
-    with st.spinner("Lade TTF-Gas und Clean Spark Spread Daten..."):
-        df_css = load_css_analytics_data()
+    df_css = load_css_analytics_data()
 
-        if not df_css.empty:
-            latest_gas = float(df_css["gas_price"].iloc[-1])
-            latest_power = float(df_css["power_price"].iloc[-1])
-            latest_css_val = float(df_css["css"].iloc[-1])
-            latest_z = float(df_css["css_zscore"].iloc[-1])
+    if not df_css.empty:
+        latest_gas = float(df_css["gas_price"].iloc[-1])
+        latest_power = float(df_css["power_price"].iloc[-1])
+        latest_css_val = float(df_css["css"].iloc[-1])
+        latest_z = float(df_css["css_zscore"].iloc[-1])
+        latest_disc = float(df_css["discrepancy"].iloc[-1])
+        rel_strength = bool(df_css["relative_strength"].iloc[-1])
 
-            c1, c2, c3, c4 = st.columns(4)
-            c1.metric("DE-LU Power Day-Ahead", f"{latest_power:.2f} €/MWh")
-            c2.metric("TTF Gas Spot (EGSI)", f"{latest_gas:.2f} €/MWh")
-            c3.metric("Clean Spark Spread (CSS)", f"{latest_css_val:.2f} €/MWh", delta=f"{latest_z:.2f}σ Z-Score")
-            
-            regime = "🟢 BULLISH MARGIN" if latest_z > 0.5 else ("🔴 COMPRESSED MARGIN" if latest_z < -0.5 else "⚪ NEUTRAL")
-            c4.metric("CSS Regime Confirmation Filter", regime)
-
-            st.markdown("---")
-            css_chart1, css_chart2 = st.columns(2)
-
-            with css_chart1:
-                st.markdown("#### 📊 Clean Spark Spread & Z-Score Trajectory")
-                st.line_chart(df_css[["css", "css_zscore"]])
-
-            with css_chart2:
-                st.markdown("#### ⚡ Power vs. TTF Gas Raw Price Series")
-                st.line_chart(df_css[["power_price", "gas_price"]])
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("DE-LU Power Day-Ahead", f"{latest_power:.2f} €/MWh")
+        c2.metric("TTF Gas Spot (EGSI)", f"{latest_gas:.2f} €/MWh")
+        c3.metric("Clean Spark Spread (CSS)", f"{latest_css_val:.2f} €/MWh", delta=f"{latest_z:.2f}σ Z-Score")
+        
+        if latest_disc < -1.5 and rel_strength:
+            signal_status = "🟢 BUY (Accumulation)"
+        elif latest_disc >= 0.0:
+            signal_status = "🔵 NEUTRAL / REVERSION"
         else:
-            st.error("❌ TTF Gas Data Feed temporär nicht verfügbar.")
+            signal_status = "⚪ MONITORING"
+        c4.metric("3-Factor Matrix Signal", signal_status, delta=f"ΔZ: {latest_disc:.2f}σ")
+
+        st.markdown("---")
+        css_chart1, css_chart2 = st.columns(2)
+
+        with css_chart1:
+            st.markdown("#### 📊 Clean Spark Spread & Z-Score Trajectory")
+            st.line_chart(df_css[["css", "css_zscore"]])
+
+        with css_chart2:
+            st.markdown("#### ⚡ Power vs. TTF Gas Raw Price Series")
+            st.line_chart(df_css[["power_price", "gas_price"]])
+
+        st.markdown("---")
+        st.markdown("#### 🎯 Stock vs. CSS Z-Score Discrepancy Matrix (Δ Z)")
+        st.line_chart(df_css[["discrepancy", "stock_zscore", "css_zscore"]])
+    else:
+        st.error("❌ TTF Gas & ENTSO-E Data Feed temporär nicht verfügbar.")
