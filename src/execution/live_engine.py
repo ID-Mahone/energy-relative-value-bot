@@ -1,121 +1,116 @@
-import sqlite3
+import logging
 import pandas as pd
-import numpy as np
-import yfinance as yf
-from pathlib import Path
-from datetime import datetime, timedelta, timezone
 
-from src.data_fetchers.gas_fetcher import GasFetcher
-from src.data_fetchers.cached_entsoe import CachedEntsoeFetcher
+from src.data_fetchers.aligned_dataset import AlignedDatasetBuilder
 from src.features.polars_spark_spread import PolarsSparkSpreadEngine
-from src.features.stress_indicator import StressIndicatorEngine
 from src.features.half_life import calculate_half_life
-from src.risk.timing_guard import ExecutionTimingGuard
-from src.risk.kill_switch import EmergencyKillSwitch
+from src.risk.kill_switch import KillSwitch
+from src.risk.timing_guard import TimingGuard
+from src.execution.position_manager import PositionManager
 
-DB_PATH = Path("/app/data/energy_bot.db")
+logger = logging.getLogger(__name__)
 
-def init_db():
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS orders (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            timestamp TEXT,
-            stock TEXT,
-            action TEXT,
-            allocated_capital REAL,
-            stress_score REAL,
-            pnl REAL
-        )
-    """)
-    conn.commit()
-    conn.close()
 
-def run_live_cycle():
-    now_utc = datetime.now(timezone.utc)
-    print(f"[{now_utc.isoformat()}] 🚀 Running Synchronized Live Signal & Governance Audit...")
+class LiveExecutionEngine:
+    """Core live execution engine for Relative Value Energy Strategy."""
 
-    # 1. Kill Switch Check
-    if EmergencyKillSwitch.is_tripped():
-        print("🛑 ABORT: Emergency Kill Switch is TRIPPED.")
-        return
+    def __init__(self) -> None:
+        self.kill_switch = KillSwitch()
+        self.position_manager = PositionManager()
+        self.dataset_builder = AlignedDatasetBuilder(days_back=30)
 
-    init_db()
+    def run_cycle(self) -> None:
+        """Runs a single live execution cycle."""
+        logger.info("⚡ Executing Live Signal Evaluation Cycle...")
 
-    # 2. Timing Guard Check (XETRA Window Notification)
-    is_closing_window = ExecutionTimingGuard.is_closing_bell_window(now_utc)
-    print(f"🕒 Timing Guard Status | Closing Bell Window Active: {is_closing_window}")
+        # 1. Safety & Market Hours Check
+        if not self.kill_switch.is_safe():
+            logger.error("🚨 KillSwitch ACTIVE. Halting execution cycle.")
+            return
 
-    # 3. Data Ingestion & Features
-    end_dt = now_utc.replace(minute=0, second=0, microsecond=0)
-    start_dt = end_dt - timedelta(days=90)
+        if not TimingGuard.is_market_open():
+            return
 
-    try:
-        df_gas = GasFetcher().fetch_ttf_prices(days_back=90)
-        df_power = CachedEntsoeFetcher().fetch_day_ahead(start_dt, end_dt)
-    except Exception as e:
-        print(f"❌ Data Fetch Error: {e}")
-        return
+        # 2. Ingest Latest Aligned Market Data
+        df_aligned = self.dataset_builder.fetch_and_align_1h()
+        if df_aligned.empty or len(df_aligned) < 48:
+            logger.warning("Insufficient aligned data points for live signal evaluation.")
+            return
 
-    if df_gas.empty or df_power.empty:
-        print("❌ Incomplete Market Data Feed. Aborting live cycle.")
-        return
+        # 3. Compute Features & Indicators (Power, Gas, CO2)
+        df_power = df_aligned[["power_price"]].rename(columns={"power_price": "price"})
+        df_gas = df_aligned[["gas_price"]]
+        df_co2 = df_aligned[["co2_price"]]
 
-    # Polars Calculation
-    polars_engine = PolarsSparkSpreadEngine(efficiency=0.55)
-    pl_features = polars_engine.compute_features(df_power, df_gas)
-    df_features = pl_features.to_pandas().set_index("timestamp")
+        polars_engine = PolarsSparkSpreadEngine(efficiency=0.55, co2_factor=0.37)
+        pl_features = polars_engine.compute_features(df_power, df_gas, df_co2)
+        df_features = pl_features.to_pandas().set_index("timestamp")
+        df_features.index = pd.to_datetime(df_features.index, utc=True).floor("h")
 
-    # Fetch Stock Data
-    start_str = start_dt.strftime("%Y-%m-%d")
-    end_str = end_dt.strftime("%Y-%m-%d")
-    df_rwe = yf.Ticker("RWE.DE").history(start=start_str, end=end_str)
-    df_dax = yf.Ticker("^GDAXI").history(start=start_str, end=end_str)
-    df_rwe.index = pd.to_datetime(df_rwe.index).tz_convert("UTC")
-    df_dax.index = pd.to_datetime(df_dax.index).tz_convert("UTC")
+        df_aligned = df_aligned.join(df_features[["css_zscore", "css", "co2_price"]], how="inner", rsuffix="_pl")
 
-    df_rwe_aligned = df_rwe[["Close"]].reindex(df_features.index).ffill().bfill()
-    df_dax_aligned = df_dax[["Close"]].reindex(df_features.index).ffill().bfill()
-
-    # Z-Scores & Relative Strength
-    stock_mean = df_rwe_aligned["Close"].rolling(720, min_periods=48).mean()
-    stock_std = df_rwe_aligned["Close"].rolling(720, min_periods=48).std()
-    stock_zscore = (df_rwe_aligned["Close"] - stock_mean) / stock_std
-
-    latest_css_z = df_features["css_zscore"].iloc[-1]
-    latest_stock_z = stock_zscore.iloc[-1]
-    discrepancy = latest_stock_z - latest_css_z
-    rel_strength = df_rwe_aligned["Close"].pct_change(24).iloc[-1] > df_dax_aligned["Close"].pct_change(24).iloc[-1]
-
-    # Half-Life Dynamic Exit Adjustment
-    hl_hours = calculate_half_life(stock_zscore - df_features["css_zscore"])
-    print(f"📊 Market Status | ΔZ: {discrepancy:.2f}σ | Rel. Strength: {rel_strength} | Half-Life Target: {hl_hours:.1f}h")
-
-    # 4. Order Logic
-    action = None
-    if discrepancy < -1.5 and rel_strength:
-        action = "BUY"
-    elif discrepancy >= 0.0:
-        action = "CLOSE"
-
-    if action:
-        conn = sqlite3.connect(DB_PATH)
-        cursor = conn.cursor()
-        now_str = now_utc.strftime("%Y-%m-%d %H:%M:%S")
-        capital = 2500.0 if action == "BUY" else 0.0
-        stress = round(abs(discrepancy) / 3.0, 2)
+        # Rolling Indicators
+        stock_mean = df_aligned["rwe_close"].rolling(168, min_periods=48).mean()
+        stock_std = df_aligned["rwe_close"].rolling(168, min_periods=48).std()
         
-        cursor.execute(
-            "INSERT INTO orders (timestamp, stock, action, allocated_capital, stress_score, pnl) VALUES (?, ?, ?, ?, ?, ?)",
-            (now_str, "RWE.DE", action, capital, stress, 0.0)
+        df_aligned["stock_zscore"] = (df_aligned["rwe_close"] - stock_mean) / stock_std
+        df_aligned["discrepancy"] = df_aligned["stock_zscore"] - df_aligned["css_zscore"]
+        df_aligned["relative_strength"] = (
+            df_aligned["rwe_close"].pct_change(40) > df_aligned["dax_close"].pct_change(40)
         )
-        conn.commit()
-        conn.close()
-        print(f"✅ LIVE ORDER LOGGED: {action} RWE.DE @ {df_rwe_aligned['Close'].iloc[-1]:.2f} EUR")
-    else:
-        print("⚪ NO TRADE SIGNAL: Conditions not met. Maintaining state.")
+
+        latest = df_aligned.iloc[-1]
+        current_time = df_aligned.index[-1]
+        current_price = float(latest["rwe_close"])
+        disc = float(latest["discrepancy"])
+        rel_str = bool(latest["relative_strength"])
+        co2_p = float(latest["co2_price"])
+
+        logger.info(
+            f"📊 Market Snapshot [{current_time.strftime('%Y-%m-%d %H:%M UTC')}] "
+            f"RWE: {current_price:.2f} EUR | CO2: {co2_p:.2f} EUR/t | "
+            f"Discrepancy: {disc:+.2f}σ | DAX Outperform: {rel_str}"
+        )
+
+        # 4. Position State Logic
+        active_pos = self.position_manager.get_active_position()
+
+        if active_pos is None:
+            if disc < -1.5 and rel_str:
+                logger.info("🎯 ENTRY SIGNAL CONFIRMED! Executing Paper Buy Order.")
+                half_life = calculate_half_life(df_aligned["discrepancy"].tail(300))
+                self.position_manager.open_position(
+                    symbol="RWE.DE",
+                    entry_price=current_price,
+                    allocated_capital=2500.0,
+                    half_life_limit_hours=half_life,
+                    stop_loss_pct=0.045
+                )
+            else:
+                logger.info("ℹ️ No entry threshold met. Remaining in CASH.")
+
+        else:
+            entry_price = float(active_pos["entry_price"])
+            entry_time = pd.to_datetime(active_pos["entry_time"], utc=True)
+            hours_held = (current_time - entry_time).total_seconds() / 3600.0
+            price_change = (current_price - entry_price) / entry_price
+            max_hours = float(active_pos["half_life_limit_hours"])
+
+            logger.info(f"⏳ Holding position ({hours_held:.1f}h / max {max_hours:.1f}h) | Return: {price_change:+.2%}")
+
+            exit_reason = None
+            if disc >= 0.0:
+                exit_reason = "MEAN_REVERSION_ACHIEVED"
+            elif hours_held >= max_hours:
+                exit_reason = "HALF_LIFE_EXCEEDED"
+            elif price_change <= -0.045:
+                exit_reason = "STOP_LOSS_TRIGGERED"
+
+            if exit_reason:
+                self.position_manager.close_position(exit_price=current_price, reason=exit_reason)
+
 
 if __name__ == "__main__":
-    run_live_cycle()
+    logging.basicConfig(level=logging.INFO)
+    engine = LiveExecutionEngine()
+    engine.run_cycle()
