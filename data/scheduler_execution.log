@@ -90,3 +90,7 @@
 2026-09-19 19:01:00,006 - INFO - ⏰ Triggering scheduled hourly execution cycle...
 2026-09-19 19:01:00,006 - INFO - ⏸️ Weekend active (Market Closed). Skipping execution cycle.
 2026-09-19 19:01:00,006 - INFO - Job "execute_cycle (trigger: cron[minute='1'], next run at: 2026-09-19 22:01:00 CEST)" executed successfully
+2026-09-19 20:01:00,004 - INFO - Running job "execute_cycle (trigger: cron[minute='1'], next run at: 2026-09-19 23:01:00 CEST)" (scheduled at 2026-09-19 22:01:00+02:00)
+2026-09-19 20:01:00,006 - INFO - ⏰ Triggering scheduled hourly execution cycle...
+2026-09-19 20:01:00,008 - INFO - ⏸️ Weekend active (Market Closed). Skipping execution cycle.
+2026-09-19 20:01:00,009 - INFO - Job "execute_cycle (trigger: cron[minute='1'], next run at: 2026-09-19 23:01:00 CEST)" executed successfully

@@ -7,6 +7,7 @@ from src.features.half_life import calculate_half_life
 from src.risk.kill_switch import KillSwitch
 from src.risk.timing_guard import TimingGuard
 from src.execution.position_manager import PositionManager
+from src.notifications.alert_service import AlertService
 
 logger = logging.getLogger(__name__)
 
@@ -18,26 +19,26 @@ class LiveExecutionEngine:
         self.kill_switch = KillSwitch()
         self.position_manager = PositionManager()
         self.dataset_builder = AlignedDatasetBuilder(days_back=30)
+        self.alerter = AlertService()
 
     def run_cycle(self) -> None:
         """Runs a single live execution cycle."""
         logger.info("⚡ Executing Live Signal Evaluation Cycle...")
 
-        # 1. Safety & Market Hours Check
         if not self.kill_switch.is_safe():
             logger.error("🚨 KillSwitch ACTIVE. Halting execution cycle.")
+            self.alerter.send_message("KillSwitch Active", "Execution halted due to active KillSwitch.", level="ERROR")
             return
 
         if not TimingGuard.is_market_open():
             return
 
-        # 2. Ingest Latest Aligned Market Data
         df_aligned = self.dataset_builder.fetch_and_align_1h()
         if df_aligned.empty or len(df_aligned) < 48:
             logger.warning("Insufficient aligned data points for live signal evaluation.")
             return
 
-        # 3. Compute Features & Indicators (Power, Gas, CO2)
+        # Compute Features
         df_power = df_aligned[["power_price"]].rename(columns={"power_price": "price"})
         df_gas = df_aligned[["gas_price"]]
         df_co2 = df_aligned[["co2_price"]]
@@ -49,7 +50,6 @@ class LiveExecutionEngine:
 
         df_aligned = df_aligned.join(df_features[["css_zscore", "css", "co2_price"]], how="inner", rsuffix="_pl")
 
-        # Rolling Indicators
         stock_mean = df_aligned["rwe_close"].rolling(168, min_periods=48).mean()
         stock_std = df_aligned["rwe_close"].rolling(168, min_periods=48).std()
         
@@ -63,31 +63,36 @@ class LiveExecutionEngine:
         current_time = df_aligned.index[-1]
         current_price = float(latest["rwe_close"])
         disc = float(latest["discrepancy"])
+        css_z = float(latest["css_zscore"])
         rel_str = bool(latest["relative_strength"])
-        co2_p = float(latest["co2_price"])
 
         logger.info(
             f"📊 Market Snapshot [{current_time.strftime('%Y-%m-%d %H:%M UTC')}] "
-            f"RWE: {current_price:.2f} EUR | CO2: {co2_p:.2f} EUR/t | "
-            f"Discrepancy: {disc:+.2f}σ | DAX Outperform: {rel_str}"
+            f"RWE: {current_price:.2f} EUR | Discrepancy: {disc:+.2f}σ | DAX Outperform: {rel_str}"
         )
 
-        # 4. Position State Logic
         active_pos = self.position_manager.get_active_position()
 
         if active_pos is None:
             if disc < -1.5 and rel_str:
-                logger.info("🎯 ENTRY SIGNAL CONFIRMED! Executing Paper Buy Order.")
                 half_life = calculate_half_life(df_aligned["discrepancy"].tail(300))
-                self.position_manager.open_position(
+                opened = self.position_manager.open_position(
                     symbol="RWE.DE",
                     entry_price=current_price,
                     allocated_capital=2500.0,
                     half_life_limit_hours=half_life,
                     stop_loss_pct=0.045
                 )
+                if opened:
+                    self.alerter.notify_trade_event("BUY", "RWE.DE", current_price)
             else:
-                logger.info("ℹ️ No entry threshold met. Remaining in CASH.")
+                self.alerter.notify_cycle_complete(
+                    time_str=current_time.strftime('%Y-%m-%d %H:%M UTC'),
+                    rwe_price=current_price,
+                    css_z=css_z,
+                    disc=disc,
+                    signal="HOLD"
+                )
 
         else:
             entry_price = float(active_pos["entry_price"])
@@ -95,8 +100,6 @@ class LiveExecutionEngine:
             hours_held = (current_time - entry_time).total_seconds() / 3600.0
             price_change = (current_price - entry_price) / entry_price
             max_hours = float(active_pos["half_life_limit_hours"])
-
-            logger.info(f"⏳ Holding position ({hours_held:.1f}h / max {max_hours:.1f}h) | Return: {price_change:+.2%}")
 
             exit_reason = None
             if disc >= 0.0:
@@ -107,7 +110,9 @@ class LiveExecutionEngine:
                 exit_reason = "STOP_LOSS_TRIGGERED"
 
             if exit_reason:
-                self.position_manager.close_position(exit_price=current_price, reason=exit_reason)
+                closed_pos = self.position_manager.close_position(exit_price=current_price, reason=exit_reason)
+                pnl = closed_pos["pnl"] if closed_pos else 0.0
+                self.alerter.notify_trade_event("SELL", "RWE.DE", current_price, reason=exit_reason, pnl=pnl)
 
 
 if __name__ == "__main__":
