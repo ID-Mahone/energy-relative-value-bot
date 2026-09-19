@@ -11,9 +11,9 @@ logger = logging.getLogger(__name__)
 
 def run_multi_pair_backtest(
     pairs_list: list = [
-        ("ENEL.MI", "ENGI.PA"),
-        ("ENEL.MI", "EOAN.DE"),
-        ("ENEL.MI", "VER.VI")
+        ("RWE.DE", "VER.VI"),
+        ("EDP.LS", "ORSTED.CO"),
+        ("EDP.LS", "ENGI.PA")
     ],
     days_back: int = 180,
     total_capital: float = 2500.0,
@@ -22,7 +22,7 @@ def run_multi_pair_backtest(
     ibkr_fee_per_leg: float = 1.50,
     max_hold_hours: int = 144
 ) -> None:
-    logger.info(f"🧪 Running Single-Slot Portfolio Backtest on {len(pairs_list)} pairs...")
+    logger.info(f"🧪 Running 1h-Aligned Multi-Pair Backtest on top scanner pairs...")
 
     end_dt = pd.Timestamp.now(tz="UTC")
     start_dt = end_dt - pd.Timedelta(days=days_back)
@@ -84,8 +84,6 @@ def run_multi_pair_backtest(
             if active_pos is None:
                 if abs(z) >= entry_threshold and abs(z) < stop_loss_z:
                     direction = "LONG_TARGET" if z < -entry_threshold else "SHORT_TARGET"
-                    
-                    # Full $2,500 capital utilization per trade slot
                     leg_capital = total_capital / 2.0
 
                     active_pos = {
@@ -100,7 +98,6 @@ def run_multi_pair_backtest(
             else:
                 hours_held = (current_time - active_pos["entry_time"]).total_seconds() / 3600.0
                 
-                # Check Exit Conditions: Mean Reversion OR Stop-Loss OR Max Duration
                 is_mean_reverted = abs(z) <= 0.2
                 is_stop_loss = abs(z) >= stop_loss_z
                 is_timed_out = hours_held >= max_hold_hours
@@ -149,7 +146,7 @@ def run_multi_pair_backtest(
     total_gross_pnl = df_trades["gross_pnl"].sum()
 
     print("\n=========================================================================")
-    print(f" 🇪🇺 SINGLE-SLOT MULTI-PAIR BACKTEST (Full Capital + Stop-Loss)")
+    print(f" 🎯 1H-ALIGNED MULTI-PAIR BACKTEST (RWE/VER, EDP/ORSTED, EDP/ENGI)")
     print("=========================================================================")
     print(f" Period Evaluated       : {days_back} Days")
     print(f" Total Executed Trades  : {total_trades}")
@@ -162,6 +159,10 @@ def run_multi_pair_backtest(
     print(" Breakdown per Exit Reason:")
     for reason, group in df_trades.groupby("reason"):
         print(f"   • {reason:15s} | Trades: {len(group):2d} | Net PnL: {group['net_pnl'].sum():+6.2f} EUR")
+    print("-------------------------------------------------------------------------")
+    print(" Breakdown per Pair:")
+    for pair_name, group in df_trades.groupby("pair"):
+        print(f"   • {pair_name:20s} | Trades: {len(group):2d} | Net PnL: {group['net_pnl'].sum():+6.2f} EUR")
     print("=========================================================================\n")
 
 
