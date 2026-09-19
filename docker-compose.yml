@@ -1,43 +1,35 @@
+version: '3.8'
+
 services:
   bot-scheduler:
     build: .
     container_name: energy_bot_scheduler
-    env_file:
-      - .env
-    environment:
-      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
-      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
-      - ENTSOE_API_KEY=${ENTSOE_API_KEY}
-      - PYTHONPATH=/app
-    volumes:
-      - ./data:/app/data
-      - ./src:/app/src
-      - ./main.py:/app/main.py
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1500M
     logging:
       driver: "json-file"
       options:
         max-size: "10m"
         max-file: "3"
-    command: python3 src/run_scheduler.py
+    environment:
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - ./data:/app/data
+      - ./src:/app/src
 
-  bot-dashboard:
+  bot-research:
     build: .
-    container_name: energy_bot_dashboard
-    env_file:
-      - .env
+    container_name: energy_bot_research
+    profiles: ["research"]
+    deploy:
+      resources:
+        limits:
+          memory: 2000M
     environment:
-      - PYTHONPATH=/app
-    ports:
-      - "8501:8501"
+      - PYTHONUNBUFFERED=1
     volumes:
       - ./data:/app/data
       - ./src:/app/src
-      - ./app.py:/app/app.py
-    restart: unless-stopped
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    command: streamlit run app.py --server.port=8501 --server.address=0.0.0.0

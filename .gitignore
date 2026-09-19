@@ -8,3 +8,4 @@ data/*.db
 
 data/*.parquet
 data/cache/
+data/*.log
