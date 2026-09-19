@@ -1,121 +1,153 @@
 import logging
+import os
+import requests
 import pandas as pd
+import numpy as np
+import yfinance as yf
+from typing import Dict, Any, List
 
-from src.data_fetchers.aligned_dataset import AlignedDatasetBuilder
-from src.features.polars_spark_spread import PolarsSparkSpreadEngine
-from src.features.half_life import calculate_half_life
-from src.risk.kill_switch import KillSwitch
-from src.risk.timing_guard import TimingGuard
-from src.execution.position_manager import PositionManager
-from src.notifications.alert_service import AlertService
-
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
 
 class LiveExecutionEngine:
-    """Core live execution engine for Relative Value Energy Strategy."""
+    """Evaluates top hourly pairs and dispatches Telegram signals upon Z-score breach."""
 
-    def __init__(self) -> None:
-        self.kill_switch = KillSwitch()
-        self.position_manager = PositionManager()
-        self.dataset_builder = AlignedDatasetBuilder(days_back=30)
-        self.alerter = AlertService()
+    def __init__(
+        self,
+        pairs: List[tuple] = [
+            ("EDP.LS", "ENGI.PA"),
+            ("EDP.LS", "ORSTED.CO"),
+            ("RWE.DE", "VER.VI")
+        ],
+        capital: float = 2500.0,
+        entry_threshold: float = 2.2,
+        stop_loss_z: float = 3.5
+    ):
+        self.pairs = pairs
+        self.capital = capital
+        self.entry_threshold = entry_threshold
+        self.stop_loss_z = stop_loss_z
+        self.bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
+        self.chat_id = os.getenv("TELEGRAM_CHAT_ID")
 
-    def run_cycle(self) -> None:
-        """Runs a single live execution cycle."""
-        logger.info("⚡ Executing Live Signal Evaluation Cycle...")
-
-        if not self.kill_switch.is_safe():
-            logger.error("🚨 KillSwitch ACTIVE. Halting execution cycle.")
-            self.alerter.send_message("KillSwitch Active", "Execution halted due to active KillSwitch.", level="ERROR")
+    def send_telegram_alert(self, message: str) -> None:
+        """Sends a formatted alert message to Telegram."""
+        if not self.bot_token or not self.chat_id:
+            logger.warning("Telegram credentials not configured. Skipping alert dispatch.")
+            print("\n[SIMULATED TELEGRAM ALERT]\n" + message + "\n")
             return
 
-        if not TimingGuard.is_market_open():
-            return
-
-        df_aligned = self.dataset_builder.fetch_and_align_1h()
-        if df_aligned.empty or len(df_aligned) < 48:
-            logger.warning("Insufficient aligned data points for live signal evaluation.")
-            return
-
-        # Compute Features
-        df_power = df_aligned[["power_price"]].rename(columns={"power_price": "price"})
-        df_gas = df_aligned[["gas_price"]]
-        df_co2 = df_aligned[["co2_price"]]
-
-        polars_engine = PolarsSparkSpreadEngine(efficiency=0.55, co2_factor=0.37)
-        pl_features = polars_engine.compute_features(df_power, df_gas, df_co2)
-        df_features = pl_features.to_pandas().set_index("timestamp")
-        df_features.index = pd.to_datetime(df_features.index, utc=True).floor("h")
-
-        df_aligned = df_aligned.join(df_features[["css_zscore", "css", "co2_price"]], how="inner", rsuffix="_pl")
-
-        stock_mean = df_aligned["rwe_close"].rolling(168, min_periods=48).mean()
-        stock_std = df_aligned["rwe_close"].rolling(168, min_periods=48).std()
+        url = f"https://api.telegram.org/bot{self.bot_token}/sendMessage"
+        payload = {"chat_id": self.chat_id, "text": message, "parse_mode": "Markdown"}
         
-        df_aligned["stock_zscore"] = (df_aligned["rwe_close"] - stock_mean) / stock_std
-        df_aligned["discrepancy"] = df_aligned["stock_zscore"] - df_aligned["css_zscore"]
-        df_aligned["relative_strength"] = (
-            df_aligned["rwe_close"].pct_change(40) > df_aligned["dax_close"].pct_change(40)
-        )
-
-        latest = df_aligned.iloc[-1]
-        current_time = df_aligned.index[-1]
-        current_price = float(latest["rwe_close"])
-        disc = float(latest["discrepancy"])
-        css_z = float(latest["css_zscore"])
-        rel_str = bool(latest["relative_strength"])
-
-        logger.info(
-            f"📊 Market Snapshot [{current_time.strftime('%Y-%m-%d %H:%M UTC')}] "
-            f"RWE: {current_price:.2f} EUR | Discrepancy: {disc:+.2f}σ | DAX Outperform: {rel_str}"
-        )
-
-        active_pos = self.position_manager.get_active_position()
-
-        if active_pos is None:
-            if disc < -1.5 and rel_str:
-                half_life = calculate_half_life(df_aligned["discrepancy"].tail(300))
-                opened = self.position_manager.open_position(
-                    symbol="RWE.DE",
-                    entry_price=current_price,
-                    allocated_capital=2500.0,
-                    half_life_limit_hours=half_life,
-                    stop_loss_pct=0.045
-                )
-                if opened:
-                    self.alerter.notify_trade_event("BUY", "RWE.DE", current_price)
+        try:
+            res = requests.post(url, json=payload, timeout=10)
+            if res.status_code == 200:
+                logger.info("Telegram alert successfully sent.")
             else:
-                self.alerter.notify_cycle_complete(
-                    time_str=current_time.strftime('%Y-%m-%d %H:%M UTC'),
-                    rwe_price=current_price,
-                    css_z=css_z,
-                    disc=disc,
-                    signal="HOLD"
+                logger.error(f"Failed to send Telegram alert: {res.text}")
+        except Exception as e:
+            logger.error(f"Telegram API Exception: {e}")
+
+    def evaluate_pair(self, target_symbol: str, hedge_symbol: str) -> Dict[str, Any]:
+        """Calculates rolling beta and Z-Score for a specific pair on 1h bars."""
+        end_dt = pd.Timestamp.now(tz="UTC")
+        start_dt = end_dt - pd.Timedelta(days=30)
+
+        df_raw = yf.download([target_symbol, hedge_symbol], start=start_dt, end=end_dt, interval="1h", progress=False)
+        df_close = df_raw["Close"] if "Close" in df_raw.columns else df_raw
+
+        if target_symbol not in df_close.columns or hedge_symbol not in df_close.columns:
+            return {"status": "ERROR", "reason": f"Missing ticker data for {target_symbol} or {hedge_symbol}"}
+
+        df = pd.DataFrame({
+            "target": df_close[target_symbol],
+            "hedge": df_close[hedge_symbol]
+        }).dropna()
+
+        if len(df) < 100:
+            return {"status": "WARMUP", "reason": f"Insufficient hourly observations ({len(df)} bars)"}
+
+        df["log_target"] = np.log(df["target"])
+        df["log_hedge"] = np.log(df["hedge"])
+
+        window = 360 if len(df) >= 360 else len(df) - 10
+        x = df["log_hedge"].values[-window:]
+        y = df["log_target"].values[-window:]
+        beta, alpha = np.polyfit(x, y, 1)
+
+        df["fair_log_target"] = alpha + beta * df["log_hedge"]
+        df["residual"] = df["log_target"] - df["fair_log_target"]
+
+        res_mean = df["residual"].rolling(168, min_periods=24).mean()
+        res_std = df["residual"].rolling(168, min_periods=24).std() + 1e-8
+        df["z_score"] = (df["residual"] - res_mean) / res_std
+
+        latest = df.iloc[-1]
+        z_val = float(latest["z_score"])
+        target_p = float(latest["target"])
+        hedge_p = float(latest["hedge"])
+
+        signal = "NEUTRAL"
+        if z_val <= -self.entry_threshold and z_val > -self.stop_loss_z:
+            signal = "BUY_TARGET_SELL_HEDGE"
+        elif z_val >= self.entry_threshold and z_val < self.stop_loss_z:
+            signal = "SELL_TARGET_BUY_HEDGE"
+        elif abs(z_val) >= self.stop_loss_z:
+            signal = "STOP_LOSS_EXIT"
+
+        return {
+            "status": "OK",
+            "pair": f"{target_symbol}/{hedge_symbol}",
+            "target_symbol": target_symbol,
+            "hedge_symbol": hedge_symbol,
+            "target_price": target_p,
+            "hedge_price": hedge_p,
+            "beta": float(beta),
+            "z_score": z_val,
+            "signal": signal,
+            "timestamp": df.index[-1].strftime('%Y-%m-%d %H:%M UTC')
+        }
+
+    def run_check(self) -> None:
+        """Runs the hourly sweep across active pairs."""
+        logger.info(f"Starting hourly live execution check for {len(self.pairs)} pairs...")
+
+        for target, hedge in self.pairs:
+            res = self.evaluate_pair(target, hedge)
+            pair_label = f"{target}/{hedge}"
+
+            if res.get("status") != "OK":
+                logger.warning(f"Pair: {pair_label:18s} | Skipped ({res.get('reason')})")
+                continue
+
+            z = res["z_score"]
+            signal = res["signal"]
+            pair = res["pair"]
+
+            logger.info(f"Pair: {pair:18s} | Z-Score: {z:+6.2f} | Signal: {signal}")
+
+            if signal in ["BUY_TARGET_SELL_HEDGE", "SELL_TARGET_BUY_HEDGE"]:
+                leg_capital = self.capital / 2.0
+                target_qty = int(leg_capital / res["target_price"])
+                hedge_qty = int(leg_capital / res["hedge_price"])
+
+                msg = (
+                    f"🚨 *QUANT TRADE ALERT: {pair}*\n"
+                    f"─────────────────────────────\n"
+                    f"📊 *Signal:* `{signal}`\n"
+                    f"📈 *Z-Score:* `{z:+.2f}σ` (Threshold: ±{self.entry_threshold:.1f}σ)\n"
+                    f"⚖️ *Hedge Ratio (Beta):* `{res['beta']:.3f}`\n\n"
+                    f"💼 *EXECUTION INSTRUCTIONS (IBKR):*\n"
+                    f" • *Leg 1 ({res['target_symbol']}):* {'BUY' if 'BUY_TARGET' in signal else 'SELL SHORT'} `{target_qty}` shares @ ~`{res['target_price']:.2f} EUR`\n"
+                    f" • *Leg 2 ({res['hedge_symbol']}):* {'BUY' if 'BUY_HEDGE' in signal else 'SELL SHORT'} `{hedge_qty}` shares @ ~`{res['hedge_price']:.2f} EUR`\n\n"
+                    f"⏱️ *Timestamp:* `{res['timestamp']}`\n"
+                    f"🛑 *Stop-Loss Target:* `±{self.stop_loss_z:.1f}σ`"
                 )
-
-        else:
-            entry_price = float(active_pos["entry_price"])
-            entry_time = pd.to_datetime(active_pos["entry_time"], utc=True)
-            hours_held = (current_time - entry_time).total_seconds() / 3600.0
-            price_change = (current_price - entry_price) / entry_price
-            max_hours = float(active_pos["half_life_limit_hours"])
-
-            exit_reason = None
-            if disc >= 0.0:
-                exit_reason = "MEAN_REVERSION_ACHIEVED"
-            elif hours_held >= max_hours:
-                exit_reason = "HALF_LIFE_EXCEEDED"
-            elif price_change <= -0.045:
-                exit_reason = "STOP_LOSS_TRIGGERED"
-
-            if exit_reason:
-                closed_pos = self.position_manager.close_position(exit_price=current_price, reason=exit_reason)
-                pnl = closed_pos["pnl"] if closed_pos else 0.0
-                self.alerter.notify_trade_event("SELL", "RWE.DE", current_price, reason=exit_reason, pnl=pnl)
+                self.send_telegram_alert(msg)
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
     engine = LiveExecutionEngine()
-    engine.run_cycle()
+    engine.run_check()
