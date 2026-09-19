@@ -1,0 +1,116 @@
+import logging
+import itertools
+import warnings
+import pandas as pd
+import numpy as np
+import yfinance as yf
+from statsmodels.tsa.stattools import adfuller
+
+warnings.filterwarnings('ignore', category=FutureWarning)
+logging.getLogger('yfinance').setLevel(logging.CRITICAL)
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+logger = logging.getLogger(__name__)
+
+
+class UniverseScanner:
+    """Scans a basket of equities for cointegrated pairs using OLS and ADF tests."""
+
+    def __init__(self, tickers: list, days_back: int = 365):
+        self.tickers = tickers
+        self.days_back = days_back
+
+    def calculate_half_life(self, spread: pd.Series) -> float:
+        """Calculates the Ornstein-Uhlenbeck half-life of a mean-reverting spread."""
+        spread_lag = spread.shift(1).dropna()
+        spread_ret = spread.diff().dropna()
+        spread_lag = spread_lag.loc[spread_ret.index]
+        
+        if len(spread_lag) < 30:
+            return np.nan
+            
+        poly = np.polyfit(spread_lag, spread_ret, 1)
+        lam = poly[0]
+        
+        if lam >= 0:
+            return np.nan
+            
+        return -np.log(2) / lam
+
+    def run_scan(self) -> pd.DataFrame:
+        logger.info(f"Fetching daily data for {len(self.tickers)} tickers over {self.days_back} days...")
+        end_dt = pd.Timestamp.now(tz="UTC")
+        start_dt = end_dt - pd.Timedelta(days=self.days_back)
+        
+        df_all = yf.download(self.tickers, start=start_dt, end=end_dt, interval="1d", progress=False)["Close"]
+        df_all = df_all.dropna(axis=1, how='all').ffill().dropna()
+
+        if df_all.empty:
+            logger.error("No data fetched from Yahoo Finance.")
+            return pd.DataFrame()
+
+        pairs = list(itertools.combinations(df_all.columns, 2))
+        logger.info(f"Scanning {len(pairs)} unique combinations for cointegration...")
+
+        results = []
+
+        for target, hedge in pairs:
+            target_prices = df_all[target]
+            hedge_prices = df_all[hedge]
+
+            if len(target_prices) < 100 or len(hedge_prices) < 100:
+                continue
+
+            log_target = np.log(target_prices)
+            log_hedge = np.log(hedge_prices)
+
+            beta, alpha = np.polyfit(log_hedge, log_target, 1)
+            fair_target = alpha + beta * log_hedge
+            spread = log_target - fair_target
+
+            try:
+                adf_result = adfuller(spread, maxlag=1, autolag='AIC')
+                p_value = adf_result[1]
+                adf_stat = adf_result[0]
+            except Exception:
+                p_value = 1.0
+                adf_stat = 0.0
+
+            hl = self.calculate_half_life(spread)
+            spread_std = spread.std()
+
+            results.append({
+                "Target": target,
+                "Hedge": hedge,
+                "Beta": round(beta, 3),
+                "ADF_Stat": round(adf_stat, 2),
+                "p_value": round(p_value, 4),
+                "Half_Life_Days": round(hl, 1) if not np.isnan(hl) else None,
+                "Spread_Std": round(spread_std, 4)
+            })
+
+        df_res = pd.DataFrame(results)
+        if not df_res.empty:
+            df_res = df_res.sort_values("p_value").reset_index(drop=True)
+        
+        return df_res
+
+
+if __name__ == "__main__":
+    eu_basket = [
+        "RWE.DE", "EOAN.DE", "ENGI.PA", "ENEL.MI", 
+        "IBE.MC", "ORSTED.CO", "VER.VI", "EDP.LS"
+    ]
+    
+    scanner = UniverseScanner(tickers=eu_basket, days_back=365)
+    report = scanner.run_scan()
+    
+    print("\n=========================================================================")
+    print(" 🌍 EU UTILITIES COINTEGRATION LEADERBOARD (Top 10)")
+    print("=========================================================================")
+    if not report.empty:
+        report['Cointegrated'] = report['p_value'].apply(lambda x: "✅" if x <= 0.05 else "❌")
+        print(report.head(10).to_string(index=False))
+    else:
+        print("No data available.")
+    print("=========================================================================\n")

@@ -12,3 +12,4 @@ streamlit>=1.32.0
 yfinance>=0.2.38
 pytest>=8.0.0
 APScheduler>=3.10.0
+statsmodels>=0.14.0
