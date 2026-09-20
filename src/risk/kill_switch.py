@@ -1,37 +1,41 @@
+import os
 import logging
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
-KILL_SWITCH_FILE = Path("/app/data/KILL_SWITCH")
+
+FLAG_FILE = Path("data/kill_switch.flag")
 
 
-class KillSwitch:
-    """Emergency stop mechanism to halt automated trading execution."""
+class EmergencyKillSwitch:
+    """Provides a thread-safe, persistence-backed circuit breaker for trading operations."""
 
-    def __init__(self, flag_file: Path = KILL_SWITCH_FILE) -> None:
-        self.flag_file = flag_file
+    @classmethod
+    def is_tripped(cls) -> bool:
+        """Checks if the emergency kill switch has been triggered."""
+        return FLAG_FILE.exists()
 
-    def is_safe(self) -> bool:
-        """Returns True if safe to trade, False if emergency kill switch is active."""
-        if self.flag_file.exists():
-            logger.error(f"🚨 KILL SWITCH ACTIVE! Found trigger file at {self.flag_file}")
-            return False
-        return True
+    @classmethod
+    def trip(cls, reason: str = "Manual Trigger") -> None:
+        """Triggers the kill switch and persists the alert reason."""
+        try:
+            FLAG_FILE.parent.mkdir(parents=True, exist_ok=True)
+            FLAG_FILE.write_text(f"TRIPPED: {reason}")
+            logger.error(f"🚨 EMERGENCY KILL SWITCH TRIPPED: {reason}")
+        except Exception as e:
+            logger.error(f"Failed to trip kill switch: {e}")
 
-    def activate(self) -> None:
-        """Triggers emergency stop by creating the flag file."""
-        self.flag_file.parent.mkdir(parents=True, exist_ok=True)
-        self.flag_file.touch()
-        logger.warning(f"🚨 Emergency KillSwitch ACTIVATED: Created {self.flag_file}")
-
-    def deactivate(self) -> None:
-        """Clears emergency stop status."""
-        if self.flag_file.exists():
-            self.flag_file.unlink()
-            logger.info("✅ KillSwitch DEACTIVATED: Resuming normal operational status.")
+    @classmethod
+    def reset(cls) -> None:
+        """Resets the kill switch, restoring normal trading operations."""
+        try:
+            if FLAG_FILE.exists():
+                FLAG_FILE.unlink()
+                logger.info("🟢 Emergency Kill Switch successfully reset.")
+        except Exception as e:
+            logger.error(f"Failed to reset kill switch: {e}")
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    ks = KillSwitch()
-    print("KillSwitch Safe Status:", ks.is_safe())
+    print("Kill Switch Status:", EmergencyKillSwitch.is_tripped())

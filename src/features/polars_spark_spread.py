@@ -1,60 +1,70 @@
 import polars as pl
 import pandas as pd
-from typing import Optional
-
+import numpy as np
 
 class PolarsSparkSpreadEngine:
-    """Rust-accelerated Polars engine for Clean Spark Spread (CSS) with CO2 emission factors."""
-
-    def __init__(self, efficiency: float = 0.55, co2_factor: float = 0.37) -> None:
+    def __init__(self, efficiency: float = 0.55):
         self.efficiency = efficiency
-        self.co2_factor = co2_factor
 
-    def compute_features(
-        self, 
-        df_power: pd.DataFrame, 
-        df_gas: pd.DataFrame, 
-        df_co2: Optional[pd.DataFrame] = None
-    ) -> pl.DataFrame:
-        """Computes true CSS including carbon costs and rolling Z-scores."""
-        pl_power = pl.from_pandas(df_power.reset_index(), include_index=False)
-        pl_gas = pl.from_pandas(df_gas.reset_index(), include_index=False)
+    def compute_features(self, df_power: pd.DataFrame, df_gas: pd.DataFrame) -> pl.DataFrame:
+        """Computes Clean Spark Spread and rolling Z-Scores using vectorized Polars."""
+        if df_power.empty or df_gas.empty:
+            return pl.DataFrame()
 
-        time_col = pl_power.columns[0]
-        pl_power = pl_power.rename({time_col: "timestamp", pl_power.columns[1]: "power_price"})
-        pl_gas = pl_gas.rename({time_col: "timestamp", pl_gas.columns[1]: "gas_price"})
+        # 1. Power Data Normalization
+        p_df = df_power.copy()
+        if isinstance(p_df.index, pd.DatetimeIndex):
+            p_df = p_df.reset_index()
+        p_cols = list(p_df.columns)
+        p_time_col = p_cols[0]
+        p_val_col = "price" if "price" in p_cols else p_cols[1]
 
-        pl_df = pl_power.join(pl_gas, on="timestamp", how="inner")
+        # 2. Gas Data Normalization
+        g_df = df_gas.copy()
+        if isinstance(g_df.index, pd.DatetimeIndex):
+            g_df = g_df.reset_index()
+        g_cols = list(g_df.columns)
+        g_time_col = g_cols[0]
+        g_val_col = "close" if "close" in [str(c).lower() for c in g_cols] else ("price" if "price" in [str(c).lower() for c in g_cols] else g_cols[1])
 
-        if df_co2 is not None and not df_co2.empty:
-            pl_co2 = pl.from_pandas(df_co2.reset_index(), include_index=False)
-            pl_co2 = pl_co2.rename({time_col: "timestamp", pl_co2.columns[1]: "co2_price"})
-            pl_df = pl_df.join(pl_co2, on="timestamp", how="left").with_columns(
-                pl.col("co2_price").fill_null(strategy="forward").fill_null(0.0)
-            )
-        else:
-            pl_df = pl_df.with_columns(pl.lit(0.0).alias("co2_price"))
+        # Clean Pandas Frames
+        p_clean = pd.DataFrame({
+            "timestamp": pd.to_datetime(p_df[p_time_col], utc=True),
+            "power_price": pd.to_numeric(p_df[p_val_col], errors="coerce")
+        }).dropna()
 
-        # Clean Spark Spread Formula: Power - (Gas / eff) - ((co2_factor * CO2) / eff)
-        pl_df = pl_df.with_columns(
-            (
-                pl.col("power_price") 
-                - (pl.col("gas_price") / self.efficiency) 
-                - ((self.co2_factor * pl.col("co2_price")) / self.efficiency)
-            ).alias("css")
+        g_clean = pd.DataFrame({
+            "timestamp": pd.to_datetime(g_df[g_time_col], utc=True),
+            "gas_price": pd.to_numeric(g_df[g_val_col], errors="coerce")
+        }).dropna()
+
+        if p_clean.empty or g_clean.empty:
+            return pl.DataFrame()
+
+        # Convert to Polars and unify timestamp precision to microseconds (us, UTC)
+        pl_power = pl.from_pandas(p_clean).with_columns(
+            pl.col("timestamp").cast(pl.Datetime("us", "UTC"))
+        )
+        pl_gas = pl.from_pandas(g_clean).with_columns(
+            pl.col("timestamp").cast(pl.Datetime("us", "UTC"))
         )
 
-        # Rolling Statistics & Z-Scores
-        pl_df = pl_df.with_columns([
-            pl.col("power_price").rolling_mean(window_size=720, min_samples=48).alias("power_mean"),
-            pl.col("power_price").rolling_std(window_size=720, min_samples=48).alias("power_std"),
-            pl.col("css").rolling_mean(window_size=720, min_samples=48).alias("css_mean"),
-            pl.col("css").rolling_std(window_size=720, min_samples=48).alias("css_std")
+        # Merge & Compute Clean Spark Spread
+        pl_merged = pl_power.join(pl_gas, on="timestamp", how="inner").sort("timestamp")
+        if len(pl_merged) == 0:
+            return pl.DataFrame()
+
+        pl_result = pl_merged.with_columns([
+            (pl.col("power_price") - (pl.col("gas_price") / self.efficiency)).alias("css")
         ])
 
-        pl_df = pl_df.with_columns([
-            ((pl.col("power_price") - pl.col("power_mean")) / pl.col("power_std")).fill_null(0.0).alias("power_zscore"),
-            ((pl.col("css") - pl.col("css_mean")) / pl.col("css_std")).fill_null(0.0).alias("css_zscore")
+        pl_result = pl_result.with_columns([
+            pl.col("css").rolling_mean(window_size=168, min_samples=24).alias("css_mean"),
+            pl.col("css").rolling_std(window_size=168, min_samples=24).alias("css_std")
         ])
 
-        return pl_df
+        pl_result = pl_result.with_columns([
+            ((pl.col("css") - pl.col("css_mean")) / (pl.col("css_std") + 1e-8)).alias("css_zscore")
+        ]).fill_null(0.0)
+
+        return pl_result

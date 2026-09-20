@@ -12,6 +12,21 @@ services:
       - ENTSOE_API_KEY=${ENTSOE_API_KEY}
     command: python3 -m src.main
 
+  bot-dashboard:
+    build: .
+    container_name: energy_bot_dashboard
+    restart: always
+    ports:
+      - "8501:8501"
+    volumes:
+      - .:/app
+    environment:
+      - PYTHONUNBUFFERED=1
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
+      - ENTSOE_API_KEY=${ENTSOE_API_KEY}
+    command: streamlit run app.py --server.port=8501 --server.address=0.0.0.0
+
   bot-research:
     build: .
     container_name: energy_bot_research
