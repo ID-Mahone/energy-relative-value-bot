@@ -1,35 +1,22 @@
-version: '3.8'
-
 services:
   bot-scheduler:
     build: .
     container_name: energy_bot_scheduler
-    restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          memory: 1500M
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
+    restart: always
+    volumes:
+      - .:/app
     environment:
       - PYTHONUNBUFFERED=1
-    volumes:
-      - ./data:/app/data
-      - ./src:/app/src
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
+    command: python3 -m src.main
 
   bot-research:
     build: .
     container_name: energy_bot_research
     profiles: ["research"]
-    deploy:
-      resources:
-        limits:
-          memory: 2000M
+    volumes:
+      - .:/app
     environment:
       - PYTHONUNBUFFERED=1
-    volumes:
-      - ./data:/app/data
-      - ./src:/app/src
+    command: tail -f /dev/null
