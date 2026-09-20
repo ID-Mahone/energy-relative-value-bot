@@ -7,6 +7,7 @@ from pathlib import Path
 from statsmodels.tsa.stattools import coint
 
 from src.features.polars_spark_spread import PolarsSparkSpreadEngine
+from src.features.weather_veto import WeatherForecastVetoEngine
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -46,8 +47,10 @@ def run_hourly_pipeline():
     pl_css = css_engine.compute_features(df_power=df_power, df_gas=df_gas)
     df_css = pl_css.to_pandas().set_index("timestamp") if not pl_css.is_empty() else pd.DataFrame()
 
-    # Get latest CSS Z-Score
     latest_css_z = float(df_css["css_zscore"].iloc[-1]) if not df_css.empty else 0.0
+
+    # Initialize Subsystem 3 Weather Engine
+    weather_engine = WeatherForecastVetoEngine(threshold_z=1.8)
 
     # 3. Evaluate Subsystem 1 (Cointegration) & Generate Live Signals
     valid_tickers = [t for t in TOP_10_TICKERS if t in df_data.columns]
@@ -70,11 +73,9 @@ def run_hourly_pipeline():
         except Exception:
             continue
 
-        # Subsystem 1 Filter
         if p_val >= COINT_THRESHOLD:
             continue
 
-        # Calculate current Z-score
         ratio = s1 / s2
         rolling_mean = ratio.rolling(168, min_periods=24).mean()
         rolling_std = ratio.rolling(168, min_periods=24).std()
@@ -94,7 +95,7 @@ def run_hourly_pipeline():
         veto_reason = "NONE"
 
         if raw_signal != "HOLD":
-            # Subsystem 2 Veto Logic
+            # Subsystem 2: Fundamental Spark Spread Check
             if raw_signal == "BUY_PAIR" and latest_css_z <= -FUNDAMENTAL_VETO_Z:
                 veto_active = True
                 veto_reason = f"EU CSS Stress (Z={latest_css_z:.2f})"
@@ -102,9 +103,15 @@ def run_hourly_pipeline():
                 veto_active = True
                 veto_reason = f"EU CSS Peak (Z={latest_css_z:.2f})"
 
+            # Subsystem 3: Weather & Renewable Forecast Check
+            if not veto_active:
+                w_veto, z_w, w_reason = weather_engine.evaluate_veto(raw_signal)
+                if w_veto:
+                    veto_active = True
+                    veto_reason = w_reason
+
         final_signal = raw_signal if not veto_active else "VETOED"
 
-        # Construct pure Python tuple
         records.append((
             timestamp_str,
             f"{stock_a}/{stock_b}",
@@ -117,7 +124,7 @@ def run_hourly_pipeline():
             veto_reason
         ))
 
-    # 4. Save to DuckDB via native executemany
+    # 4. Save to DuckDB
     DUCKDB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = duckdb.connect(str(DUCKDB_PATH))
     
