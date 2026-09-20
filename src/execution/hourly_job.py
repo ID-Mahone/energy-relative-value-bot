@@ -26,7 +26,6 @@ FUNDAMENTAL_VETO_Z = 1.5
 def run_hourly_pipeline():
     logger.info("⏱️ Starting Hourly 3-Subsystem Execution Pipeline...")
     
-    # 1. Fetch recent price data (30 days window for hourly rolling stats)
     all_tickers = TOP_10_TICKERS + [EU_GAS_TICKER]
     try:
         df_raw = yf.download(all_tickers, period="30d", interval="1h")["Close"]
@@ -35,7 +34,7 @@ def run_hourly_pipeline():
         logger.error(f"❌ Failed to fetch live market data: {e}")
         return
 
-    # 2. Compute Subsystem 2 (EU Clean Spark Spread)
+    # Subsystem 2: EU Clean Spark Spread
     css_engine = PolarsSparkSpreadEngine(efficiency=0.55, co2_factor=0.35)
     df_power = df_data[["RWE.DE", "ENGI.PA"]].mean(axis=1).to_frame(name="price")
     
@@ -49,10 +48,9 @@ def run_hourly_pipeline():
 
     latest_css_z = float(df_css["css_zscore"].iloc[-1]) if not df_css.empty else 0.0
 
-    # Initialize Subsystem 3 Weather Engine
-    weather_engine = WeatherForecastVetoEngine(threshold_z=1.8)
+    # Subsystem 3: Pair Weather Engine
+    weather_engine = WeatherForecastVetoEngine(threshold_delta_z=1.8)
 
-    # 3. Evaluate Subsystem 1 (Cointegration) & Generate Live Signals
     valid_tickers = [t for t in TOP_10_TICKERS if t in df_data.columns]
     pair_combinations = list(itertools.combinations(valid_tickers, 2))
     
@@ -95,7 +93,7 @@ def run_hourly_pipeline():
         veto_reason = "NONE"
 
         if raw_signal != "HOLD":
-            # Subsystem 2: Fundamental Spark Spread Check
+            # 1. Subsystem 2: Spark Spread Veto
             if raw_signal == "BUY_PAIR" and latest_css_z <= -FUNDAMENTAL_VETO_Z:
                 veto_active = True
                 veto_reason = f"EU CSS Stress (Z={latest_css_z:.2f})"
@@ -103,9 +101,9 @@ def run_hourly_pipeline():
                 veto_active = True
                 veto_reason = f"EU CSS Peak (Z={latest_css_z:.2f})"
 
-            # Subsystem 3: Weather & Renewable Forecast Check
+            # 2. Subsystem 3: Pair Differential Weather Veto
             if not veto_active:
-                w_veto, z_w, w_reason = weather_engine.evaluate_veto(raw_signal)
+                w_veto, delta_z_w, w_reason = weather_engine.evaluate_pair_veto(stock_a, stock_b, raw_signal)
                 if w_veto:
                     veto_active = True
                     veto_reason = w_reason
@@ -124,7 +122,6 @@ def run_hourly_pipeline():
             veto_reason
         ))
 
-    # 4. Save to DuckDB
     DUCKDB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = duckdb.connect(str(DUCKDB_PATH))
     

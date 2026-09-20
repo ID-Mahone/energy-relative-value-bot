@@ -1,84 +1,76 @@
 import logging
-import requests
 import pandas as pd
 import numpy as np
+from src.data_fetchers.multi_region_weather import MultiRegionWeatherFetcher
+from src.features.exposure_matrix import UTILITY_EXPOSURE
 
 logger = logging.getLogger(__name__)
 
-OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
-
-# Geographische Mitte Deutschlands / Erzeuger-Schwerpunkt
-LATITUDE = 51.1657
-LONGITUDE = 10.4515
-
 class WeatherForecastVetoEngine:
-    """Subsystem 3: Forward-Looking Weather & Renewable Forecast Veto Engine."""
+    """Subsystem 3: Pair-Differential Weather & Renewable Forecast Veto Engine."""
 
-    def __init__(self, threshold_z: float = 1.8):
-        self.threshold_z = threshold_z
+    def __init__(self, threshold_delta_z: float = 1.8):
+        self.threshold_delta_z = threshold_delta_z
+        self.fetcher = MultiRegionWeatherFetcher()
 
-    def fetch_weather_series() -> pd.DataFrame:
-        """Fetches past 14 days historical baseline + next 48 hours forecast from Open-Meteo."""
-        params = {
-            "latitude": LATITUDE,
-            "longitude": LONGITUDE,
-            "hourly": ["wind_speed_100m", "shortwave_radiation"],
-            "past_days": 14,
-            "forecast_days": 2,
-            "timezone": "UTC"
-        }
-        try:
-            res = requests.get(OPEN_METEO_FORECAST_URL, params=params, timeout=10)
-            res.raise_for_status()
-            data = res.json()["hourly"]
-            
-            df = pd.DataFrame({
-                "timestamp": pd.to_datetime(data["time"], utc=True),
-                "wind_100m": data["wind_speed_100m"],
-                "solar_radiation": data["shortwave_radiation"]
-            }).set_index("timestamp")
-            return df
-        except Exception as e:
-            logger.warning(f"⚠️ Open-Meteo Forecast API request failed: {e}. Weather veto skipped.")
-            return pd.DataFrame()
+    def _compute_stock_weather_series(self, ticker: str, cluster_df: pd.DataFrame) -> pd.Series:
+        exp = UTILITY_EXPOSURE.get(ticker, {"w_wind": 0.5, "w_solar": 0.3, "w_hdd": 0.2})
+        
+        # Normierter Erzeugungs-/Nachfrage-Index pro Ticker
+        # Wind + Solar drückt Preise (Angebots-Surge), HDD erhöht Nachfrage (Grundlast-Bedarf)
+        proxy = (
+            (cluster_df["wind_100m"] * exp["w_wind"] * 0.8) +
+            (cluster_df["solar"] * exp["w_solar"] * 0.05) -
+            (cluster_df["hdd"] * exp["w_hdd"] * 1.2)
+        )
+        return proxy
 
-    def evaluate_veto(self, raw_signal: str) -> tuple[bool, float, str]:
-        """Evaluates whether the 48h forward weather forecast invalidates the trade signal.
-
-        Returns:
-            (veto_active: bool, z_score: float, reason: str)
-        """
+    def evaluate_pair_veto(self, stock_a: str, stock_b: str, raw_signal: str) -> tuple[bool, float, str]:
+        """Evaluates differential weather stress between Stock A and Stock B (Δ Z_weather = Z_A - Z_B)."""
         if raw_signal == "HOLD":
             return False, 0.0, "NONE"
 
-        df = self.fetch_weather_series()
-        if df.empty or len(df) < 100:
-            return False, 0.0, "NO_DATA"
+        clusters = self.fetcher.fetch_all_clusters()
+        exp_a = UTILITY_EXPOSURE.get(stock_a)
+        exp_b = UTILITY_EXPOSURE.get(stock_b)
 
-        # Combined Renewable Proxy: Wind (80% Weight) + Solar (20% Weight)
-        renewable_proxy = (df["wind_100m"] * 0.8) + (df["solar_radiation"] * 0.05)
+        if not exp_a or not exp_b:
+            return False, 0.0, "EXPOSURE_NOT_FOUND"
+
+        df_a = clusters.get(exp_a["cluster"])
+        df_b = clusters.get(exp_b["cluster"])
+
+        if df_a is None or df_b is None or df_a.empty or df_b.empty:
+            return False, 0.0, "WEATHER_DATA_MISSING"
+
+        series_a = self._compute_stock_weather_series(stock_a, df_a)
+        series_b = self._compute_stock_weather_series(stock_b, df_b)
 
         now_utc = pd.Timestamp.now(tz="UTC")
-        historical_baseline = renewable_proxy.loc[:now_utc]
-        forward_48h = renewable_proxy.loc[now_utc:]
 
-        if historical_baseline.empty or forward_48h.empty:
-            return False, 0.0, "INSUFFICIENT_TIME_WINDOW"
+        # Z-Score Stock A
+        hist_a, fwd_a = series_a.loc[:now_utc], series_a.loc[now_utc:]
+        z_a = (fwd_a.mean() - hist_a.mean()) / (hist_a.std() + 1e-8) if not fwd_a.empty else 0.0
 
-        mean_hist = historical_baseline.mean()
-        std_hist = historical_baseline.std() + 1e-8
+        # Z-Score Stock B
+        hist_b, fwd_b = series_b.loc[:now_utc], series_b.loc[now_utc:]
+        z_b = (fwd_b.mean() - hist_b.mean()) / (hist_b.std() + 1e-8) if not fwd_b.empty else 0.0
 
-        mean_forecast = forward_48h.mean()
-        z_weather = float((mean_forecast - mean_hist) / std_hist)
+        delta_z = float(z_a - z_b)
 
         veto_active = False
         veto_reason = "NONE"
 
-        if raw_signal == "BUY_PAIR" and z_weather >= self.threshold_z:
+        # BUY_PAIR = Buy Stock A, Sell Stock B
+        # Wenn Stock A extremen Erzeugungsüberschuss erfährt relative zu Stock B (Δ Z >= 1.8), ist der Abschlag berechtigt!
+        if raw_signal == "BUY_PAIR" and delta_z >= self.threshold_delta_z:
             veto_active = True
-            veto_reason = f"Forecast Veto: Renewable Oversupply (Z={z_weather:.2f})"
-        elif raw_signal == "SELL_PAIR" and z_weather <= -self.threshold_z:
+            veto_reason = f"Weather Veto: {stock_a} Heavy Supply Pressure vs {stock_b} (ΔZ={delta_z:.2f})"
+        
+        # SELL_PAIR = Sell Stock A, Buy Stock B
+        # Wenn Stock A unter Dunkelflaute/Heizdruck steht relative zu Stock B (Δ Z <= -1.8), ist Shorting gefährlich!
+        elif raw_signal == "SELL_PAIR" and delta_z <= -self.threshold_delta_z:
             veto_active = True
-            veto_reason = f"Forecast Veto: Dunkelflaute Surge (Z={z_weather:.2f})"
+            veto_reason = f"Weather Veto: {stock_a} Demand Spike vs {stock_b} (ΔZ={delta_z:.2f})"
 
-        return veto_active, round(z_weather, 2), veto_reason
+        return veto_active, round(delta_z, 2), veto_reason
