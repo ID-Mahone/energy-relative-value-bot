@@ -1,4 +1,5 @@
 import streamlit as st
+import duckdb
 import sqlite3
 import pandas as pd
 import numpy as np
@@ -18,8 +19,9 @@ st.set_page_config(
     layout="wide"
 )
 
-DB_PATH = Path("/app/data/energy_bot.db")
-BACKTEST_DB_PATH = Path("/app/data/energy_bot_backtest.db")
+DB_PATH = Path("data/energy_bot.db")
+BACKTEST_DB_PATH = Path("data/energy_bot_backtest.db")
+DUCKDB_PATH = Path("data/trading_bot.duckdb")
 
 # --- SIDEBAR RISK GOVERNANCE ---
 st.sidebar.header("🛡️ Risk Governance & Kill Switch")
@@ -34,18 +36,18 @@ else:
         EmergencyKillSwitch.trip("Manual Operator Streamlit Override")
         st.rerun()
 
-@st.cache_data(ttl=30, show_spinner=False)
-def load_order_data():
-    if not DB_PATH.exists():
+@st.cache_data(ttl=10, show_spinner=False)
+def load_duckdb_signals():
+    """Reads live hourly pair signals, Z-scores, and veto states from DuckDB."""
+    if not DUCKDB_PATH.exists():
         return pd.DataFrame()
-    conn = sqlite3.connect(DB_PATH)
     try:
-        df = pd.read_sql_query("SELECT * FROM orders ORDER BY timestamp DESC", conn)
-    except Exception:
-        df = pd.DataFrame()
-    finally:
-        conn.close()
-    return df
+        with duckdb.connect(str(DUCKDB_PATH), read_only=True) as con:
+            df = con.execute("SELECT * FROM hourly_signals ORDER BY timestamp DESC").df()
+            return df
+    except Exception as e:
+        st.sidebar.error(f"DuckDB Read Error: {e}")
+        return pd.DataFrame()
 
 @st.cache_data(ttl=60, show_spinner=False)
 def load_backtest_data():
@@ -62,7 +64,6 @@ def load_backtest_data():
 
 @st.cache_data(ttl=1800, show_spinner=False)
 def load_css_analytics_data():
-    """Single-Pass Parallel Fetcher: Computes on 90 days, returns only 30 days for instant frontend rendering."""
     end_dt = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
     start_dt = end_dt - timedelta(days=90)
     start_str = start_dt.strftime("%Y-%m-%d")
@@ -88,7 +89,6 @@ def load_css_analytics_data():
         except Exception:
             return pd.DataFrame(), pd.DataFrame()
 
-    # Parallel Execution (ohne verschachteltes Caching = weniger Hash-Overhead)
     with concurrent.futures.ThreadPoolExecutor() as executor:
         f_gas = executor.submit(get_gas)
         f_power = executor.submit(get_power)
@@ -101,7 +101,6 @@ def load_css_analytics_data():
     if df_gas.empty or df_power.empty:
         return pd.DataFrame()
 
-    # Polars Vectorized Processing
     polars_engine = PolarsSparkSpreadEngine(efficiency=0.55)
     pl_features = polars_engine.compute_features(df_power, df_gas)
     df_features = pl_features.to_pandas().set_index("timestamp")
@@ -111,7 +110,6 @@ def load_css_analytics_data():
         df_rwe_aligned = df_rwe[["Close"]].reindex(df_features.index).ffill().bfill()
         df_dax_aligned = df_dax[["Close"]].reindex(df_features.index).ffill().bfill()
 
-        # 90 Days Warmup for Rolling Window
         stock_mean = df_rwe_aligned["Close"].rolling(720, min_periods=48).mean()
         stock_std = df_rwe_aligned["Close"].rolling(720, min_periods=48).std()
         stock_zscore = (df_rwe_aligned["Close"] - stock_mean) / stock_std
@@ -126,62 +124,70 @@ def load_css_analytics_data():
         df_features["discrepancy"] = 0.0
         df_features["relative_strength"] = True
 
-    # OPTIMIERUNG: Nur die letzten 30 Tage (720 Zeilen) an den Browser senden!
     return df_features.tail(720)
+
 
 st.title("⚡ Autonomous Energy Relative-Value Bot")
 st.markdown("---")
 
 tab_live, tab_backtest, tab_css = st.tabs([
-    "🔴 Live Production Mode", 
+    "🔴 Live Production Telemetry (DuckDB)", 
     "🔬 Isolated Quant Backtest (2024–2026)",
     "⛽ Clean Spark Spread & Gas Analytics"
 ])
 
-# --- TAB 1: LIVE PRODUCTION ---
+# --- TAB 1: LIVE PRODUCTION (DUCKDB TELEMETRY) ---
 with tab_live:
-    col1, col2, col3, col4 = st.columns(4)
-    df_orders = load_order_data()
-    total_trades = len(df_orders[df_orders['stock'].notnull()]) if not df_orders.empty and 'stock' in df_orders.columns else len(df_orders)
-
     is_tripped = EmergencyKillSwitch.is_tripped()
+    df_signals = load_duckdb_signals()
 
+    col1, col2, col3, col4 = st.columns(4)
     with col1:
         st.metric("System Status", "FROZEN 🛑" if is_tripped else "ONLINE 🟢")
     with col2:
-        st.metric("Live Trades Executed", total_trades)
+        monitored_pairs = len(df_signals["pair"].unique()) if not df_signals.empty else 0
+        st.metric("Active Live Pairs", f"{monitored_pairs} Pairs")
     with col3:
-        st.metric("Circuit Breaker Status", "TRIPPED 🛑" if is_tripped else "OK (Active Guard)")
+        latest_z = f"{df_signals['z_score'].iloc[0]:+.2f}σ" if not df_signals.empty else "N/A"
+        top_pair = df_signals['pair'].iloc[0] if not df_signals.empty else "None"
+        st.metric("Top Pair Z-Score", latest_z, delta=top_pair)
     with col4:
-        st.metric("Max Daily Loss Limit", "2.5% Portfolio")
+        veto_status = "ACTIVE 🛡️" if not df_signals.empty and df_signals['veto_active'].iloc[0] else "PASS ✅"
+        st.metric("ENTSO-E Oracle Veto", veto_status)
 
     st.markdown("---")
-    st.subheader("📊 Live Stress Index & Sizing Curve")
-    chart_col1, chart_col2 = st.columns(2)
+    st.subheader("📈 Live Cointegration Z-Score Trajectory")
 
-    with chart_col1:
-        dates = pd.date_range(end=pd.Timestamp.now(), periods=48, freq='h')
-        np.random.seed(42)
-        base_stress = np.clip(0.45 + 0.15 * np.sin(np.linspace(0, 3 * np.pi, 48)) + np.random.normal(0, 0.05, 48), 0.1, 0.95)
-        df_chart = pd.DataFrame({"Timestamp": dates, "Stress Score": base_stress, "Threshold": 0.75}).set_index("Timestamp")
-        st.line_chart(df_chart, color=["#FF4B4B", "#00C853"])
+    if not df_signals.empty:
+        # Pivot table to show time-series lines for each pair
+        df_pivoted = df_signals.pivot_table(
+            index="timestamp", 
+            columns="pair", 
+            values="z_score", 
+            aggfunc="last"
+        ).sort_index()
 
-    with chart_col2:
-        stress_range = np.linspace(0.1, 0.9, 50)
-        allocated_pct = np.minimum(15.0, 0.25 * (stress_range * 1.4) * 20.0)
-        df_kelly = pd.DataFrame({"Stress Score": stress_range, "Capital Allocation (%)": allocated_pct}).set_index("Stress Score")
-        st.area_chart(df_kelly, color="#29B6F6")
+        # Add upper and lower threshold guides
+        df_pivoted["Upper Threshold (+2.2σ)"] = 2.2
+        df_pivoted["Lower Threshold (-2.2σ)"] = -2.2
 
-    st.markdown("---")
-    st.subheader("📈 Live Execution History")
-    target_cols = ['id', 'timestamp', 'stock', 'action', 'allocated_capital', 'stress_score', 'pnl']
-    if not df_orders.empty:
-        for col in target_cols:
-            if col not in df_orders.columns:
-                df_orders[col] = None
-        st.dataframe(df_orders[target_cols].fillna('-'), use_container_width=True)
+        st.line_chart(df_pivoted)
     else:
-        st.info("ℹ️ Keine aktiven Trades im Live-Log. Das System befindet sich im Standby-Modus.")
+        st.info("ℹ️ Keine Daten in DuckDB vorhanden. Das Live-System sammelt zur nächsten vollen Stunde Signale.")
+
+    st.markdown("---")
+    st.subheader("📋 Real-Time DuckDB Telemetry Log")
+    if not df_signals.empty:
+        st.dataframe(
+            df_signals[[
+                'timestamp', 'pair', 'z_score', 'signal', 
+                'beta', 'target_price', 'hedge_price', 
+                'veto_active', 'veto_reason'
+            ]], 
+            use_container_width=True
+        )
+    else:
+        st.info("ℹ️ Keine aktiven Signale im Logfile.")
 
 # --- TAB 2: BACKTEST ---
 with tab_backtest:
@@ -215,7 +221,7 @@ with tab_backtest:
         st.markdown("### 📋 Backtest Trade Log")
         st.dataframe(df_bt[['timestamp', 'stock', 'action', 'allocated_capital', 'stress_score', 'pnl']], use_container_width=True)
     else:
-        st.warning("Keine Backtest-Ergebnisse gefunden. Führe 'python3 -m src.research.vbt_grid_search' aus.")
+        st.warning("Keine Backtest-Ergebnisse gefunden.")
 
 # --- TAB 3: CLEAN SPARK SPREAD & 3-FACTOR RELATIVE VALUE ---
 with tab_css:
