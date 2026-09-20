@@ -9,6 +9,7 @@ services:
       - PYTHONUNBUFFERED=1
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
+      - ENTSOE_API_KEY=${ENTSOE_API_KEY}
     command: python3 -m src.main
 
   bot-research:
