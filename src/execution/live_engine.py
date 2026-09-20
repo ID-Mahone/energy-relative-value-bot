@@ -6,13 +6,14 @@ import numpy as np
 import yfinance as yf
 from typing import Dict, Any, List
 from src.strategies.veto_oracle import EntsoeRiskOracle
+from src.db.persistence import DuckDBLogger
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
 
 class LiveExecutionEngine:
-    """Evaluates top hourly pairs, checks fundamental Veto Oracle, and dispatches Telegram signals."""
+    """Evaluates top hourly pairs, checks fundamental Veto Oracle, and persists data."""
 
     def __init__(
         self,
@@ -31,10 +32,11 @@ class LiveExecutionEngine:
         self.stop_loss_z = stop_loss_z
         self.bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
         self.chat_id = os.getenv("TELEGRAM_CHAT_ID")
+        
         self.oracle = EntsoeRiskOracle()
+        self.db = DuckDBLogger()
 
     def send_telegram_alert(self, message: str) -> None:
-        """Sends a formatted alert message to Telegram."""
         if not self.bot_token or not self.chat_id:
             logger.warning("Telegram credentials not configured. Skipping alert dispatch.")
             print("\n[SIMULATED TELEGRAM ALERT]\n" + message + "\n")
@@ -53,7 +55,6 @@ class LiveExecutionEngine:
             logger.error(f"Telegram API Exception: {e}")
 
     def evaluate_pair(self, target_symbol: str, hedge_symbol: str) -> Dict[str, Any]:
-        """Calculates rolling beta and Z-Score for a specific pair on 1h bars."""
         end_dt = pd.Timestamp.now(tz="UTC")
         start_dt = end_dt - pd.Timedelta(days=30)
 
@@ -113,8 +114,7 @@ class LiveExecutionEngine:
         }
 
     def run_check(self) -> None:
-        """Runs the hourly sweep across active pairs."""
-        logger.info(f"Starting hourly live execution check with ENTSO-E Veto Oracle for {len(self.pairs)} pairs...")
+        logger.info(f"Starting hourly live execution check with DuckDB for {len(self.pairs)} pairs...")
 
         for target, hedge in self.pairs:
             res = self.evaluate_pair(target, hedge)
@@ -128,13 +128,34 @@ class LiveExecutionEngine:
             signal = res["signal"]
             pair = res["pair"]
 
-            logger.info(f"Pair: {pair:18s} | Z-Score: {z:+6.2f} | Signal: {signal}")
+            # 1. ENTSO-E Veto Check (always check if signal is actionable, else default to False)
+            veto_active = False
+            veto_reason = "FUNDAMENTALS_CLEAR"
 
             if signal in ["BUY_TARGET_SELL_HEDGE", "SELL_TARGET_BUY_HEDGE"]:
-                # Ebene 3: ENTSO-E Fundamental Veto Check
                 veto_eval = self.oracle.evaluate_veto(target, hedge, signal)
-                if veto_eval.get("veto"):
-                    logger.warning(f"⛔ TRADE VETOED by ENTSO-E Oracle for {pair}: {veto_eval.get('reason')}")
+                veto_active = veto_eval.get("veto", False)
+                veto_reason = veto_eval.get("reason", "UNKNOWN_ERROR")
+
+            # 2. Persist to DuckDB (Log ALL hourly evaluations, even NEUTRAL ones)
+            self.db.log_signal(
+                timestamp=res["timestamp"],
+                pair=pair,
+                target_price=res["target_price"],
+                hedge_price=res["hedge_price"],
+                beta=res["beta"],
+                z_score=z,
+                signal=signal,
+                veto_active=veto_active,
+                veto_reason=veto_reason
+            )
+
+            logger.info(f"Pair: {pair:18s} | Z-Score: {z:+6.2f} | Signal: {signal} | Saved to DuckDB.")
+
+            # 3. Execution Alerting
+            if signal in ["BUY_TARGET_SELL_HEDGE", "SELL_TARGET_BUY_HEDGE"]:
+                if veto_active:
+                    logger.warning(f"⛔ TRADE VETOED by ENTSO-E Oracle for {pair}: {veto_reason}")
                     continue
 
                 leg_capital = self.capital / 2.0
@@ -147,7 +168,7 @@ class LiveExecutionEngine:
                     f"📊 *Signal:* `{signal}`\n"
                     f"📈 *Z-Score:* `{z:+.2f}σ` (Threshold: ±{self.entry_threshold:.1f}σ)\n"
                     f"⚖️ *Hedge Ratio (Beta):* `{res['beta']:.3f}`\n"
-                    f"🛡️ *Fundamental Veto:* `PASSED ({veto_eval.get('reason')})`\n\n"
+                    f"🛡️ *Fundamental Veto:* `PASSED ({veto_reason})`\n\n"
                     f"💼 *EXECUTION INSTRUCTIONS (IBKR):*\n"
                     f" • *Leg 1 ({res['target_symbol']}):* {'BUY' if 'BUY_TARGET' in signal else 'SELL SHORT'} `{target_qty}` shares @ ~`{res['target_price']:.2f} EUR`\n"
                     f" • *Leg 2 ({res['hedge_symbol']}):* {'BUY' if 'BUY_HEDGE' in signal else 'SELL SHORT'} `{hedge_qty}` shares @ ~`{res['hedge_price']:.2f} EUR`\n\n"
