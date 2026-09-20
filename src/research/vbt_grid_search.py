@@ -7,11 +7,11 @@ import yfinance as yf
 from pathlib import Path
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
-logger = logger = logging.getLogger(__name__)
+logger = logging.getLogger(__name__)
 
 DB_PATH = Path("data/energy_bot_backtest.db")
 
-# Corrected Top 10 European Utility Universe Tickers
+# Top 10 European Utility Universe
 TOP_10_TICKERS = [
     "RWE.DE",     # RWE (Germany)
     "ENGI.PA",    # Engie (France)
@@ -25,8 +25,12 @@ TOP_10_TICKERS = [
     "FORTUM.HE"   # Fortum (Finland)
 ]
 
+# Execution Cost Parameters (IBKR Tiered + Standard Market Friction)
+FEE_PER_ORDER = 1.25       # 1.25 EUR min commission per leg
+SLIPPAGE_BPS = 0.0002      # 2 bps (0.02%) slippage per trade entry/exit
+
 def run_multi_pair_backtest():
-    logger.info("🚀 Starting Multi-Pair Portfolio Backtest across Top European Utilities...")
+    logger.info("🚀 Starting Net Portfolio Backtest (incl. IBKR Fees & Slippage)...")
     logger.info(f"⛽ Downloading hourly price data for {len(TOP_10_TICKERS)} universe tickers...")
     
     try:
@@ -37,11 +41,7 @@ def run_multi_pair_backtest():
         return
 
     valid_tickers = [t for t in TOP_10_TICKERS if t in df_prices.columns and df_prices[t].dropna().shape[0] > 200]
-    logger.info(f"✅ Successfully downloaded data for {len(valid_tickers)} tickers.")
-
-    # Generate all unique pair combinations
     pair_combinations = list(itertools.combinations(valid_tickers, 2))
-    logger.info(f"🔗 Simulating strategy across {len(pair_combinations)} unique trading pairs...")
 
     capital_per_leg = 2500.0
     all_trades = []
@@ -83,13 +83,20 @@ def run_multi_pair_backtest():
                 # Exit on Mean Reversion (|Z| <= 0.2) or Stop Loss (|Z| >= 3.5)
                 if abs(z) <= 0.2 or abs(z) >= 3.5:
                     if action == "LONG_PAIR":
-                        pnl_a = capital_per_leg * ((p1 - entry_p1) / entry_p1)
-                        pnl_b = capital_per_leg * ((entry_p2 - p2) / entry_p2)
+                        gross_pnl_a = capital_per_leg * ((p1 - entry_p1) / entry_p1)
+                        gross_pnl_b = capital_per_leg * ((entry_p2 - p2) / entry_p2)
                     else:
-                        pnl_a = capital_per_leg * ((entry_p1 - p1) / entry_p1)
-                        pnl_b = capital_per_leg * ((p2 - entry_p2) / entry_p2)
+                        gross_pnl_a = capital_per_leg * ((entry_p1 - p1) / entry_p1)
+                        gross_pnl_b = capital_per_leg * ((p2 - entry_p2) / entry_p2)
 
-                    total_pnl = pnl_a + pnl_b
+                    gross_pnl = gross_pnl_a + gross_pnl_b
+
+                    # Deduct Transaction Costs: 4 Orders per Pair Trade (2 Entry + 2 Exit)
+                    total_commissions = 4 * FEE_PER_ORDER
+                    total_slippage = (capital_per_leg * 4) * SLIPPAGE_BPS
+                    total_costs = total_commissions + total_slippage
+
+                    net_pnl = gross_pnl - total_costs
 
                     all_trades.append({
                         "timestamp": ts.strftime("%Y-%m-%d %H:%M:%S"),
@@ -97,7 +104,7 @@ def run_multi_pair_backtest():
                         "action": f"CLOSE_{action}",
                         "allocated_capital": capital_per_leg * 2,
                         "stress_score": round(abs(z) / 3.5, 2),
-                        "pnl": round(total_pnl, 2)
+                        "pnl": round(net_pnl, 2)
                     })
                     in_position = False
 
@@ -106,16 +113,16 @@ def run_multi_pair_backtest():
     if not df_trades.empty:
         df_trades = df_trades.sort_values("timestamp").reset_index(drop=True)
 
-    # Persist Portfolio Trades to DB for Streamlit Tab 2
+    # Persist Portfolio Trades to DB for Streamlit
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     if not df_trades.empty:
         df_trades.to_sql("backtest_orders", conn, if_exists="replace", index=False)
     conn.close()
 
-    # Consolidated Portfolio Terminal Report
+    # Terminal Report
     print("\n" + "="*60)
-    print(" 🔬  MULTI-PAIR PORTFOLIO BACKTEST REPORT (FULL UNIVERSE)")
+    print(" 🔬  NET PORTFOLIO BACKTEST REPORT (FEES & SLIPPAGE INCLUDED)")
     print("="*60)
     if not df_trades.empty:
         wins = df_trades[df_trades["pnl"] > 0]
@@ -127,19 +134,18 @@ def run_multi_pair_backtest():
         net_return_pct = (total_pnl / 10000.0) * 100
 
         print(f" Total Universe Tickers  : {len(valid_tickers)}")
-        print(f" Pairs Tested            : {len(pair_combinations)}")
         print(f" Active Pairs Traded     : {len(df_trades['stock'].unique())}")
         print(f" Total Portfolio Trades  : {len(df_trades)}")
-        print(f" Winning Trades          : {len(wins)} ({win_rate:.2f}%)")
-        print(f" Losing Trades           : {len(losses)} ({100 - win_rate:.2f}%)")
+        print(f" Winning Trades (Net)    : {len(wins)} ({win_rate:.2f}%)")
+        print(f" Losing Trades (Net)     : {len(losses)} ({100 - win_rate:.2f}%)")
         print(f" Win / Loss Ratio        : {win_loss_ratio:.2f}x")
-        print(f" Avg. Profit per Win     : +{wins['pnl'].mean():.2f} EUR")
-        print(f" Avg. Loss per Trade     : {losses['pnl'].mean():.2f} EUR" if not losses.empty else " Avg. Loss per Trade     : 0.00 EUR")
+        print(f" Avg. Net Profit / Win   : +{wins['pnl'].mean():.2f} EUR")
+        print(f" Avg. Net Loss / Trade   : {losses['pnl'].mean():.2f} EUR" if not losses.empty else " Avg. Loss: 0 EUR")
         print(f" Expectancy per Trade    : +{expectancy:.2f} EUR")
-        print(f" Total Portfolio PnL     : +{total_pnl:.2f} EUR")
+        print(f" TOTAL NET PnL (Clean)   : +{total_pnl:.2f} EUR")
         print(f" Portfolio Return (10k)  : +{net_return_pct:.2f}%")
     else:
-        print(" ⚠️ No trades triggered across the portfolio during the backtest period.")
+        print(" ⚠️ No trades triggered.")
     print("="*60 + "\n")
 
 if __name__ == "__main__":
