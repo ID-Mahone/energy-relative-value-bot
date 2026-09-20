@@ -1,130 +1,128 @@
 import logging
 import sqlite3
-from pathlib import Path
-import pandas as pd
 import numpy as np
+import pandas as pd
+import yfinance as yf
+from pathlib import Path
 
-from src.data_fetchers.aligned_dataset import AlignedDatasetBuilder
-from src.features.polars_spark_spread import PolarsSparkSpreadEngine
-from src.features.half_life import calculate_half_life
-
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
-BACKTEST_DB_PATH = Path("/app/data/energy_bot_backtest.db")
 
+DB_PATH = Path("data/energy_bot_backtest.db")
 
-def run_quant_grid_search() -> None:
-    """Executes a 3-Year macro relative value backtest (2023-2026 / 1,095 days)."""
-    print("🚀 Starting FULL 3-YEAR Backtest (2023-2026 / 1,095 Days)...")
-
-    # 1. Fetch 3-Year Aligned Dataset
-    builder = AlignedDatasetBuilder(days_back=1095)
-    df_aligned = builder.fetch_and_align_3y()
-
-    if df_aligned.empty:
-        print("❌ Dataset alignment failed. Aborting backtest.")
+def run_quant_grid_search():
+    logger.info("🚀 Starting Utility Stock Pairs Backtest (RWE.DE vs ENGI.PA)...")
+    
+    tickers = ["RWE.DE", "ENGI.PA"]
+    logger.info(f"⛽ Fetching hourly stock data for {tickers} via yfinance...")
+    
+    try:
+        df_raw = yf.download(tickers, period="720d", interval="1h")["Close"]
+        df_prices = df_raw.ffill().bfill()
+    except Exception as e:
+        logger.error(f"❌ Failed to fetch stock price data: {e}")
         return
 
-    # 2. Extract Data for Feature Calculation
-    df_power = df_aligned[["power_price"]].rename(columns={"power_price": "price"})
-    df_gas = df_aligned[["gas_price"]]
+    if df_prices.empty or "RWE.DE" not in df_prices.columns or "ENGI.PA" not in df_prices.columns:
+        logger.error("❌ Stock dataset incomplete.")
+        return
 
-    polars_engine = PolarsSparkSpreadEngine(efficiency=0.55)
-    pl_features = polars_engine.compute_features(df_power, df_gas)
-    df_features = pl_features.to_pandas().set_index("timestamp")
+    stock_a = "RWE.DE"
+    stock_b = "ENGI.PA"
 
-    # Standardize feature index for joining
-    df_features.index = pd.to_datetime(df_features.index, utc=True).floor("D").astype("datetime64[ns, UTC]")
-    df_features = df_features[~df_features.index.duplicated(keep="last")]
-    
-    df_aligned = df_aligned.join(df_features[["css_zscore"]], how="inner")
+    s1 = df_prices[stock_a].dropna()
+    s2 = df_prices[stock_b].dropna()
 
-    # 3. Rolling Indicators (Lookback: 30 trading days)
-    stock_mean = df_aligned["rwe_close"].rolling(30, min_periods=10).mean()
-    stock_std = df_aligned["rwe_close"].rolling(30, min_periods=10).std()
-    stock_zscore = (df_aligned["rwe_close"] - stock_mean) / stock_std
+    common_idx = s1.index.intersection(s2.index)
+    s1, s2 = s1.loc[common_idx], s2.loc[common_idx]
 
-    df_aligned["stock_zscore"] = stock_zscore
-    df_aligned["discrepancy"] = stock_zscore - df_aligned["css_zscore"]
-    
-    # Relative Strength vs DAX over 10 trading days
-    df_aligned["relative_strength"] = (
-        df_aligned["rwe_close"].pct_change(10) > df_aligned["dax_close"].pct_change(10)
-    )
+    # Calculate Rolling Ratio and Z-Score
+    ratio = s1 / s2
+    rolling_mean = ratio.rolling(window=168, min_periods=24).mean()
+    rolling_std = ratio.rolling(window=168, min_periods=24).std()
+    z_score = ((ratio - rolling_mean) / (rolling_std + 1e-8)).fillna(0.0)
 
-    df_aligned = df_aligned.dropna(subset=["discrepancy", "rwe_close", "relative_strength"])
-
-    print(f"📊 Running Simulation over {len(df_aligned)} Validated Trading Days (2023-2026)...")
-
-    # 4. Simulation Loop
-    orders = []
+    # 2. Simulate Pairs Execution (2,500 EUR allocation per leg)
+    capital_per_leg = 2500.0
+    trades = []
     in_position = False
-    entry_price = 0.0
-    entry_time = None
-    half_life_limit = 10.0  # 10 trading days target
-    trade_id = 1
+    entry_p1, entry_p2 = 0.0, 0.0
+    action = ""
 
-    for i in range(30, len(df_aligned)):
-        row = df_aligned.iloc[i]
-        ts = df_aligned.index[i]
-        disc = row["discrepancy"]
-        rel_str = row["relative_strength"]
-        current_price = row["rwe_close"]
+    for ts, z in z_score.items():
+        p1 = float(s1.loc[ts])
+        p2 = float(s2.loc[ts])
 
-        if i % 10 == 0:
-            half_life_limit = calculate_half_life(df_aligned["discrepancy"].iloc[max(0, i-60):i])
+        if not in_position:
+            if z <= -2.2:  # Long Pair: Buy A, Sell B
+                in_position = True
+                entry_p1, entry_p2 = p1, p2
+                action = "LONG_PAIR"
+            elif z >= 2.2:  # Short Pair: Sell A, Buy B
+                in_position = True
+                entry_p1, entry_p2 = p1, p2
+                action = "SHORT_PAIR"
+        else:
+            # Exit on Mean Reversion (|Z| <= 0.2) or Stop Loss (|Z| >= 3.5)
+            if abs(z) <= 0.2 or abs(z) >= 3.5:
+                shares_a = capital_per_leg / entry_p1
+                shares_b = capital_per_leg / entry_p2
 
-        # Entry Rule
-        if not in_position and disc < -1.5 and rel_str:
-            in_position = True
-            entry_price = current_price
-            entry_time = ts
+                if action == "LONG_PAIR":
+                    pnl_a = (p1 - entry_p1) * shares_a
+                    pnl_b = (entry_p2 - p2) * shares_b
+                else:
+                    pnl_a = (entry_p1 - p1) * shares_a
+                    pnl_b = (p2 - entry_p2) * shares_b
 
-        # Exit Rule
-        elif in_position:
-            days_held = (ts - entry_time).days
-            price_change = (current_price - entry_price) / entry_price
+                total_pnl = pnl_a + pnl_b
 
-            if disc >= 0.0 or days_held >= half_life_limit or price_change <= -0.045:
-                in_position = False
-                pnl = round((current_price - entry_price) * (2500.0 / entry_price), 2)
-
-                orders.append({
-                    "id": trade_id,
-                    "timestamp": str(ts),
-                    "stock": "RWE.DE",
-                    "action": "ROUND_TRIP",
-                    "allocated_capital": 2500.0,
-                    "stress_score": round(abs(disc) / 3.0, 2),
-                    "pnl": pnl
+                trades.append({
+                    "timestamp": ts.strftime("%Y-%m-%d %H:%M:%S"),
+                    "stock": f"{stock_a}/{stock_b}",
+                    "action": f"CLOSE_{action}",
+                    "allocated_capital": capital_per_leg * 2,
+                    "stress_score": round(abs(z) / 3.5, 2),
+                    "pnl": round(total_pnl, 2)
                 })
-                trade_id += 1
+                in_position = False
 
-    df_orders = pd.DataFrame(orders)
+    df_trades = pd.DataFrame(trades)
 
-    # 5. Database Sync
-    BACKTEST_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(BACKTEST_DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute("DROP TABLE IF EXISTS backtest_orders")
-    cursor.execute("""
-        CREATE TABLE backtest_orders (
-            id INTEGER PRIMARY KEY,
-            timestamp TEXT,
-            stock TEXT,
-            action TEXT,
-            allocated_capital REAL,
-            stress_score REAL,
-            pnl REAL
-        )
-    """)
-    if not df_orders.empty:
-        df_orders.to_sql("backtest_orders", conn, if_exists="append", index=False)
-    conn.commit()
+    # 3. Persist to SQLite DB for Streamlit Tab 2
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH)
+    if not df_trades.empty:
+        df_trades.to_sql("backtest_orders", conn, if_exists="replace", index=False)
     conn.close()
 
-    print(f"✅ 3-Year Backtest Complete: {len(df_orders)} Executed Round-Turn Trades.")
+    # 4. Print Terminal Performance Report
+    print("\n" + "="*60)
+    print(" 🔬  BACKTEST PERFORMANCE REPORT")
+    print("="*60)
+    if not df_trades.empty:
+        wins = df_trades[df_trades["pnl"] > 0]
+        losses = df_trades[df_trades["pnl"] < 0]
+        total_pnl = df_trades["pnl"].sum()
+        win_rate = (len(wins) / len(df_trades)) * 100
+        win_loss_ratio = (wins["pnl"].mean() / abs(losses["pnl"].mean())) if len(losses) > 0 else 0.0
+        expectancy = total_pnl / len(df_trades)
+        net_return_pct = (total_pnl / 10000.0) * 100
 
+        print(f" Evaluated Pair         : {stock_a} / {stock_b}")
+        print(f" Total Period Evaluated  : {len(df_prices)} Hours")
+        print(f" Total Trades Executed   : {len(df_trades)}")
+        print(f" Winning Trades          : {len(wins)} ({win_rate:.2f}%)")
+        print(f" Losing Trades           : {len(losses)} ({100 - win_rate:.2f}%)")
+        print(f" Win / Loss Ratio        : {win_loss_ratio:.2f}x")
+        print(f" Avg. Profit per Win     : +{wins['pnl'].mean():.2f} EUR")
+        print(f" Avg. Loss per Trade     : {losses['pnl'].mean():.2f} EUR" if not losses.empty else " Avg. Loss per Trade     : 0.00 EUR")
+        print(f" Expectancy per Trade    : +{expectancy:.2f} EUR")
+        print(f" Total Cumulative PnL    : +{total_pnl:.2f} EUR")
+        print(f" Cum. Return (10k Base)  : +{net_return_pct:.2f}%")
+    else:
+        print(" ⚠️ No trades triggered during the backtest period.")
+    print("="*60 + "\n")
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
     run_quant_grid_search()
