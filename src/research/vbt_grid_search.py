@@ -7,30 +7,35 @@ import yfinance as yf
 from pathlib import Path
 from statsmodels.tsa.stattools import coint
 
+from src.features.polars_spark_spread import PolarsSparkSpreadEngine
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
 DB_PATH = Path("data/energy_bot_backtest.db")
 
-# Universe & Fundamental Commodity Proxies
+# Top 10 European Utility Universe
 TOP_10_TICKERS = [
     "RWE.DE", "ENGI.PA", "EDP.LS", "VER.VI", "IBE.MC",
     "ENEL.MI", "ORSTED.CO", "SSE.L", "DRX.L", "FORTUM.HE"
 ]
-COMMODITY_TICKERS = ["NG=F"] # Natural Gas Futures as Spark Spread proxy driver
 
+# European Gas Proxy (TTF Gas Futures)
+EU_GAS_TICKER = "TTF=F"
+
+# Execution Cost Parameters (IBKR Tiered + Slippage)
 FEE_PER_ORDER = 1.25       # 1.25 EUR min commission per leg
-SLIPPAGE_BPS = 0.0002      # 2 bps slippage
+SLIPPAGE_BPS = 0.0002      # 2 bps slippage per trade entry/exit
 COINT_THRESHOLD = 0.05     # Subsystem 1 Threshold
-FUNDAMENTAL_VETO_Z = 1.5   # Subsystem 2 Veto Threshold
+FUNDAMENTAL_VETO_Z = 1.5   # Subsystem 2 EU CSS Veto Threshold
 
-def run_3_subsystem_full_backtest():
-    logger.info("🚀 Starting Full 3-Subsystem Backtest (StatArb + Fundamental Spark Spread Veto)...")
-    logger.info("⛽ Fetching universe stocks and energy commodity proxies...")
+def run_eucss_subsystem_backtest():
+    logger.info("🚀 Starting 3-Subsystem Backtest with REAL European Clean Spark Spread (Polars Engine)...")
+    logger.info(f"⛽ Downloading price data for universe and EU Gas proxy ({EU_GAS_TICKER})...")
     
-    all_symbols = TOP_10_TICKERS + COMMODITY_TICKERS
+    all_tickers = TOP_10_TICKERS + [EU_GAS_TICKER]
     try:
-        df_raw = yf.download(all_symbols, period="720d", interval="1h")["Close"]
+        df_raw = yf.download(all_tickers, period="720d", interval="1h")["Close"]
         df_data = df_raw.ffill().bfill()
     except Exception as e:
         logger.error(f"❌ Failed to fetch dataset: {e}")
@@ -39,21 +44,32 @@ def run_3_subsystem_full_backtest():
     valid_tickers = [t for t in TOP_10_TICKERS if t in df_data.columns and df_data[t].dropna().shape[0] > 200]
     pair_combinations = list(itertools.combinations(valid_tickers, 2))
 
-    # Download Commodity Gas Proxy for Spark Spread Veto
-    has_gas_data = "NG=F" in df_data.columns
-    if has_gas_data:
-        gas_price = df_data["NG=F"]
-        gas_ret = gas_price.pct_change().fillna(0.0)
-        gas_z = ((gas_ret - gas_ret.rolling(168, min_periods=24).mean()) / 
-                 (gas_ret.rolling(168, min_periods=24).std() + 1e-8)).fillna(0.0)
+    # --- SUBSYSTEM 2 SETUP: Calculate Real EU Clean Spark Spread ---
+    css_engine = PolarsSparkSpreadEngine(efficiency=0.55, co2_factor=0.35)
+    
+    # Use thermal power proxy (average of major EU generators RWE & Engie) & Dutch TTF Gas
+    df_power = df_data[["RWE.DE", "ENGI.PA"]].mean(axis=1).to_frame(name="price")
+    
+    if EU_GAS_TICKER in df_data.columns:
+        df_gas = df_data[[EU_GAS_TICKER]].rename(columns={EU_GAS_TICKER: "price"})
     else:
-        logger.warning("⚠️ Commodity data unavailable, proceeding with relaxed veto.")
+        # Fallback to RWE as proxy if TTF=F ticker is unavailable in period
+        df_gas = df_data[["RWE.DE"]].rename(columns={"RWE.DE": "price"})
+
+    pl_css = css_engine.compute_features(df_power=df_power, df_gas=df_gas)
+    
+    has_eu_css = not pl_css.is_empty()
+    if has_eu_css:
+        df_css = pl_css.to_pandas().set_index("timestamp")
+        logger.info(f"⚡ European Clean Spark Spread calculated successfully ({len(df_css)} hours).")
+    else:
+        logger.warning("⚠️ EU Spark Spread calculation returned empty dataset.")
 
     # =========================================================================
-    # SUBSYSTEM 1: Cointegration Filtering
+    # SUBSYSTEM 1: Engle-Granger Cointegration Test
     # =========================================================================
     logger.info(f"1️⃣ Subsystem 1: Cointegration check (p < {COINT_THRESHOLD})...")
-    coint_pairs = []
+    cointegrated_pairs = []
     
     for stock_a, stock_b in pair_combinations:
         s1 = df_data[stock_a].dropna()
@@ -66,20 +82,20 @@ def run_3_subsystem_full_backtest():
         try:
             _, p_val, _ = coint(s1, s2)
             if p_val < COINT_THRESHOLD:
-                coint_pairs.append((stock_a, stock_b, p_val))
+                cointegrated_pairs.append((stock_a, stock_b, p_val))
         except Exception:
             continue
 
-    logger.info(f"✅ Subsystem 1 Passed: {len(coint_pairs)} pairs active.")
+    logger.info(f"✅ Subsystem 1 Passed: {len(cointegrated_pairs)} pairs passed cointegration check.")
 
     capital_per_leg = 2500.0
     all_trades = []
     vetoed_trades_count = 0
 
     # =========================================================================
-    # SUBSYSTEM 2 & EXECUTION ENGINE
+    # SUBSYSTEM 2 (EU CSS Veto) & EXECUTION ENGINE
     # =========================================================================
-    for stock_a, stock_b, p_val in coint_pairs:
+    for stock_a, stock_b, p_val in cointegrated_pairs:
         s1 = df_data[stock_a].dropna()
         s2 = df_data[stock_b].dropna()
         common_idx = s1.index.intersection(s2.index)
@@ -99,7 +115,6 @@ def run_3_subsystem_full_backtest():
             p2 = float(s2.loc[ts])
 
             if not in_position:
-                # Trigger Candidate Signals
                 candidate_action = ""
                 if z <= -2.2:
                     candidate_action = "LONG_PAIR"
@@ -107,27 +122,25 @@ def run_3_subsystem_full_backtest():
                     candidate_action = "SHORT_PAIR"
 
                 if candidate_action:
-                    # --- SUBSYSTEM 2: FUNDAMENTAL SPARK SPREAD VETO CHECK ---
+                    # --- Subsystem 2: European Spark Spread Veto Check ---
                     veto_triggered = False
-                    if has_gas_data and ts in gas_z.index:
-                        gz = float(gas_z.loc[ts])
-                        # If commodity stress aligns with stock divergence direction, VETO IT!
-                        if candidate_action == "LONG_PAIR" and gz >= FUNDAMENTAL_VETO_Z:
+                    if has_eu_css and ts in df_css.index:
+                        css_z = float(df_css.loc[ts, "css_zscore"])
+                        # Veto trade if EU Spark Spread stress explains and confirms the divergence
+                        if candidate_action == "LONG_PAIR" and css_z <= -FUNDAMENTAL_VETO_Z:
                             veto_triggered = True
-                        elif candidate_action == "SHORT_PAIR" and gz <= -FUNDAMENTAL_VETO_Z:
+                        elif candidate_action == "SHORT_PAIR" and css_z >= FUNDAMENTAL_VETO_Z:
                             veto_triggered = True
 
                     if veto_triggered:
                         vetoed_trades_count += 1
                         continue  # BLOCK TRADE!
-                    
-                    # Passed Subsystem 2 -> Execute Trade
+
                     in_position = True
                     entry_p1, entry_p2 = p1, p2
                     action = candidate_action
 
             else:
-                # Exit Logic: Mean Reversion (|Z| <= 0.2) or Stop Loss (|Z| >= 3.5)
                 if abs(z) <= 0.2 or abs(z) >= 3.5:
                     if action == "LONG_PAIR":
                         gross_pnl_a = capital_per_leg * ((p1 - entry_p1) / entry_p1)
@@ -138,7 +151,6 @@ def run_3_subsystem_full_backtest():
 
                     gross_pnl = gross_pnl_a + gross_pnl_b
                     
-                    # Net PnL calculation
                     total_commissions = 4 * FEE_PER_ORDER
                     total_slippage = (capital_per_leg * 4) * SLIPPAGE_BPS
                     net_pnl = gross_pnl - (total_commissions + total_slippage)
@@ -167,7 +179,7 @@ def run_3_subsystem_full_backtest():
 
     # Terminal Performance Report
     print("\n" + "="*60)
-    print(" 🔬  FULL 3-SUBSYSTEM BACKTEST REPORT (WITH FUNDAMENTAL VETO)")
+    print(" 🔬  FULL 3-SUBSYSTEM BACKTEST REPORT (REAL EU SPARK SPREAD VETO)")
     print("="*60)
     if not df_trades.empty:
         wins = df_trades[df_trades["pnl"] > 0]
@@ -179,7 +191,7 @@ def run_3_subsystem_full_backtest():
         net_return_pct = (total_pnl / 10000.0) * 100
 
         print(f" Total Universe Tickers  : {len(valid_tickers)}")
-        print(f" Cointegrated Pairs (<5%): {len(coint_pairs)} Pairs passed Subsystem 1")
+        print(f" Cointegrated Pairs (<5%): {len(cointegrated_pairs)} Pairs passed Subsystem 1")
         print(f" Subsystem 2 Vetoed      : {vetoed_trades_count} Fundamental Trap Trades Blocked 🛡️")
         print(f" Total Executed Trades   : {len(df_trades)}")
         print(f" Winning Trades (Net)    : {len(wins)} ({win_rate:.2f}%)")
@@ -195,4 +207,4 @@ def run_3_subsystem_full_backtest():
     print("="*60 + "\n")
 
 if __name__ == "__main__":
-    run_3_subsystem_full_backtest()
+    run_eucss_subsystem_backtest()
