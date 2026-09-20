@@ -1,104 +1,121 @@
 import logging
 import sqlite3
+import itertools
 import numpy as np
 import pandas as pd
 import yfinance as yf
 from pathlib import Path
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
-logger = logging.getLogger(__name__)
+logger = logger = logging.getLogger(__name__)
 
 DB_PATH = Path("data/energy_bot_backtest.db")
 
-def run_quant_grid_search():
-    logger.info("🚀 Starting Utility Stock Pairs Backtest (RWE.DE vs ENGI.PA)...")
-    
-    tickers = ["RWE.DE", "ENGI.PA"]
-    logger.info(f"⛽ Fetching hourly stock data for {tickers} via yfinance...")
+# Corrected Top 10 European Utility Universe Tickers
+TOP_10_TICKERS = [
+    "RWE.DE",     # RWE (Germany)
+    "ENGI.PA",    # Engie (France)
+    "EDP.LS",     # EDP (Portugal)
+    "VER.VI",     # Verbund (Austria)
+    "IBE.MC",     # Iberdrola (Spain)
+    "ENEL.MI",    # Enel (Italy)
+    "ORSTED.CO",  # Ørsted (Denmark)
+    "SSE.L",      # SSE (UK)
+    "DRX.L",      # Drax Group (UK)
+    "FORTUM.HE"   # Fortum (Finland)
+]
+
+def run_multi_pair_backtest():
+    logger.info("🚀 Starting Multi-Pair Portfolio Backtest across Top European Utilities...")
+    logger.info(f"⛽ Downloading hourly price data for {len(TOP_10_TICKERS)} universe tickers...")
     
     try:
-        df_raw = yf.download(tickers, period="720d", interval="1h")["Close"]
+        df_raw = yf.download(TOP_10_TICKERS, period="720d", interval="1h")["Close"]
         df_prices = df_raw.ffill().bfill()
     except Exception as e:
-        logger.error(f"❌ Failed to fetch stock price data: {e}")
+        logger.error(f"❌ Failed to fetch stock dataset: {e}")
         return
 
-    if df_prices.empty or "RWE.DE" not in df_prices.columns or "ENGI.PA" not in df_prices.columns:
-        logger.error("❌ Stock dataset incomplete.")
-        return
+    valid_tickers = [t for t in TOP_10_TICKERS if t in df_prices.columns and df_prices[t].dropna().shape[0] > 200]
+    logger.info(f"✅ Successfully downloaded data for {len(valid_tickers)} tickers.")
 
-    stock_a = "RWE.DE"
-    stock_b = "ENGI.PA"
+    # Generate all unique pair combinations
+    pair_combinations = list(itertools.combinations(valid_tickers, 2))
+    logger.info(f"🔗 Simulating strategy across {len(pair_combinations)} unique trading pairs...")
 
-    s1 = df_prices[stock_a].dropna()
-    s2 = df_prices[stock_b].dropna()
-
-    common_idx = s1.index.intersection(s2.index)
-    s1, s2 = s1.loc[common_idx], s2.loc[common_idx]
-
-    # Calculate Rolling Ratio and Z-Score
-    ratio = s1 / s2
-    rolling_mean = ratio.rolling(window=168, min_periods=24).mean()
-    rolling_std = ratio.rolling(window=168, min_periods=24).std()
-    z_score = ((ratio - rolling_mean) / (rolling_std + 1e-8)).fillna(0.0)
-
-    # 2. Simulate Pairs Execution (2,500 EUR allocation per leg)
     capital_per_leg = 2500.0
-    trades = []
-    in_position = False
-    entry_p1, entry_p2 = 0.0, 0.0
-    action = ""
+    all_trades = []
 
-    for ts, z in z_score.items():
-        p1 = float(s1.loc[ts])
-        p2 = float(s2.loc[ts])
+    for stock_a, stock_b in pair_combinations:
+        s1 = df_prices[stock_a].dropna()
+        s2 = df_prices[stock_b].dropna()
+        
+        common_idx = s1.index.intersection(s2.index)
+        if len(common_idx) < 168:
+            continue
+            
+        s1, s2 = s1.loc[common_idx], s2.loc[common_idx]
 
-        if not in_position:
-            if z <= -2.2:  # Long Pair: Buy A, Sell B
-                in_position = True
-                entry_p1, entry_p2 = p1, p2
-                action = "LONG_PAIR"
-            elif z >= 2.2:  # Short Pair: Sell A, Buy B
-                in_position = True
-                entry_p1, entry_p2 = p1, p2
-                action = "SHORT_PAIR"
-        else:
-            # Exit on Mean Reversion (|Z| <= 0.2) or Stop Loss (|Z| >= 3.5)
-            if abs(z) <= 0.2 or abs(z) >= 3.5:
-                shares_a = capital_per_leg / entry_p1
-                shares_b = capital_per_leg / entry_p2
+        # Rolling Ratio and Z-Score
+        ratio = s1 / s2
+        rolling_mean = ratio.rolling(window=168, min_periods=24).mean()
+        rolling_std = ratio.rolling(window=168, min_periods=24).std()
+        z_score = ((ratio - rolling_mean) / (rolling_std + 1e-8)).fillna(0.0)
 
-                if action == "LONG_PAIR":
-                    pnl_a = (p1 - entry_p1) * shares_a
-                    pnl_b = (entry_p2 - p2) * shares_b
-                else:
-                    pnl_a = (entry_p1 - p1) * shares_a
-                    pnl_b = (p2 - entry_p2) * shares_b
+        in_position = False
+        entry_p1, entry_p2 = 0.0, 0.0
+        action = ""
 
-                total_pnl = pnl_a + pnl_b
+        for ts, z in z_score.items():
+            p1 = float(s1.loc[ts])
+            p2 = float(s2.loc[ts])
 
-                trades.append({
-                    "timestamp": ts.strftime("%Y-%m-%d %H:%M:%S"),
-                    "stock": f"{stock_a}/{stock_b}",
-                    "action": f"CLOSE_{action}",
-                    "allocated_capital": capital_per_leg * 2,
-                    "stress_score": round(abs(z) / 3.5, 2),
-                    "pnl": round(total_pnl, 2)
-                })
-                in_position = False
+            if not in_position:
+                if z <= -2.2:  # Long Pair
+                    in_position = True
+                    entry_p1, entry_p2 = p1, p2
+                    action = "LONG_PAIR"
+                elif z >= 2.2:  # Short Pair
+                    in_position = True
+                    entry_p1, entry_p2 = p1, p2
+                    action = "SHORT_PAIR"
+            else:
+                # Exit on Mean Reversion (|Z| <= 0.2) or Stop Loss (|Z| >= 3.5)
+                if abs(z) <= 0.2 or abs(z) >= 3.5:
+                    if action == "LONG_PAIR":
+                        pnl_a = capital_per_leg * ((p1 - entry_p1) / entry_p1)
+                        pnl_b = capital_per_leg * ((entry_p2 - p2) / entry_p2)
+                    else:
+                        pnl_a = capital_per_leg * ((entry_p1 - p1) / entry_p1)
+                        pnl_b = capital_per_leg * ((p2 - entry_p2) / entry_p2)
 
-    df_trades = pd.DataFrame(trades)
+                    total_pnl = pnl_a + pnl_b
 
-    # 3. Persist to SQLite DB for Streamlit Tab 2
+                    all_trades.append({
+                        "timestamp": ts.strftime("%Y-%m-%d %H:%M:%S"),
+                        "stock": f"{stock_a}/{stock_b}",
+                        "action": f"CLOSE_{action}",
+                        "allocated_capital": capital_per_leg * 2,
+                        "stress_score": round(abs(z) / 3.5, 2),
+                        "pnl": round(total_pnl, 2)
+                    })
+                    in_position = False
+
+    df_trades = pd.DataFrame(all_trades)
+
+    if not df_trades.empty:
+        df_trades = df_trades.sort_values("timestamp").reset_index(drop=True)
+
+    # Persist Portfolio Trades to DB for Streamlit Tab 2
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     if not df_trades.empty:
         df_trades.to_sql("backtest_orders", conn, if_exists="replace", index=False)
     conn.close()
 
-    # 4. Print Terminal Performance Report
+    # Consolidated Portfolio Terminal Report
     print("\n" + "="*60)
-    print(" 🔬  BACKTEST PERFORMANCE REPORT")
+    print(" 🔬  MULTI-PAIR PORTFOLIO BACKTEST REPORT (FULL UNIVERSE)")
     print("="*60)
     if not df_trades.empty:
         wins = df_trades[df_trades["pnl"] > 0]
@@ -109,20 +126,21 @@ def run_quant_grid_search():
         expectancy = total_pnl / len(df_trades)
         net_return_pct = (total_pnl / 10000.0) * 100
 
-        print(f" Evaluated Pair         : {stock_a} / {stock_b}")
-        print(f" Total Period Evaluated  : {len(df_prices)} Hours")
-        print(f" Total Trades Executed   : {len(df_trades)}")
+        print(f" Total Universe Tickers  : {len(valid_tickers)}")
+        print(f" Pairs Tested            : {len(pair_combinations)}")
+        print(f" Active Pairs Traded     : {len(df_trades['stock'].unique())}")
+        print(f" Total Portfolio Trades  : {len(df_trades)}")
         print(f" Winning Trades          : {len(wins)} ({win_rate:.2f}%)")
         print(f" Losing Trades           : {len(losses)} ({100 - win_rate:.2f}%)")
         print(f" Win / Loss Ratio        : {win_loss_ratio:.2f}x")
         print(f" Avg. Profit per Win     : +{wins['pnl'].mean():.2f} EUR")
         print(f" Avg. Loss per Trade     : {losses['pnl'].mean():.2f} EUR" if not losses.empty else " Avg. Loss per Trade     : 0.00 EUR")
         print(f" Expectancy per Trade    : +{expectancy:.2f} EUR")
-        print(f" Total Cumulative PnL    : +{total_pnl:.2f} EUR")
-        print(f" Cum. Return (10k Base)  : +{net_return_pct:.2f}%")
+        print(f" Total Portfolio PnL     : +{total_pnl:.2f} EUR")
+        print(f" Portfolio Return (10k)  : +{net_return_pct:.2f}%")
     else:
-        print(" ⚠️ No trades triggered during the backtest period.")
+        print(" ⚠️ No trades triggered across the portfolio during the backtest period.")
     print("="*60 + "\n")
 
 if __name__ == "__main__":
-    run_quant_grid_search()
+    run_multi_pair_backtest()
