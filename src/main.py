@@ -1,7 +1,9 @@
 import time
 import logging
 import schedule
+
 from src.execution.hourly_job import run_hourly_pipeline
+from src.monitoring.health import SystemHealthService
 
 logging.basicConfig(
     level=logging.INFO,
@@ -9,21 +11,27 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-def job():
+health_service = SystemHealthService()
+
+def job_hourly():
     logger.info("⏱️ Executing scheduled hourly 3-subsystem quant pipeline...")
     try:
         run_hourly_pipeline()
     except Exception as e:
         logger.error(f"❌ Error during hourly job execution: {e}")
 
+def job_daily_healthcheck():
+    health_service.run_and_notify()
+
 def main():
     logger.info("🤖 Energy Trading Bot Scheduler Service started.")
     
-    # Executed once on daemon startup
-    job()
+    # Startup Executions
+    job_hourly()
     
-    # Schedule hourly sweep at top of the hour
-    schedule.every().hour.at(":00").do(job)
+    # Declarative Schedule Definitions
+    schedule.every().hour.at(":00").do(job_hourly)
+    schedule.every().day.at("06:30").do(job_daily_healthcheck)
 
     while True:
         schedule.run_pending()

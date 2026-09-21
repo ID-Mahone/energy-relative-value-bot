@@ -66,13 +66,11 @@ def run_hourly_pipeline():
             
         s1, s2 = s1.loc[common_idx], s2.loc[common_idx]
 
+        # Cointegration p-value berechnen
         try:
             _, p_val, _ = coint(s1, s2)
         except Exception:
-            continue
-
-        if p_val >= COINT_THRESHOLD:
-            continue
+            p_val = 1.0
 
         ratio = s1 / s2
         rolling_mean = ratio.rolling(168, min_periods=24).mean()
@@ -83,11 +81,14 @@ def run_hourly_pipeline():
         p1_latest = float(s1.iloc[-1])
         p2_latest = float(s2.iloc[-1])
 
+        # Signal-Evaluierung
         raw_signal = "HOLD"
-        if latest_z <= -2.2:
-            raw_signal = "BUY_PAIR"
-        elif latest_z >= 2.2:
-            raw_signal = "SELL_PAIR"
+        # Nur wenn kointegriert (p < 0.05) UND Z-Score Ausreißervorliegt
+        if p_val < COINT_THRESHOLD:
+            if latest_z <= -2.2:
+                raw_signal = "BUY_PAIR"
+            elif latest_z >= 2.2:
+                raw_signal = "SELL_PAIR"
 
         veto_active = False
         veto_reason = "NONE"
@@ -101,7 +102,7 @@ def run_hourly_pipeline():
                 veto_active = True
                 veto_reason = f"EU CSS Peak (Z={latest_css_z:.2f})"
 
-            # 2. Subsystem 3: Pair Differential Weather Veto
+            # 2. Subsystem 3: Weather Veto
             if not veto_active:
                 w_veto, delta_z_w, w_reason = weather_engine.evaluate_pair_veto(stock_a, stock_b, raw_signal)
                 if w_veto:
@@ -115,7 +116,7 @@ def run_hourly_pipeline():
             f"{stock_a}/{stock_b}",
             p1_latest,
             p2_latest,
-            round(p1_latest / p2_latest, 4),
+            round(p_val, 4), # Beta Spalte nutzen wir für den p-Value zur Tranparenz
             round(latest_z, 2),
             final_signal,
             veto_active,
@@ -140,14 +141,17 @@ def run_hourly_pipeline():
     """)
     
     if records:
+        # Idempotenz: Alte Einträge für diesen Timestamp vor dem Schreiben löschen
+        conn.execute("DELETE FROM hourly_signals WHERE timestamp = ?", [timestamp_str])
+        
         conn.executemany("""
             INSERT INTO hourly_signals VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
         """, records)
         
-        active_signals = [r for r in records if r[6] != "HOLD"]
-        logger.info(f"✅ Executed hourly run: {len(records)} cointegrated pairs analyzed. Active trade signals: {len(active_signals)}")
+        active_signals = [r for r in records if r[6] not in ["HOLD", "VETOED"]]
+        logger.info(f"✅ Executed hourly run: {len(records)} pairs logged to DuckDB. Active trade signals: {len(active_signals)}")
     else:
-        logger.info("ℹ️ Executed hourly run: No cointegrated pairs met criteria.")
+        logger.info("ℹ️ Executed hourly run: No pair data processed.")
 
     conn.close()
 
