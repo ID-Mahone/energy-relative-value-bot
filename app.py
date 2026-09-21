@@ -5,6 +5,7 @@ import pandas as pd
 import numpy as np
 import yfinance as yf
 import concurrent.futures
+import plotly.express as px
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
@@ -12,6 +13,12 @@ from src.data_fetchers.gas_fetcher import GasFetcher
 from src.data_fetchers.cached_entsoe import CachedEntsoeFetcher
 from src.features.polars_spark_spread import PolarsSparkSpreadEngine
 from src.risk.kill_switch import EmergencyKillSwitch
+
+try:
+    from src.data_fetchers.multi_region_weather import MultiRegionWeatherFetcher
+    HAS_WEATHER_MODULE = True
+except ImportError:
+    HAS_WEATHER_MODULE = False
 
 st.set_page_config(
     page_title="Energy Trading Bot Dashboard",
@@ -51,7 +58,6 @@ def load_order_data():
 
 @st.cache_data(ttl=10, show_spinner=False)
 def load_duckdb_signals():
-    """Reads live hourly pair signals and veto states from DuckDB."""
     if not DUCKDB_PATH.exists():
         return pd.DataFrame()
     try:
@@ -75,7 +81,6 @@ def load_backtest_data():
 
 @st.cache_data(ttl=1800, show_spinner=False)
 def load_css_analytics_data():
-    """Single-Pass Parallel Fetcher: Computes on 90 days, returns only 30 days for instant frontend rendering."""
     end_dt = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
     start_dt = end_dt - timedelta(days=90)
     start_str = start_dt.strftime("%Y-%m-%d")
@@ -144,6 +149,15 @@ def load_css_analytics_data():
 
     return df_features.tail(720)
 
+@st.cache_data(ttl=900, show_spinner=False)
+def load_weather_cluster_telemetry():
+    if not HAS_WEATHER_MODULE:
+        return {}
+    try:
+        fetcher = MultiRegionWeatherFetcher()
+        return fetcher.fetch_all_clusters()
+    except Exception as e:
+        return {}
 
 st.title("⚡ Autonomous Energy Relative-Value Bot")
 st.markdown("---")
@@ -199,7 +213,6 @@ with tab_live:
     else:
         st.info("ℹ️ Keine aktiven Trades im Live-Log. Das System befindet sich im Standby-Modus.")
 
-    # Ergänzende DuckDB Live Telemetrie
     st.markdown("---")
     st.subheader("📡 Live Quant Telemetry & Pair Z-Scores (DuckDB)")
     df_signals = load_duckdb_signals()
@@ -217,34 +230,79 @@ with tab_live:
     else:
         st.info("ℹ️ DuckDB Telemetrie ist aktiv. Neue Signale laufen zur nächsten vollen Stunde ein.")
 
+    st.markdown("---")
+    st.subheader("🌦️ Multi-Cluster Weather Telemetry")
+    weather_data = load_weather_cluster_telemetry()
+    if weather_data:
+        w_cols = st.columns(4)
+        for idx, (c_name, df_w) in enumerate(weather_data.items()):
+            if not df_w.empty:
+                wind_col = "wind_power" if "wind_power" in df_w.columns else "wind_power_factor"
+                solar_col = "solar_power" if "solar_power" in df_w.columns else "solar_power_factor"
+                
+                if wind_col in df_w.columns and solar_col in df_w.columns:
+                    latest_wind = float(df_w[wind_col].iloc[-1] * 100)
+                    latest_solar = float(df_w[solar_col].iloc[-1] * 100)
+                    with w_cols[idx % 4]:
+                        st.metric(f"Cluster {c_name}", f"Wind: {latest_wind:.1f}%", delta=f"Solar: {latest_solar:.1f}%")
+    else:
+        st.caption("Weather cluster telemetry standby or currently gathering data.")
+
 # --- TAB 2: BACKTEST ---
 with tab_backtest:
-    st.subheader("🔬 Out-of-Sample Performance Analysis (808 Trades / 23,377 Hours)")
+    st.subheader("🔬 Out-of-Sample Performance Analysis (45 Pairs Universe)")
     df_bt = load_backtest_data()
 
     if not df_bt.empty:
+        df_bt['timestamp'] = pd.to_datetime(df_bt['timestamp'], utc=True)
+        df_bt = df_bt.sort_values('timestamp').reset_index(drop=True)
         df_bt['cum_pnl'] = df_bt['pnl'].cumsum() + 10000.0
         
-        m1, m2, m3, m4, m5 = st.columns(5)
         wins = df_bt[df_bt['pnl'] > 0]
         losses = df_bt[df_bt['pnl'] < 0]
-        win_rate = (len(wins) / len(df_bt)) * 100
-        win_loss_ratio = (wins['pnl'].mean() / abs(losses['pnl'].mean())) if len(losses) > 0 else 0
         total_pnl = df_bt['pnl'].sum()
+        total_trades_count = len(df_bt)
+        
+        win_rate = (len(wins) / total_trades_count) * 100 if total_trades_count > 0 else 0.0
+        win_loss_ratio = (wins['pnl'].mean() / abs(losses['pnl'].mean())) if len(losses) > 0 and not wins.empty else 0.0
+        
+        gross_profit = wins['pnl'].sum() if not wins.empty else 0.0
+        gross_loss = abs(losses['pnl'].sum()) if not losses.empty else 1.0
+        profit_factor = (gross_profit / gross_loss) if gross_loss > 0 else 0.0
 
+        peak = df_bt['cum_pnl'].cummax()
+        drawdown = (df_bt['cum_pnl'] - peak) / peak
+        max_dd = drawdown.min() * 100 if not drawdown.empty else 0.0
+
+        m1, m2, m3, m4, m5, m6 = st.columns(6)
         with m1:
-            st.metric("Backtest Trades", len(df_bt))
+            st.metric("Backtest Trades", total_trades_count)
         with m2:
             st.metric("Win Rate", f"{win_rate:.2f}%")
         with m3:
             st.metric("Win/Loss Ratio", f"{win_loss_ratio:.2f}x")
         with m4:
-            st.metric("Expectancy / Trade", f"+{(total_pnl/len(df_bt)):.2f} EUR")
+            st.metric("Profit Factor", f"{profit_factor:.2f}x")
         with m5:
-            st.metric("Cum. Net Return", f"+{(total_pnl/10000.0)*100:.2f}%")
+            st.metric("Expectancy / Trade", f"+{(total_pnl/total_trades_count):.2f} EUR")
+        with m6:
+            st.metric("Cum. Net Return", f"+{(total_pnl/10000.0)*100:.2f}%", delta=f"Max DD: {max_dd:.2f}%")
 
-        st.markdown("### 📈 Equity Curve & Portfolio Trajectory")
+        st.markdown("### 📈 Equity Curve")
         st.line_chart(df_bt.set_index('timestamp')['cum_pnl'], color="#00C853")
+
+        col_b1, col_b2 = st.columns(2)
+        with col_b1:
+            st.markdown("#### 📊 PnL-Verteilung pro Trade")
+            fig_hist = px.histogram(df_bt, x="pnl", nbins=40, color_discrete_sequence=["#29B6F6"], labels={"pnl": "Netto PnL (€)"})
+            st.plotly_chart(fig_hist, use_container_width=True)
+
+        with col_b2:
+            st.markdown("#### 🏆 Top Performance nach Pair")
+            if 'stock' in df_bt.columns:
+                pair_pnl = df_bt.groupby('stock')['pnl'].sum().reset_index().sort_values('pnl', ascending=False).head(10)
+                fig_pairs = px.bar(pair_pnl, x='stock', y='pnl', color='pnl', color_continuous_scale='RdYlGn')
+                st.plotly_chart(fig_pairs, use_container_width=True)
 
         st.markdown("### 📋 Backtest Trade Log")
         st.dataframe(df_bt[['timestamp', 'stock', 'action', 'allocated_capital', 'stress_score', 'pnl']], width="stretch")

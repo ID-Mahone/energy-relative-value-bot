@@ -2,12 +2,12 @@ import logging
 import requests
 import numpy as np
 import pandas as pd
+from datetime import datetime, timedelta
 
 logger = logging.getLogger(__name__)
 
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 
-# 4 Erzeuger-Cluster
 CLUSTERS = {
     "NORTH_SEA": {"lat": 54.0, "lon": 7.0},
     "IBERIA": {"lat": 40.0, "lon": -4.0},
@@ -16,24 +16,25 @@ CLUSTERS = {
 }
 
 def apply_turbine_power_curve(wind_speed: np.ndarray, v_cut_in=3.0, v_rated=12.0, v_cut_out=25.0) -> np.ndarray:
-    """Calculates normalized wind power output [0.0, 1.0] using a standard non-linear turbine power curve."""
     p_norm = np.zeros_like(wind_speed, dtype=float)
-    
-    # Region 2: Cubic ramp-up between cut-in and rated speed
     ramp_mask = (wind_speed >= v_cut_in) & (wind_speed < v_rated)
     p_norm[ramp_mask] = (wind_speed[ramp_mask]**3 - v_cut_in**3) / (v_rated**3 - v_cut_in**3)
-    
-    # Region 3: Rated power plateau
     rated_mask = (wind_speed >= v_rated) & (wind_speed < v_cut_out)
     p_norm[rated_mask] = 1.0
-    
-    # Region 4: Storm cut-out (speed >= 25 m/s) -> Output drops to 0
     return p_norm
 
 class MultiRegionWeatherFetcher:
-    """Institutional Multi-Cluster Open-Meteo Fetcher with physical power curve transformations."""
+    """Institutional Multi-Cluster Fetcher with In-Memory Caching to prevent 429 Rate Limits."""
 
-    def fetch_all_clusters(self) -> dict[str, pd.DataFrame]:
+    _instance_cache = None
+    _last_fetched = None
+
+    def fetch_all_clusters(self, force_refresh: bool = False) -> dict[str, pd.DataFrame]:
+        # Return cached data if fetched within the last 30 minutes
+        if not force_refresh and MultiRegionWeatherFetcher._instance_cache is not None:
+            if MultiRegionWeatherFetcher._last_fetched and (datetime.now() - MultiRegionWeatherFetcher._last_fetched) < timedelta(minutes=30):
+                return MultiRegionWeatherFetcher._instance_cache
+
         lats = [c["lat"] for c in CLUSTERS.values()]
         lons = [c["lon"] for c in CLUSTERS.values()]
         cluster_names = list(CLUSTERS.keys())
@@ -68,20 +69,17 @@ class MultiRegionWeatherFetcher:
                     "temp_2m": hourly["temperature_2m"]
                 }).set_index("timestamp")
 
-                # Physikalische Konvertierung
-                # 1. Non-linear Wind Power Capacity Factor (Offshore weight 180m, Onshore 100m)
                 df["wind_power_factor"] = apply_turbine_power_curve(df["wind_180m"].values)
-                
-                # 2. Normalized Solar Factor (kW/m2)
                 df["solar_power_factor"] = (df["dni"] / 1000.0).clip(lower=0.0, upper=1.0)
-                
-                # 3. HDD Demand Shock Proxy (Heating Degree Days base 18°C)
                 df["hdd"] = (18.0 - df["temp_2m"]).clip(lower=0.0)
 
                 cluster_results[c_name] = df
 
+            MultiRegionWeatherFetcher._instance_cache = cluster_results
+            MultiRegionWeatherFetcher._last_fetched = datetime.now()
+            logger.info("⚡ Open-Meteo multi-cluster weather data fetched & cached in RAM.")
             return cluster_results
 
         except Exception as e:
-            logger.error(f"❌ Batch Open-Meteo multi-cluster fetch failed: {e}")
-            return {c: pd.DataFrame() for c in CLUSTERS}
+            logger.error(f"❌ Batch Open-Meteo fetch failed ({e}). Returning fallback cache if available.")
+            return MultiRegionWeatherFetcher._instance_cache or {c: pd.DataFrame() for c in CLUSTERS}
