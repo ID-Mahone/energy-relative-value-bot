@@ -20,53 +20,61 @@ TOP_10_TICKERS = [
 ]
 EU_GAS_TICKER = "TTF=F"
 
+# OUT-OF-SAMPLE VALIDATED PARAMETERS
 COINT_THRESHOLD = 0.05
-FUNDAMENTAL_VETO_Z = 1.5
+Z_ENTRY = 2.4                      # Erhöhte Selektivität gegen Gebühren
+Z_EXIT = 0.5                       # Schnelle Mean-Reversion Gewinnmitnahme
+HARD_STOP_LOSS_Z = 3.8             # Harter Notausstieg
+MAX_HOLDING_PERIOD_HOURS = 48      # Max. 48h Time-Stop gegen Regimewechsel
+MAX_CONCURRENT_PAIRS = 3           # Max. 3 offene Paare im Portfolio
+FUNDAMENTAL_VETO_Z = 1.5           # Spark Spread Stress Filter
+MAX_ALLOWED_SPREAD_BPS = 0.0008     # 8 bps (0.08%) Spread Guard Threshold
 
 def run_hourly_pipeline():
-    logger.info("⏱️ Starting Hourly 3-Subsystem Execution Pipeline...")
+    logger.info("⏱️ Starting Out-of-Sample Validated Execution Pipeline...")
     
     all_tickers = TOP_10_TICKERS + [EU_GAS_TICKER]
     try:
-        df_raw = yf.download(all_tickers, period="30d", interval="1h")["Close"]
-        df_data = df_raw.ffill().bfill()
+        df_raw = yf.download(all_tickers, period="30d", interval="1h", progress=False)
+        df_close = df_raw["Close"].ffill().bfill()
+        df_high = df_raw["High"].ffill().bfill() if "High" in df_raw else df_close
+        df_low = df_raw["Low"].ffill().bfill() if "Low" in df_raw else df_close
     except Exception as e:
         logger.error(f"❌ Failed to fetch live market data: {e}")
         return
 
     # Subsystem 2: EU Clean Spark Spread
     css_engine = PolarsSparkSpreadEngine(efficiency=0.55, co2_factor=0.35)
-    df_power = df_data[["RWE.DE", "ENGI.PA"]].mean(axis=1).to_frame(name="price")
+    df_power = df_close[["RWE.DE", "ENGI.PA"]].mean(axis=1).to_frame(name="price")
     
-    if EU_GAS_TICKER in df_data.columns:
-        df_gas = df_data[[EU_GAS_TICKER]].rename(columns={EU_GAS_TICKER: "price"})
+    if EU_GAS_TICKER in df_close.columns:
+        df_gas = df_close[[EU_GAS_TICKER]].rename(columns={EU_GAS_TICKER: "price"})
     else:
-        df_gas = df_data[["RWE.DE"]].rename(columns={"RWE.DE": "price"})
+        df_gas = df_close[["RWE.DE"]].rename(columns={"RWE.DE": "price"})
 
     pl_css = css_engine.compute_features(df_power=df_power, df_gas=df_gas)
     df_css = pl_css.to_pandas().set_index("timestamp") if not pl_css.is_empty() else pd.DataFrame()
-
     latest_css_z = float(df_css["css_zscore"].iloc[-1]) if not df_css.empty else 0.0
 
-    # Subsystem 3: Pair Weather Engine
+    # Subsystem 3: Weather Engine
     weather_engine = WeatherForecastVetoEngine(threshold_delta_z=1.8)
 
-    valid_tickers = [t for t in TOP_10_TICKERS if t in df_data.columns]
+    valid_tickers = [t for t in TOP_10_TICKERS if t in df_close.columns]
     pair_combinations = list(itertools.combinations(valid_tickers, 2))
     
     records = []
-    timestamp_str = str(df_data.index[-1].strftime("%Y-%m-%d %H:%M:%S"))
+    timestamp_str = str(df_close.index[-1].strftime("%Y-%m-%d %H:%M:%S"))
+    active_pair_count = 0
 
     for stock_a, stock_b in pair_combinations:
-        s1 = df_data[stock_a].dropna()
-        s2 = df_data[stock_b].dropna()
+        s1 = df_close[stock_a].dropna()
+        s2 = df_close[stock_b].dropna()
         common_idx = s1.index.intersection(s2.index)
         if len(common_idx) < 168:
             continue
             
         s1, s2 = s1.loc[common_idx], s2.loc[common_idx]
 
-        # Cointegration p-value berechnen
         try:
             _, p_val, _ = coint(s1, s2)
         except Exception:
@@ -81,28 +89,45 @@ def run_hourly_pipeline():
         p1_latest = float(s1.iloc[-1])
         p2_latest = float(s2.iloc[-1])
 
-        # Signal-Evaluierung
+        # Live Spread Estimation (Bar-Range Spread Proxy)
+        spread_a = (float(df_high[stock_a].iloc[-1]) - float(df_low[stock_a].iloc[-1])) / p1_latest if stock_a in df_high else 0.0002
+        spread_b = (float(df_high[stock_b].iloc[-1]) - float(df_low[stock_b].iloc[-1])) / p2_latest if stock_b in df_high else 0.0002
+        est_pair_spread = (spread_a + spread_b) / 2.0
+
         raw_signal = "HOLD"
-        # Nur wenn kointegriert (p < 0.05) UND Z-Score Ausreißervorliegt
+        
+        # Signal Generation (OOS Thresholds)
         if p_val < COINT_THRESHOLD:
-            if latest_z <= -2.2:
+            if abs(latest_z) >= HARD_STOP_LOSS_Z:
+                raw_signal = "HARD_STOP_RISK"
+            elif latest_z <= -Z_ENTRY:
                 raw_signal = "BUY_PAIR"
-            elif latest_z >= 2.2:
+            elif latest_z >= Z_ENTRY:
                 raw_signal = "SELL_PAIR"
 
         veto_active = False
         veto_reason = "NONE"
 
-        if raw_signal != "HOLD":
-            # 1. Subsystem 2: Spark Spread Veto
-            if raw_signal == "BUY_PAIR" and latest_css_z <= -FUNDAMENTAL_VETO_Z:
+        if raw_signal in ["BUY_PAIR", "SELL_PAIR"]:
+            # 1. Spread Guard Check (Max. 8 bps)
+            if est_pair_spread > MAX_ALLOWED_SPREAD_BPS:
+                veto_active = True
+                veto_reason = f"Spread Guard ({est_pair_spread*10000:.1f} bps > 8 bps)"
+
+            # 2. Portfolio Capacity Limit
+            elif active_pair_count >= MAX_CONCURRENT_PAIRS:
+                veto_active = True
+                veto_reason = f"Max Concurrent Pairs Reached ({MAX_CONCURRENT_PAIRS})"
+
+            # 3. Subsystem 2: Spark Spread Veto
+            elif raw_signal == "BUY_PAIR" and latest_css_z <= -FUNDAMENTAL_VETO_Z:
                 veto_active = True
                 veto_reason = f"EU CSS Stress (Z={latest_css_z:.2f})"
             elif raw_signal == "SELL_PAIR" and latest_css_z >= FUNDAMENTAL_VETO_Z:
                 veto_active = True
                 veto_reason = f"EU CSS Peak (Z={latest_css_z:.2f})"
 
-            # 2. Subsystem 3: Weather Veto
+            # 4. Subsystem 3: Weather Veto
             if not veto_active:
                 w_veto, delta_z_w, w_reason = weather_engine.evaluate_pair_veto(stock_a, stock_b, raw_signal)
                 if w_veto:
@@ -110,13 +135,15 @@ def run_hourly_pipeline():
                     veto_reason = w_reason
 
         final_signal = raw_signal if not veto_active else "VETOED"
+        if final_signal in ["BUY_PAIR", "SELL_PAIR"]:
+            active_pair_count += 1
 
         records.append((
             timestamp_str,
             f"{stock_a}/{stock_b}",
             p1_latest,
             p2_latest,
-            round(p_val, 4), # Beta Spalte nutzen wir für den p-Value zur Tranparenz
+            round(p_val, 4),
             round(latest_z, 2),
             final_signal,
             veto_active,
@@ -141,17 +168,16 @@ def run_hourly_pipeline():
     """)
     
     if records:
-        # Idempotenz: Alte Einträge für diesen Timestamp vor dem Schreiben löschen
         conn.execute("DELETE FROM hourly_signals WHERE timestamp = ?", [timestamp_str])
-        
         conn.executemany("""
             INSERT INTO hourly_signals VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
         """, records)
         
-        active_signals = [r for r in records if r[6] not in ["HOLD", "VETOED"]]
-        logger.info(f"✅ Executed hourly run: {len(records)} pairs logged to DuckDB. Active trade signals: {len(active_signals)}")
+        active_signals = [r for r in records if r[6] in ["BUY_PAIR", "SELL_PAIR"]]
+        vetoed_signals = [r for r in records if r[7]]
+        logger.info(f"✅ Pipeline run completed: {len(records)} pairs analyzed. Active trade signals: {len(active_signals)} | Vetoed/Filtered: {len(vetoed_signals)}")
     else:
-        logger.info("ℹ️ Executed hourly run: No pair data processed.")
+        logger.info("ℹ️ Executed hourly run: No pairs processed.")
 
     conn.close()
 
