@@ -16,4 +16,4 @@ COPY . .
 
 ENV PYTHONPATH=/app
 
-CMD ["python3", "src/run_scheduler.py"]
+CMD ["python3", "-m", "src.main"]
