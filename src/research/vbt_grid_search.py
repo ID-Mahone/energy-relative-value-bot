@@ -1,311 +1,265 @@
-import logging
-import sqlite3
-import itertools
-import requests
-import numpy as np
 import pandas as pd
+import numpy as np
+import sqlite3
 import yfinance as yf
 from pathlib import Path
-import warnings
+from datetime import datetime, timedelta
+import pytz
+import sys
 
-warnings.filterwarnings("ignore")
-
+# Import Subsystem 2 (Fundamentaler Filter)
 from src.features.polars_spark_spread import PolarsSparkSpreadEngine
-from src.features.exposure_matrix import UTILITY_EXPOSURE
-from src.data_fetchers.multi_region_weather import apply_turbine_power_curve
+from src.data_fetchers.cached_entsoe import CachedEntsoeFetcher
+from src.data_fetchers.gas_fetcher import GasFetcher
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
-logger = logging.getLogger(__name__)
+DB_PATH = Path("data/energy_bot_backtest.db")
 
-DB_PATH = Path("data/energy_bot_backtest.db") if Path("data").exists() else Path("/app/data/energy_bot_backtest.db")
-CACHE_DIR = Path("data/cache") if Path("data").exists() else Path("/app/data/cache")
-CACHE_DIR.mkdir(parents=True, exist_ok=True)
+now_utc = datetime.now(pytz.UTC)
+start_dt = now_utc - timedelta(days=720)
 
-MARKET_CACHE_FILE = CACHE_DIR / "market_data_720d.parquet"
-WEATHER_CACHE_FILE = CACHE_DIR / "weather_zscores_720d.parquet"
+START_DATE = start_dt.strftime("%Y-%m-%d")
+END_DATE = now_utc.strftime("%Y-%m-%d")
 
-OPEN_METEO_ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
+INITIAL_CAPITAL = 10000.0
+FEE_BPS = 0.0005
+SLIPPAGE_BPS = 0.0002
 
-CLUSTERS = {
-    "NORTH_SEA": {"lat": 54.0, "lon": 7.0},
-    "IBERIA": {"lat": 40.0, "lon": -4.0},
-    "FRANCE_CENTRAL": {"lat": 48.8, "lon": 2.33},
-    "NORDICS_ALPS": {"lat": 60.0, "lon": 10.0}
-}
+WINDOW_SIZE = 720
+Z_ENTRY = 2.2
+Z_EXIT = 0.5
+Z_CSS_VETO_THRESHOLD = 1.5
 
-TOP_10_TICKERS = [
-    "RWE.DE", "ENGI.PA", "EDP.LS", "VER.VI", "IBE.MC",
-    "ENEL.MI", "ORSTED.CO", "SSE.L", "DRX.L", "FORTUM.HE"
+# QUANT PARAMETER SETUP
+MAX_CONCURRENT_PAIRS = 4
+HARD_STOP_LOSS_Z = 3.8
+MAX_HOLDING_PERIOD_HOURS = 252  # 10.5 Tage
+MAX_CAPITAL_PER_PAIR_CAP = 10000.0  # Cap für Capped & Sweep Modus
+PROFIT_SWEEP_RATIO = 0.30           # 30% Sweep in Cash Reserve
+
+UNIVERSE = [
+    'RWE.DE', 'ENGI.PA', 'IBE.MC', 'ENEL.MI', 'EDP.LS', 
+    'VER.VI', 'ORSTED.CO', 'FORTUM.HE', 'SSE.L', 'DRX.L'
 ]
 
-EU_GAS_TICKER = "TTF=F"
-
-FEE_PER_ORDER = 1.25       # 1.25 EUR min commission per leg
-SLIPPAGE_BPS = 0.0002      # 2 bps slippage per trade entry/exit
-FUNDAMENTAL_VETO_Z = 1.5   # Subsystem 2 EU CSS Veto Threshold
-WEATHER_VETO_Z = 1.5       # Subsystem 3 Weather Veto Threshold
-
-
-def load_market_data_cached() -> pd.DataFrame:
-    if MARKET_CACHE_FILE.exists():
+def fetch_all_data():
+    print(f"📥 Lade Aktien-Daten ({START_DATE} bis {END_DATE})...")
+    data_dict = {}
+    for ticker in UNIVERSE:
         try:
-            df = pd.read_parquet(MARKET_CACHE_FILE)
-            df.index = pd.to_datetime(df.index, utc=True)
-            return df
+            df = yf.download(ticker, start=START_DATE, end=END_DATE, interval="1h", progress=False)
+            if not df.empty:
+                df.index = df.index.tz_convert('UTC')
+                series = df['Close'][ticker] if isinstance(df.columns, pd.MultiIndex) else df['Close']
+                data_dict[ticker] = series
         except Exception as e:
-            logger.warning(f"⚠️ Cache read error ({e}), re-downloading...")
-
-    all_tickers = TOP_10_TICKERS + [EU_GAS_TICKER]
+            print(f"Fehler bei {ticker}: {e}")
+            
+    print("📥 Lade Subsystem 2 (ENTSO-E Power & TTF Gas)...")
     try:
-        df_raw = yf.download(all_tickers, period="720d", interval="1h")["Close"]
-        df_data = df_raw.ffill().bfill()
-        df_data.index = pd.to_datetime(df_data.index, utc=True)
-        df_data.to_parquet(MARKET_CACHE_FILE)
-        return df_data
+        df_power = CachedEntsoeFetcher().fetch_day_ahead(start_dt, now_utc)
+        df_gas = GasFetcher().fetch_ttf_prices(days_back=720)
+        polars_engine = PolarsSparkSpreadEngine(efficiency=0.55)
+        pl_css = polars_engine.compute_features(df_power, df_gas)
+        df_css = pl_css.to_pandas().set_index("timestamp")
+        df_css = df_css[~df_css.index.duplicated(keep="last")]
     except Exception as e:
-        logger.error(f"❌ Failed to fetch market dataset: {e}")
-        return pd.DataFrame()
+        print(f"Subsystem 2 Fallback: {e}")
+        df_css = pd.DataFrame()
+        
+    return pd.DataFrame(data_dict), df_css
 
+def run_single_model(df_prices, df_css, mode="capped_compounding"):
+    pairs = []
+    for i in range(len(UNIVERSE)):
+        for j in range(i + 1, len(UNIVERSE)):
+            if UNIVERSE[i] in df_prices.columns and UNIVERSE[j] in df_prices.columns:
+                pairs.append((UNIVERSE[i], UNIVERSE[j]))
+                
+    df_prices = df_prices.dropna(how='all').ffill().bfill()
+    timestamps = df_prices.index
+    
+    active_cash = INITIAL_CAPITAL
+    swept_reserve = 0.0
+    open_positions = {}
+    trade_logs = []
+    equity_curve = []
+    
+    total_steps = len(timestamps) - WINDOW_SIZE
+    
+    for count, t_idx in enumerate(range(WINDOW_SIZE, len(timestamps))):
+        current_time = timestamps[t_idx]
+        current_prices = df_prices.iloc[t_idx]
+        
+        veto_active = False
+        if not df_css.empty and current_time in df_css.index:
+            css_z = df_css.loc[current_time, 'css_zscore']
+            if abs(css_z) >= Z_CSS_VETO_THRESHOLD:
+                veto_active = True
 
-def fetch_historical_weather_archive(start_date: str, end_date: str) -> dict[str, pd.DataFrame]:
-    lats = [c["lat"] for c in CLUSTERS.values()]
-    lons = [c["lon"] for c in CLUSTERS.values()]
-    cluster_names = list(CLUSTERS.keys())
+        window_data = df_prices.iloc[t_idx - WINDOW_SIZE : t_idx]
+        active_pairs_count = len(open_positions)
+        
+        # Open Position Mark-to-Market PnL
+        open_pnl = 0.0
+        for pair, pos in open_positions.items():
+            s1, s2 = pair
+            p1_now, p2_now = current_prices[s1], current_prices[s2]
+            p1_entry, p2_entry = pos['entry_prices']
+            r1 = (p1_now - p1_entry) / p1_entry
+            r2 = (p2_now - p2_entry) / p2_entry
+            pnl_pct = (-r1 + r2) if pos['direction'] == 'short_spread' else (r1 - r2)
+            open_pnl += pos['capital'] * (pnl_pct / 2.0)
+            
+        current_total_val = active_cash + swept_reserve + open_pnl
+        equity_curve.append((current_time, current_total_val))
 
-    params = {
-        "latitude": lats,
-        "longitude": lons,
-        "start_date": start_date,
-        "end_date": end_date,
-        "hourly": ["wind_speed_100m", "shortwave_radiation", "temperature_2m"],
-        "timezone": "UTC"
+        for pair in pairs:
+            s1, s2 = pair
+            if pd.isna(current_prices[s1]) or pd.isna(current_prices[s2]):
+                continue
+                
+            ratio = window_data[s1] / window_data[s2]
+            std_val = ratio.std()
+            if std_val == 0 or pd.isna(std_val):
+                continue
+                
+            z_score = (current_prices[s1] / current_prices[s2] - ratio.mean()) / std_val
+            
+            # EXIT LOGIK
+            if pair in open_positions:
+                pos = open_positions[pair]
+                holding_time = (current_time - pos['entry_time']).total_seconds() / 3600.0
+                
+                exit_signal = False
+                exit_reason = ""
+                
+                if (pos['direction'] == 'short_spread' and z_score <= Z_EXIT) or \
+                   (pos['direction'] == 'long_spread' and z_score >= -Z_EXIT):
+                    exit_signal = True
+                    exit_reason = "Mean_Reversion"
+                elif abs(z_score) >= HARD_STOP_LOSS_Z:
+                    exit_signal = True
+                    exit_reason = f"Hard_Stop_Z_{HARD_STOP_LOSS_Z}"
+                elif holding_time >= MAX_HOLDING_PERIOD_HOURS:
+                    exit_signal = True
+                    exit_reason = f"Time_Stop_{MAX_HOLDING_PERIOD_HOURS}h"
+                    
+                if exit_signal:
+                    entry_p1, entry_p2 = pos['entry_prices']
+                    exit_p1, exit_p2 = current_prices[s1], current_prices[s2]
+                    
+                    ret1 = (exit_p1 - entry_p1) / entry_p1
+                    ret2 = (exit_p2 - entry_p2) / entry_p2
+                    gross_pnl_pct = (-ret1 + ret2) if pos['direction'] == 'short_spread' else (ret1 - ret2)
+                        
+                    trade_capital = pos['capital']
+                    gross_pnl = trade_capital * (gross_pnl_pct / 2.0)
+                    total_costs = trade_capital * (2 * (FEE_BPS + SLIPPAGE_BPS))
+                    net_pnl = gross_pnl - total_costs
+                    
+                    if mode == "profit_sweep" and net_pnl > 0:
+                        sweep = net_pnl * PROFIT_SWEEP_RATIO
+                        swept_reserve += sweep
+                        active_cash += (net_pnl - sweep)
+                    else:
+                        active_cash += net_pnl
+                    
+                    trade_logs.append(net_pnl)
+                    del open_positions[pair]
+                    active_pairs_count -= 1
+                    
+            # ENTRY LOGIK
+            elif abs(z_score) >= Z_ENTRY and not veto_active:
+                if active_pairs_count < MAX_CONCURRENT_PAIRS:
+                    direction = 'short_spread' if z_score > 0 else 'long_spread'
+                    
+                    if mode == "fixed":
+                        capital_to_deploy = 5000.0
+                    elif mode == "full_compounding":
+                        capital_to_deploy = active_cash * 0.40
+                    elif mode == "capped_compounding":
+                        capital_to_deploy = min(active_cash * 0.40, MAX_CAPITAL_PER_PAIR_CAP)
+                    elif mode == "profit_sweep":
+                        capital_to_deploy = min(active_cash * 0.40, MAX_CAPITAL_PER_PAIR_CAP)
+
+                    open_positions[pair] = {
+                        'entry_z': z_score,
+                        'entry_prices': (current_prices[s1], current_prices[s2]),
+                        'entry_time': current_time,
+                        'direction': direction,
+                        'capital': capital_to_deploy
+                    }
+                    active_pairs_count += 1
+
+    # METRIKEN BERECHNUNG
+    df_eq = pd.DataFrame(equity_curve, columns=['timestamp', 'equity']).set_index('timestamp')
+    df_eq['cummax'] = df_eq['equity'].cummax()
+    df_eq['drawdown'] = (df_eq['equity'] - df_eq['cummax']) / df_eq['cummax']
+    
+    max_dd = df_eq['drawdown'].min() * 100.0
+    final_val = active_cash + swept_reserve
+    total_ret = ((final_val - INITIAL_CAPITAL) / INITIAL_CAPITAL) * 100.0
+    
+    years = total_steps / (24 * 365.25)
+    cagr = (((final_val / INITIAL_CAPITAL) ** (1 / years)) - 1) * 100.0 if final_val > 0 else -100.0
+    
+    # Time Under Water (Max h unter All-Time-High)
+    underwater = df_eq['equity'] < df_eq['cummax']
+    tuw_groups = (~underwater).cumsum()[underwater]
+    max_tuw_hours = tuw_groups.value_counts().max() if not tuw_groups.empty else 0
+    tuw_days = round(max_tuw_hours / 24.0, 1)
+
+    returns = df_eq['equity'].pct_change().dropna()
+    mean_ret = returns.mean() * 24 * 365
+    std_ret = returns.std() * np.sqrt(24 * 365)
+    downside_std = returns[returns < 0].std() * np.sqrt(24 * 365)
+    
+    sharpe = (mean_ret / std_ret) if std_ret > 0 else 0.0
+    sortino = (mean_ret / downside_std) if downside_std > 0 else 0.0
+    calmar = (cagr / abs(max_dd)) if max_dd != 0 else 0.0
+    
+    wins = [t for t in trade_logs if t > 0]
+    losses = [t for t in trade_logs if t < 0]
+    win_rate = (len(wins) / len(trade_logs) * 100) if trade_logs else 0.0
+    profit_factor = (sum(wins) / abs(sum(losses))) if losses and sum(losses) != 0 else 0.0
+
+    return {
+        'mode': mode,
+        'final_val': final_val,
+        'swept_reserve': swept_reserve,
+        'total_ret': total_ret,
+        'cagr': cagr,
+        'max_dd': max_dd,
+        'tuw_days': tuw_days,
+        'sharpe': sharpe,
+        'sortino': sortino,
+        'calmar': calmar,
+        'win_rate': win_rate,
+        'profit_factor': profit_factor,
+        'total_trades': len(trade_logs)
     }
 
-    try:
-        res = requests.get(OPEN_METEO_ARCHIVE_URL, params=params, timeout=30)
-        res.raise_for_status()
-        data_list = res.json()
-        if not isinstance(data_list, list):
-            data_list = [data_list]
-
-        cluster_results = {}
-        for idx, data in enumerate(data_list):
-            c_name = cluster_names[idx]
-            hourly = data["hourly"]
-            
-            df = pd.DataFrame({
-                "timestamp": pd.to_datetime(hourly["time"], utc=True),
-                "wind_100m": hourly["wind_speed_100m"],
-                "solar": hourly["shortwave_radiation"],
-                "temp_2m": hourly["temperature_2m"]
-            }).set_index("timestamp")
-
-            df["wind_power"] = apply_turbine_power_curve(df["wind_100m"].values)
-            df["solar_power"] = (df["solar"] / 1000.0).clip(lower=0.0, upper=1.0)
-            df["hdd"] = (18.0 - df["temp_2m"]).clip(lower=0.0)
-
-            cluster_results[c_name] = df
-
-        return cluster_results
-    except Exception as e:
-        logger.error(f"❌ Failed to fetch weather archive: {e}")
-        return {}
-
-
-def load_weather_zscores_cached(df_data: pd.DataFrame) -> pd.DataFrame:
-    if WEATHER_CACHE_FILE.exists():
-        try:
-            df_w = pd.read_parquet(WEATHER_CACHE_FILE)
-            df_w.index = pd.to_datetime(df_w.index, utc=True)
-            return df_w
-        except Exception as e:
-            logger.warning(f"⚠️ Weather cache read error ({e}), re-calculating...")
-
-    start_str = str(df_data.index[0].strftime("%Y-%m-%d"))
-    end_str = str(df_data.index[-1].strftime("%Y-%m-%d"))
-    weather_clusters = fetch_historical_weather_archive(start_str, end_str)
-
-    stock_zscores = {}
-    for ticker, exp in UTILITY_EXPOSURE.items():
-        c_df = weather_clusters.get(exp["cluster"])
-        if c_df is None or c_df.empty:
-            continue
-
-        gen_idx = (
-            (c_df["wind_power"] * exp["w_wind"]) +
-            (c_df["solar_power"] * exp["w_solar"]) -
-            ((c_df["hdd"] / 15.0) * exp["w_hdd"])
-        )
-
-        hist_mean = gen_idx.rolling(336, min_periods=168).mean()
-        hist_std = gen_idx.rolling(336, min_periods=168).std() + 1e-8
-        fwd_mean = gen_idx.iloc[::-1].rolling(48, min_periods=24).mean().iloc[::-1]
-
-        z_series = (fwd_mean - hist_mean) / hist_std
-        stock_zscores[ticker] = z_series.fillna(0.0)
-
-    df_weather_z = pd.DataFrame(stock_zscores)
-    if not df_weather_z.empty:
-        df_weather_z.index = pd.to_datetime(df_weather_z.index, utc=True)
-        df_weather_z.to_parquet(WEATHER_CACHE_FILE)
-
-    return df_weather_z
-
-
-def run_eucss_subsystem_backtest():
-    logger.info("🚀 Running Backtest across ALL 45 Pairs...")
-    
-    df_data = load_market_data_cached()
-    if df_data.empty:
-        return
-
-    valid_tickers = [t for t in TOP_10_TICKERS if t in df_data.columns and df_data[t].dropna().shape[0] > 200]
-    
-    # ALL 45 PAIRS IN UNIVERSE (NO COINTEGRATION PRE-FILTERING)
-    pair_combinations = list(itertools.combinations(valid_tickers, 2))
-
-    # --- SUBSYSTEM 2 SETUP ---
-    css_engine = PolarsSparkSpreadEngine(efficiency=0.55, co2_factor=0.35)
-    df_power = df_data[["RWE.DE", "ENGI.PA"]].mean(axis=1).to_frame(name="price")
-    df_gas = df_data[[EU_GAS_TICKER]].rename(columns={EU_GAS_TICKER: "price"}) if EU_GAS_TICKER in df_data.columns else df_data[["RWE.DE"]].rename(columns={"RWE.DE": "price"})
-
-    pl_css = css_engine.compute_features(df_power=df_power, df_gas=df_gas)
-    has_eu_css = not pl_css.is_empty()
-    if has_eu_css:
-        df_css = pl_css.to_pandas().set_index("timestamp")
-
-    # --- SUBSYSTEM 3 SETUP ---
-    df_weather_z = load_weather_zscores_cached(df_data)
-
-    capital_per_leg = 2500.0
-
-    for enable_subsystem_3 in [False, True]:
-        label = "Subsystem 1+2+3 (With Weather Veto)" if enable_subsystem_3 else "Yesterday Baseline (Subsystem 1+2)"
-        all_trades = []
-        css_vetoed_count = 0
-        weather_vetoed_count = 0
-
-        for stock_a, stock_b in pair_combinations:
-            s1 = df_data[stock_a].dropna()
-            s2 = df_data[stock_b].dropna()
-            common_idx = s1.index.intersection(s2.index)
-            s1, s2 = s1.loc[common_idx], s2.loc[common_idx]
-
-            ratio = s1 / s2
-            rolling_mean = ratio.rolling(window=168, min_periods=24).mean()
-            rolling_std = ratio.rolling(window=168, min_periods=24).std()
-            z_score = ((ratio - rolling_mean) / (rolling_std + 1e-8)).fillna(0.0)
-
-            in_position = False
-            entry_p1, entry_p2 = 0.0, 0.0
-            action = ""
-
-            for ts, z in z_score.items():
-                p1 = float(s1.loc[ts])
-                p2 = float(s2.loc[ts])
-
-                if not in_position:
-                    candidate_action = ""
-                    if z <= -2.2:
-                        candidate_action = "LONG_PAIR"
-                    elif z >= 2.2:
-                        candidate_action = "SHORT_PAIR"
-
-                    if candidate_action:
-                        veto_triggered = False
-
-                        # Subsystem 2 Check
-                        if has_eu_css and ts in df_css.index:
-                            css_z = float(df_css.loc[ts, "css_zscore"])
-                            if candidate_action == "LONG_PAIR" and css_z <= -FUNDAMENTAL_VETO_Z:
-                                veto_triggered = True
-                                css_vetoed_count += 1
-                            elif candidate_action == "SHORT_PAIR" and css_z >= FUNDAMENTAL_VETO_Z:
-                                veto_triggered = True
-                                css_vetoed_count += 1
-
-                        # Subsystem 3 Check
-                        if not veto_triggered and enable_subsystem_3 and not df_weather_z.empty and ts in df_weather_z.index:
-                            z_w_a = float(df_weather_z.loc[ts, stock_a]) if stock_a in df_weather_z.columns else 0.0
-                            z_w_b = float(df_weather_z.loc[ts, stock_b]) if stock_b in df_weather_z.columns else 0.0
-                            delta_z_w = z_w_a - z_w_b
-
-                            if candidate_action == "LONG_PAIR" and delta_z_w >= WEATHER_VETO_Z:
-                                veto_triggered = True
-                                weather_vetoed_count += 1
-                            elif candidate_action == "SHORT_PAIR" and delta_z_w <= -WEATHER_VETO_Z:
-                                veto_triggered = True
-                                weather_vetoed_count += 1
-
-                        if veto_triggered:
-                            continue
-
-                        in_position = True
-                        entry_p1, entry_p2 = p1, p2
-                        action = candidate_action
-
-                else:
-                    if abs(z) <= 0.2 or abs(z) >= 3.5:
-                        if action == "LONG_PAIR":
-                            gross_pnl_a = capital_per_leg * ((p1 - entry_p1) / entry_p1)
-                            gross_pnl_b = capital_per_leg * ((entry_p2 - p2) / entry_p2)
-                        else:
-                            gross_pnl_a = capital_per_leg * ((entry_p1 - p1) / entry_p1)
-                            gross_pnl_b = capital_per_leg * ((p2 - entry_p2) / entry_p2)
-
-                        gross_pnl = gross_pnl_a + gross_pnl_b
-                        total_commissions = 4 * FEE_PER_ORDER
-                        total_slippage = (capital_per_leg * 4) * SLIPPAGE_BPS
-                        net_pnl = gross_pnl - (total_commissions + total_slippage)
-
-                        all_trades.append({
-                            "timestamp": ts.strftime("%Y-%m-%d %H:%M:%S"),
-                            "stock": f"{stock_a}/{stock_b}",
-                            "action": f"CLOSE_{action}",
-                            "allocated_capital": capital_per_leg * 2,
-                            "stress_score": round(abs(z) / 3.5, 2),
-                            "pnl": round(net_pnl, 2)
-                        })
-                        in_position = False
-
-        df_trades = pd.DataFrame(all_trades)
-        if not df_trades.empty:
-            df_trades = df_trades.sort_values("timestamp").reset_index(drop=True)
-
-        if not enable_subsystem_3 and not df_trades.empty:
-            DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-            conn = sqlite3.connect(DB_PATH)
-            df_trades.to_sql("backtest_orders", conn, if_exists="replace", index=False)
-            conn.close()
-
-        print("\n" + "="*70)
-        print(f" 🔬 REPORT: {label}")
-        print("="*70)
-        if not df_trades.empty:
-            wins = df_trades[df_trades["pnl"] > 0]
-            losses = df_trades[df_trades["pnl"] < 0]
-            total_pnl = df_trades["pnl"].sum()
-            win_rate = (len(wins) / len(df_trades)) * 100
-            win_loss_ratio = (wins["pnl"].mean() / abs(losses["pnl"].mean())) if len(losses) > 0 else 0.0
-            expectancy = total_pnl / len(df_trades)
-            net_return_pct = (total_pnl / 10000.0) * 100
-
-            print(f" Total Universe Tickers   : {len(valid_tickers)}")
-            print(f" Active Pairs Traded      : {len(pair_combinations)}")
-            print(f" Subsystem 2 CSS Vetoed   : {css_vetoed_count} Trades Blocked 🛡️")
-            print(f" Subsystem 3 Weather Vetoed : {weather_vetoed_count} Trades Blocked 🌦️")
-            print(f" Total Executed Trades    : {len(df_trades)}")
-            print(f" Winning Trades (Net)     : {len(wins)} ({win_rate:.2f}%)")
-            print(f" Losing Trades (Net)      : {len(losses)} ({100 - win_rate:.2f}%)")
-            print(f" Win / Loss Ratio         : {win_loss_ratio:.2f}x")
-            print(f" Avg. Net Profit / Win    : +{wins['pnl'].mean():.2f} EUR")
-            print(f" Avg. Net Loss / Trade    : {losses['pnl'].mean():.2f} EUR")
-            print(f" Expectancy per Trade     : +{expectancy:.2f} EUR")
-            print(f" TOTAL NET PnL (Clean)    : +{total_pnl:.2f} EUR")
-            print(f" Portfolio Return (10k)   : +{net_return_pct:.2f}%")
-        else:
-            print(" ⚠️ No trades triggered.")
-        print("="*70 + "\n")
-
 if __name__ == "__main__":
-    run_eucss_subsystem_backtest()
+    df_p, df_c = fetch_all_data()
+    modes = ["fixed", "full_compounding", "capped_compounding", "profit_sweep"]
+    
+    results = []
+    print("\n⏳ Starte Multi-Modell Vergleichs-Backtest über 720 Tage...\n")
+    for m in modes:
+        res = run_single_model(df_p, df_c, mode=m)
+        results.append(res)
+        
+    df_res = pd.DataFrame(results)
+    
+    print("\n" + "="*95)
+    print("📊 SENIOR QUANT CAPITAL MANAGEMENT COMPARISON MATRIX (720 TAGE LOOKBACK)")
+    print("="*95)
+    
+    header = f"{'Modell':<20} | {'Endkapital':<10} | {'CAGR %':<7} | {'Max DD %':<8} | {'TUW (Tage)':<10} | {'Sharpe':<6} | {'Sortino':<7} | {'Calmar':<6} | {'PF':<5}"
+    print(header)
+    print("-" * 95)
+    
+    for r in results:
+        line = f"{r['mode']:<20} | {r['final_val']:>8.2f}€ | {r['cagr']:>6.1f}% | {r['max_dd']:>7.1f}% | {r['tuw_days']:>9.1f}d | {r['sharpe']:>6.2f} | {r['sortino']:>7.2f} | {r['calmar']:>6.2f} | {r['profit_factor']:>5.2f}"
+        print(line)
+    print("="*95 + "\n")
