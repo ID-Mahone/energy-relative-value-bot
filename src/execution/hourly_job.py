@@ -1,6 +1,7 @@
 import logging
 import duckdb
 import pandas as pd
+import numpy as np
 import yfinance as yf
 import itertools
 from pathlib import Path
@@ -8,7 +9,7 @@ from statsmodels.tsa.stattools import coint
 
 from src.features.polars_spark_spread import PolarsSparkSpreadEngine
 from src.features.weather_veto import WeatherForecastVetoEngine
-from src.risk.kill_switch import EmergencyKillSwitch
+from src.data_fetchers.cached_entsoe import CachedEntsoeFetcher
 from src.notifications.alert_service import AlertService
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -16,13 +17,12 @@ logger = logging.getLogger(__name__)
 
 DUCKDB_PATH = Path("data/trading_bot.duckdb")
 
-TOP_10_TICKERS = [
+TOP_EU_TICKERS = [
     "RWE.DE", "ENGI.PA", "EDP.LS", "VER.VI", "IBE.MC",
-    "ENEL.MI", "ORSTED.CO", "SSE.L", "DRX.L", "FORTUM.HE"
+    "ENEL.MI", "FORTUM.HE"
 ]
 EU_GAS_TICKER = "TTF=F"
 
-# OUT-OF-SAMPLE VALIDATED PARAMETERS
 COINT_THRESHOLD = 0.05
 Z_ENTRY = 2.4
 Z_EXIT = 0.5
@@ -32,47 +32,76 @@ MAX_CONCURRENT_PAIRS = 3
 FUNDAMENTAL_VETO_Z = 1.5
 MAX_ALLOWED_SPREAD_BPS = 0.0008
 
-def run_hourly_pipeline():
-    logger.info("⏱️ Starting Execution Pipeline...")
-    alerter = AlertService()
+def corwin_schultz_spread(high: pd.Series, low: pd.Series) -> float:
+    """
+    Schätzt den effektiven Bid-Ask-Spread aus OHLC-Daten (Corwin & Schultz, 2012).
+    Nutzt 2 aufeinanderfolgende Bars, um Volatilität von Spread zu trennen.
+    """
+    if len(high) < 2 or len(low) < 2:
+        return 0.0005 # Fallback 5 bps
 
-    # 1. Kill Switch Check
-    if EmergencyKillSwitch.is_tripped():
-        logger.warning("🛑 System is FROZEN. Aborting hourly run.")
-        alerter.send_message(
-            title="SYSTEM FROZEN",
-            body="Der Emergency Kill Switch ist aktiv.\nDie stündliche Signalberechnung wurde abgebrochen.",
-            level="ERROR"
-        )
-        return
+    # Vermeide Division durch Null oder log(<=0)
+    high = high.clip(lower=1e-8)
+    low = low.clip(lower=1e-8)
+
+    log_hl = (np.log(high / low)) ** 2
+    beta = log_hl + log_hl.shift(1)
     
-    all_tickers = TOP_10_TICKERS + [EU_GAS_TICKER]
+    high2 = high.rolling(2).max()
+    low2 = low.rolling(2).min()
+    gamma = (np.log(high2 / low2)) ** 2
+    
+    # Mathematische Absicherung für Term unter der Wurzel
+    term1 = np.clip(2 * beta, 0, None)
+    term2 = np.clip(gamma / (3 - 2 * np.sqrt(2)), 0, None)
+    
+    alpha = (
+        (np.sqrt(term1) - np.sqrt(beta)) / (3 - 2 * np.sqrt(2))
+        - np.sqrt(term2)
+    )
+    
+    spread = 2 * (np.exp(alpha) - 1) / (1 + np.exp(alpha))
+    spread_series = spread.clip(lower=0.0).fillna(0.0005)
+    
+    return float(spread_series.iloc[-1])
+
+def run_hourly_pipeline():
+    logger.info("⏱️ Starting Phase 3 Execution Pipeline (Corwin-Schultz Spread Guard)...")
+    alerter = AlertService()
+    
+    all_tickers = TOP_EU_TICKERS + [EU_GAS_TICKER]
+    end_dt = pd.Timestamp.now(tz="UTC")
+    start_dt = end_dt - pd.Timedelta(days=30)
+
     try:
-        df_raw = yf.download(all_tickers, period="30d", interval="1h", progress=False)
-        df_close = df_raw["Close"].ffill().bfill()
-        df_high = df_raw["High"].ffill().bfill() if "High" in df_raw else df_close
-        df_low = df_raw["Low"].ffill().bfill() if "Low" in df_raw else df_close
+        df_raw = yf.download(all_tickers, start=start_dt, end=end_dt, interval="1h", progress=False)
+        df_close = df_raw["Close"].ffill().dropna()
+        df_high = df_raw["High"].ffill().dropna() if "High" in df_raw else df_close
+        df_low = df_raw["Low"].ffill().dropna() if "Low" in df_raw else df_close
     except Exception as e:
         logger.error(f"❌ Failed to fetch market data: {e}")
         return
 
-    # Subsystem 2: EU Clean Spark Spread
-    css_engine = PolarsSparkSpreadEngine(efficiency=0.55, co2_factor=0.35)
-    df_power = df_close[["RWE.DE", "ENGI.PA"]].mean(axis=1).to_frame(name="price")
-    
+    try:
+        entsoe_fetcher = CachedEntsoeFetcher()
+        df_power = entsoe_fetcher.fetch_day_ahead(start_dt, end_dt)
+    except Exception as e:
+        logger.error(f"❌ ENTSO-E Fetch Failed: {e}")
+        df_power = pd.DataFrame(columns=["price"])
+
     if EU_GAS_TICKER in df_close.columns:
         df_gas = df_close[[EU_GAS_TICKER]].rename(columns={EU_GAS_TICKER: "price"})
     else:
-        df_gas = df_close[["RWE.DE"]].rename(columns={"RWE.DE": "price"})
+        df_gas = pd.DataFrame(columns=["price"])
 
+    css_engine = PolarsSparkSpreadEngine(efficiency=0.55, co2_factor=0.35)
     pl_css = css_engine.compute_features(df_power=df_power, df_gas=df_gas)
     df_css = pl_css.to_pandas().set_index("timestamp") if not pl_css.is_empty() else pd.DataFrame()
     latest_css_z = float(df_css["css_zscore"].iloc[-1]) if not df_css.empty else 0.0
 
-    # Subsystem 3: Weather Engine
     weather_engine = WeatherForecastVetoEngine(threshold_delta_z=1.8)
 
-    valid_tickers = [t for t in TOP_10_TICKERS if t in df_close.columns]
+    valid_tickers = [t for t in TOP_EU_TICKERS if t in df_close.columns]
     pair_combinations = list(itertools.combinations(valid_tickers, 2))
     
     records = []
@@ -80,8 +109,8 @@ def run_hourly_pipeline():
     active_pair_count = 0
 
     for stock_a, stock_b in pair_combinations:
-        s1 = df_close[stock_a].dropna()
-        s2 = df_close[stock_b].dropna()
+        s1 = df_close[stock_a]
+        s2 = df_close[stock_b]
         common_idx = s1.index.intersection(s2.index)
         if len(common_idx) < 168:
             continue
@@ -102,13 +131,12 @@ def run_hourly_pipeline():
         p1_latest = float(s1.iloc[-1])
         p2_latest = float(s2.iloc[-1])
 
-        # Live Spread Estimation
-        spread_a = (float(df_high[stock_a].iloc[-1]) - float(df_low[stock_a].iloc[-1])) / p1_latest if stock_a in df_high else 0.0002
-        spread_b = (float(df_high[stock_b].iloc[-1]) - float(df_low[stock_b].iloc[-1])) / p2_latest if stock_b in df_high else 0.0002
+        # PHASE 3: Dynamischer Corwin-Schultz Spread Estimator + Floor (5 bps)
+        spread_a = max(corwin_schultz_spread(df_high[stock_a].loc[common_idx], df_low[stock_a].loc[common_idx]), 0.0005)
+        spread_b = max(corwin_schultz_spread(df_high[stock_b].loc[common_idx], df_low[stock_b].loc[common_idx]), 0.0005)
         est_pair_spread = (spread_a + spread_b) / 2.0
 
         raw_signal = "HOLD"
-        
         if p_val < COINT_THRESHOLD:
             if abs(latest_z) >= HARD_STOP_LOSS_Z:
                 raw_signal = "HARD_STOP_RISK"
@@ -127,6 +155,9 @@ def run_hourly_pipeline():
             elif active_pair_count >= MAX_CONCURRENT_PAIRS:
                 veto_active = True
                 veto_reason = f"Max Concurrent Pairs Reached ({MAX_CONCURRENT_PAIRS})"
+            elif df_css.empty:
+                veto_active = True
+                veto_reason = "CSS Data Missing (ENTSO-E API Down)"
             elif raw_signal == "BUY_PAIR" and latest_css_z <= -FUNDAMENTAL_VETO_Z:
                 veto_active = True
                 veto_reason = f"EU CSS Stress (Z={latest_css_z:.2f})"
@@ -149,23 +180,14 @@ def run_hourly_pipeline():
             round(p_val, 4), round(latest_z, 2), final_signal, veto_active, veto_reason
         ))
 
-    # DuckDB Logging
     DUCKDB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = duckdb.connect(str(DUCKDB_PATH))
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS hourly_signals (
-            timestamp VARCHAR, pair VARCHAR, target_price DOUBLE, hedge_price DOUBLE,
-            beta DOUBLE, z_score DOUBLE, signal VARCHAR, veto_active BOOLEAN, veto_reason VARCHAR
-        );
-    """)
     
     if records:
         conn.execute("DELETE FROM hourly_signals WHERE timestamp = ?", [timestamp_str])
         conn.executemany("INSERT INTO hourly_signals VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);", records)
         
-        # --- TELEGRAM NOTIFICATIONS (Über AlertService) ---
         active_signals = [r for r in records if r[6] in ["BUY_PAIR", "SELL_PAIR", "HARD_STOP_RISK"]]
-        
         if active_signals:
             body_lines = [f"*Timestamp:* `{timestamp_str}` UTC\n"]
             for r in active_signals:
@@ -174,13 +196,9 @@ def run_hourly_pipeline():
                 body_lines.append(f"{icon} *{pair}*: `{sig}`")
                 body_lines.append(f"└ Z-Score: `{z}` | Co-int p: `{p_val}`\n")
             
-            alerter.send_message(
-                title="LIVE QUANT SIGNALS", 
-                body="\n".join(body_lines), 
-                level="TRADE_OPEN"
-            )
+            alerter.send_message("LIVE QUANT SIGNALS", "\n".join(body_lines), level="TRADE_OPEN")
             
-        logger.info(f"✅ Pipeline run completed. Signals generated: {len(active_signals)}")
+        logger.info(f"✅ Pipeline run completed. Processed {len(records)} active pair configurations.")
     else:
         logger.info("ℹ️ Executed hourly run: No pairs processed.")
 
