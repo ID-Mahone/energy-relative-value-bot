@@ -1,0 +1,106 @@
+"""Inner walk-forward 2017-2019 (Phase D4) on a synthetic snapshot: refits, holdout lock, gates, report."""
+
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.backtest.inner_walk_forward import (
+    GateThresholds, evaluate_gates, main, print_report, run_inner_walk_forward, to_json_dict, trade_funnel,
+)
+from src.data.daily_fetcher import build_snapshot, load_snapshot, save_snapshot
+from src.data.daily_universe import DEV_END, UniverseMember
+
+DATES = pd.bdate_range("2014-01-01", "2019-12-31")
+
+
+def _ar1(rng: np.random.Generator, half_life: float, sigma_eq: float) -> np.ndarray:
+    phi = 2.0 ** (-1.0 / half_life)
+    eps = rng.normal(0.0, sigma_eq * math.sqrt(1.0 - phi * phi), len(DATES))
+    out = np.zeros(len(DATES))
+    for t in range(1, len(DATES)):
+        out[t] = phi * out[t - 1] + eps[t]
+    return out
+
+
+def _history(log_close: np.ndarray, rng: np.random.Generator) -> pd.DataFrame:
+    close = np.exp(log_close)
+    half_range = rng.uniform(0.003, 0.008, len(close))
+    return pd.DataFrame({"open": close, "high": close * (1 + half_range), "low": close * (1 - half_range),
+                         "close": close, "adj_close": np.nan, "volume": 1e6, "dividends": 0.0, "splits": 0.0},
+                        index=pd.DatetimeIndex(DATES, name="date"))
+
+
+def _snapshot(tmp_path: Path):  # type: ignore[no-untyped-def]
+    rng = np.random.default_rng(7)
+    logs: dict[str, tuple[str, np.ndarray]] = {}
+    for g in range(3):                                      # three independent cointegrated pairs
+        base = math.log(20.0) + np.cumsum(rng.normal(0.0, 0.012, len(DATES)))
+        logs[f"B{g}"] = (f"g{g}", base)
+        logs[f"A{g}"] = (f"g{g}", 0.3 + 0.9 * base + _ar1(rng, 8.0, 0.03))
+    logs["R1"] = ("noise", math.log(20.0) + np.cumsum(rng.normal(0.0, 0.012, len(DATES))))
+    logs["R2"] = ("noise", math.log(20.0) + np.cumsum(rng.normal(0.0, 0.012, len(DATES))))
+    histories = {t: _history(v, rng) for t, (_, v) in logs.items()}
+    save_snapshot(build_snapshot(histories), tmp_path / "wf", {"tickers": list(histories)})
+    universe = [UniverseMember(t, t, "XX", group) for t, (group, _) in logs.items()]
+    return load_snapshot(tmp_path / "wf"), universe
+
+
+def test_inner_walk_forward_end_to_end(tmp_path: Path) -> None:
+    snapshot, universe = _snapshot(tmp_path)
+    result = run_inner_walk_forward(snapshot, universe=universe)
+    assert [f.year for f in result.folds] == [2017, 2018, 2019]
+    assert [f.train_window[1] for f in result.folds] == [pd.Timestamp(f"{y}-12-31") for y in (2016, 2017, 2018)]
+    assert all(len(f.models) >= 1 for f in result.folds)
+    trades = result.portfolio.trades
+    assert not trades.empty
+    assert pd.to_datetime(trades["exit_date"]).max() <= DEV_END                       # holdout never touched
+    assert pd.to_datetime(trades["entry_signal_date"]).min() >= pd.Timestamp("2017-01-01")
+    # every entry lies inside the trading year of the fold that selected the pair
+    years = pd.to_datetime(trades["entry_signal_date"]).dt.year.astype(str)
+    assert (years == trades["schedule"]).all()
+    daily = result.portfolio.daily
+    assert daily.index.min() >= pd.Timestamp("2017-01-01") and daily.index.max() <= DEV_END
+    assert daily["open_pairs"].max() <= 3
+    m = result.metrics
+    assert m["n_trades"] == len(trades) and math.isclose(m["net_pnl_eur"], trades["net_pnl"].sum())
+    assert [g.gate for g in result.gates if g.binding] == ["G4", "G5", "G6"]
+    assert result.passed == all(g.passed for g in result.gates if g.binding)
+    funnel = trade_funnel(result).set_index("Stufe")["Anzahl"]
+    assert funnel["Ausgeführte Trades"] == len(trades)
+    json.dumps(to_json_dict(result))                                                   # serialisable
+    print_report(result)
+
+
+def test_validation_years_in_the_holdout_are_refused(tmp_path: Path) -> None:
+    snapshot, universe = _snapshot(tmp_path)
+    with pytest.raises(ValueError):
+        run_inner_walk_forward(snapshot, universe=universe, years=(2020,))
+
+
+def test_gate_evaluation() -> None:
+    base = {"sharpe": 1.2, "n_trades": 40, "projected_holdout_trades": 90.0, "max_drawdown": -0.08,
+            "recovery_days": 60, "recovered": True, "positive_years": 3, "max_pair_share_of_net": 0.35}
+    gates = {g.gate: g for g in evaluate_gates(base, GateThresholds()) if g.binding}
+    assert all(g.passed for g in gates.values())
+    assert not {g.gate: g for g in evaluate_gates({**base, "sharpe": 0.79}, GateThresholds())}["G4"].passed
+    assert not {g.gate: g for g in evaluate_gates({**base, "n_trades": 29}, GateThresholds())}["G5"].passed
+    assert not {g.gate: g for g in evaluate_gates({**base, "projected_holdout_trades": 49.0},
+                                                  GateThresholds())}["G5"].passed
+    assert not {g.gate: g for g in evaluate_gates({**base, "max_drawdown": -0.151}, GateThresholds())}["G6"].passed
+    assert not {g.gate: g for g in evaluate_gates({**base, "recovery_days": 120}, GateThresholds())}["G6"].passed
+    plan = [g for g in evaluate_gates({**base, "sharpe": 0.9}, GateThresholds()) if not g.binding]
+    assert [g.passed for g in plan] == [True, True, False]                             # 0.9 < 1.09 needed in holdout
+
+
+def test_cli_saves_report_and_signals_failed_gates(tmp_path: Path) -> None:
+    snapshot, _ = _snapshot(tmp_path)
+    code = main(["--snapshot", str(snapshot.directory), "--no-is-reference", "--save"])  # default universe: no pairs
+    assert code == 1
+    report = json.loads((snapshot.directory / "inner_wf_2017-2019.json").read_text(encoding="utf-8"))
+    assert report["passed"] is False and report["metrics"]["n_trades"] == 0

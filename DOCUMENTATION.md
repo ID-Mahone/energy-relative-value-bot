@@ -36,6 +36,8 @@ src/
 │   └── daily_fetcher.py           # yfinance 1d → split detection, exact total-return adjustment, Parquet + manifest
 ├── analysis/daily_scanner.py      # 7-stage pair scanner on log prices (Phase D2, dev window only, frozen spec v1)
 ├── signals/zscore_engine.py       # Phase D3: daily z-score signals, β-neutral sizing, costs, t+1 fills
+├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD
+├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
 └── features/ou_spread.py          # AR(1)/OU fit, native OU z-score, round-trip counter
 app.py                             # Dashboard (DuckDB ledger, trial registry, CSS analytics)
 ```
@@ -129,6 +131,24 @@ docker compose --profile research run --rm bot-research python3 -m src.analysis.
 - Sizing: gross 10 000 EUR, β-neutral N_dep = G/(1+β), N_hedge = β·G/(1+β) (optional whole shares).
 - Costs per round trip: half Corwin-Schultz spread per leg at entry and exit (21-bar median, causal),
   2.50 EUR per order × 4 orders, borrow 50 bps p.a. on the short leg (calendar days / 365).
+
+### 4c. Portfolio engine and inner walk-forward (Phase D4)
+- `PortfolioEngine` runs many `PairSchedule`s (pair model + synchronous price frame + entry window) with the
+  single-pair rules: max 3 open/pending pairs, slots by |Z| descending (`rank_entry_candidates`), max 2 pairs per
+  ticker, one position per pair, entries only inside the schedule's window (positions are managed until exit).
+  Exits fill before entries on the same close (a freed slot can be reused). One schedule without limits
+  reproduces `simulate_pair` exactly (test).
+- Daily book: realized and unrealized PnL (MtM − entry costs − accrued borrow), equity, cash, gross/net exposure,
+  open pairs, drawdown; returns = Δequity / capital base (default 30 000 EUR = 3 × 10 000 gross).
+- `inner_walk_forward`: refit of the frozen scanner at the end of 2016/2017/2018, trading 2017/2018/2019, all
+  positions liquidated on 2019-12-31 (DEV_END); in-sample reference Sharpe per fold.
+- Binding gates: G4 Sharpe > 0.8 · G5 ≥ 30 trades and ≥ 50 projected holdout trades · G6 MaxDD < 15 % and
+  recovery (trough → new high) < 120 trading days. Informative plan checks: Sharpe > 0 in ≥ 2/3 years, no pair
+  > 40 % of net PnL, Sharpe ≥ 1.09 (needed in the holdout for DSR ≥ 95 %).
+
+```bash
+docker compose --profile research run --rm bot-research python3 -m src.backtest.inner_walk_forward --save
+```
 
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.

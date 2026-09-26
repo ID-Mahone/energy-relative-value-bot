@@ -282,7 +282,12 @@ TRADE_COLUMNS: Final[tuple[str, ...]] = (
 )
 
 
-def _validate_frame(frame: pd.DataFrame) -> None:
+def validate_pair_frame(frame: pd.DataFrame) -> None:
+    """Check the pair frame contract (columns, sorted index, positive closes).
+
+    Raises:
+        ValueError: on missing columns, unsorted index or non-positive prices.
+    """
     missing = [c for c in PRICE_COLUMNS if c not in frame.columns]
     if missing:
         raise ValueError(f"Spalten fehlen: {missing}")
@@ -309,7 +314,7 @@ def simulate_pair(frame: pd.DataFrame, model: PairModel, config: EngineConfig | 
         ValueError: on missing columns, unsorted index or non-positive prices.
     """
     config = config or EngineConfig()
-    _validate_frame(frame)
+    validate_pair_frame(frame)
     zf = zscore_frame(log_spread(frame["close_dep"], frame["close_hedge"], model), model, config)
     leg_spreads = (spreads if spreads is not None else leg_spread_estimates(frame, config)).reindex(frame.index)
     # pair_rules is unit-agnostic in time: in the daily engine "holding" is measured in bars (trading days)
