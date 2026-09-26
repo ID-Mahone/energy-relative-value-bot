@@ -1,6 +1,5 @@
 """Stündliche Execution-Pipeline: Signal-Generierung, CSS-/Weather-Veto,
-Corwin-Schultz Spread-Guard und DuckDB-basierte State-Reconciliation für
-offene Paar-Positionen (Finding 4 Fix: Max-Concurrent-Pairs war zustandslos).
+Corwin-Schultz Spread-Guard, 48h Time-Stop Enforcement und DuckDB State Reconciliation.
 """
 
 import logging
@@ -9,10 +8,15 @@ import pandas as pd
 import numpy as np
 import yfinance as yf
 import itertools
-from pathlib import Path
 from typing import Any
 from statsmodels.tsa.stattools import coint
 
+from src.config import (
+    DUCKDB_PATH, TOP_EU_TICKERS, EU_GAS_TICKER, COINT_THRESHOLD,
+    Z_ENTRY, Z_EXIT, HARD_STOP_LOSS_Z, MAX_HOLDING_PERIOD_HOURS,
+    MAX_CONCURRENT_PAIRS, FUNDAMENTAL_VETO_Z, MAX_ALLOWED_SPREAD_BPS,
+    DEFAULT_FALLBACK_SPREAD_BPS
+)
 from src.features.polars_spark_spread import PolarsSparkSpreadEngine
 from src.features.weather_veto import WeatherForecastVetoEngine
 from src.data_fetchers.cached_entsoe import CachedEntsoeFetcher
@@ -21,35 +25,13 @@ from src.notifications.alert_service import AlertService
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
-DUCKDB_PATH = Path("data/trading_bot.duckdb")
-
-TOP_EU_TICKERS = [
-    "RWE.DE", "ENGI.PA", "EDP.LS", "VER.VI", "IBE.MC",
-    "ENEL.MI", "FORTUM.HE"
-]
-EU_GAS_TICKER = "TTF=F"
-
-COINT_THRESHOLD = 0.05
-Z_ENTRY = 2.4
-Z_EXIT = 0.5
-HARD_STOP_LOSS_Z = 3.8
-MAX_HOLDING_PERIOD_HOURS = 48  # NOTE: noch nicht durchgesetzt - separates Follow-up, siehe Chat
-MAX_CONCURRENT_PAIRS = 3
-FUNDAMENTAL_VETO_Z = 1.5
-MAX_ALLOWED_SPREAD_BPS = 0.0008
-
-NOTIFY_SIGNALS = ["BUY_PAIR", "SELL_PAIR", "HARD_STOP_RISK", "CLOSED_REVERSAL", "CLOSED_HARD_STOP"]
+NOTIFY_SIGNALS = ["BUY_PAIR", "SELL_PAIR", "HARD_STOP_RISK", "CLOSED_REVERSAL", "CLOSED_HARD_STOP", "CLOSED_TIME_STOP"]
 
 
 def corwin_schultz_spread(high: pd.Series, low: pd.Series) -> float:
-    """
-    Schätzt den effektiven Bid-Ask-Spread aus OHLC-Daten (Corwin & Schultz, 2012).
-    Nutzt 2 aufeinanderfolgende Bars, um Volatilität von Spread zu trennen.
-    """
     if len(high) < 2 or len(low) < 2:
-        return 0.0005  # Fallback 5 bps
+        return DEFAULT_FALLBACK_SPREAD_BPS
 
-    # Vermeide Division durch Null oder log(<=0)
     high = high.clip(lower=1e-8)
     low = low.clip(lower=1e-8)
 
@@ -60,7 +42,6 @@ def corwin_schultz_spread(high: pd.Series, low: pd.Series) -> float:
     low2 = low.rolling(2).min()
     gamma = (np.log(high2 / low2)) ** 2
 
-    # Mathematische Absicherung für Term unter der Wurzel
     term1 = np.clip(2 * beta, 0, None)
     term2 = np.clip(gamma / (3 - 2 * np.sqrt(2)), 0, None)
 
@@ -70,15 +51,12 @@ def corwin_schultz_spread(high: pd.Series, low: pd.Series) -> float:
     )
 
     spread = 2 * (np.exp(alpha) - 1) / (1 + np.exp(alpha))
-    spread_series = spread.clip(lower=0.0).fillna(0.0005)
+    spread_series = spread.clip(lower=0.0).fillna(DEFAULT_FALLBACK_SPREAD_BPS)
 
     return float(spread_series.iloc[-1])
 
 
 def _ensure_schema(conn: duckdb.DuckDBPyConnection) -> None:
-    """Erstellt `hourly_signals` (defensiv, sonst nur von persistence.py angelegt)
-    und die neue `open_positions`-Tabelle, falls sie noch nicht existieren.
-    """
     conn.execute("""
         CREATE TABLE IF NOT EXISTS hourly_signals (
             timestamp VARCHAR,
@@ -114,11 +92,6 @@ def _ensure_schema(conn: duckdb.DuckDBPyConnection) -> None:
 
 
 def _load_open_positions(conn: duckdb.DuckDBPyConnection) -> dict[str, dict[str, Any]]:
-    """Lädt alle aktuell offenen Paar-Positionen aus DuckDB, keyed by 'STOCK_A/STOCK_B'.
-
-    Dies ist die einzige Quelle der Wahrheit für den Max-Concurrent-Pairs-Guard -
-    kein In-Memory-Zähler mehr, der bei jedem Hourly-Run auf 0 zurückfällt.
-    """
     try:
         rows = conn.execute("""
             SELECT pair, stock_a, stock_b, direction, entry_timestamp,
@@ -138,17 +111,9 @@ def _load_open_positions(conn: duckdb.DuckDBPyConnection) -> dict[str, dict[str,
 
 
 def _open_position(
-    conn: duckdb.DuckDBPyConnection,
-    pair_id: str,
-    stock_a: str,
-    stock_b: str,
-    direction: str,
-    entry_z: float,
-    entry_price_a: float,
-    entry_price_b: float,
-    timestamp_str: str,
+    conn: duckdb.DuckDBPyConnection, pair_id: str, stock_a: str, stock_b: str,
+    direction: str, entry_z: float, entry_price_a: float, entry_price_b: float, timestamp_str: str,
 ) -> None:
-    """Persistiert eine neu eröffnete Paar-Position in DuckDB (status='OPEN')."""
     try:
         conn.execute(
             """
@@ -164,32 +129,19 @@ def _open_position(
 
 
 def _close_position(
-    conn: duckdb.DuckDBPyConnection,
-    pair_id: str,
-    position: dict[str, Any],
-    exit_z: float,
-    exit_price_a: float,
-    exit_price_b: float,
-    est_pair_spread: float,
-    reason: str,
-    timestamp_str: str,
+    conn: duckdb.DuckDBPyConnection, pair_id: str, position: dict[str, Any],
+    exit_z: float, exit_price_a: float, exit_price_b: float, est_pair_spread: float,
+    reason: str, timestamp_str: str,
 ) -> float:
-    """Schließt eine offene Position (soft-delete via status='CLOSED', Historie bleibt erhalten).
-
-    Berechnet einen ratio-basierten PnL-Proxy, NETTO der geschätzten Round-Trip-Kosten
-    (2x Corwin-Schultz-Spread für Entry+Exit). Das ist eine Approximation für Monitoring/
-    Telegram-Alerts - kein Ersatz für echte Fill-basierte PnL aus Broker/Position-Manager,
-    da auf dieser Signal-Layer kein reales Kapital alloziert wird.
-    """
     entry_ratio = position["entry_price_a"] / position["entry_price_b"]
     exit_ratio = exit_price_a / exit_price_b
 
     if position["direction"] == "BUY_PAIR":
         raw_return = (exit_ratio / entry_ratio) - 1.0
-    else:  # SELL_PAIR
+    else:
         raw_return = (entry_ratio / exit_ratio) - 1.0
 
-    net_return = raw_return - (2.0 * est_pair_spread)  # Entry + Exit Kosten (Execution Reality)
+    net_return = raw_return - (2.0 * est_pair_spread)
 
     try:
         conn.execute(
@@ -212,8 +164,7 @@ def _close_position(
 
 
 def run_hourly_pipeline() -> None:
-    """Führt den stündlichen Signal- und State-Reconciliation-Zyklus aus."""
-    logger.info("⏱️ Starting Phase 3 Execution Pipeline (Corwin-Schultz Spread Guard)...")
+    logger.info("⏱️ Starting Phase 4 Execution Pipeline (Config Synchronized + Time-Stop Guard)...")
     alerter = AlertService()
 
     all_tickers = TOP_EU_TICKERS + [EU_GAS_TICKER]
@@ -250,7 +201,8 @@ def run_hourly_pipeline() -> None:
 
     valid_tickers = [t for t in TOP_EU_TICKERS if t in df_close.columns]
     pair_combinations = list(itertools.combinations(valid_tickers, 2))
-    timestamp_str = str(df_close.index[-1].strftime("%Y-%m-%d %H:%M:%S"))
+    current_dt = df_close.index[-1]
+    timestamp_str = str(current_dt.strftime("%Y-%m-%d %H:%M:%S"))
 
     DUCKDB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = duckdb.connect(str(DUCKDB_PATH))
@@ -258,7 +210,6 @@ def run_hourly_pipeline() -> None:
     try:
         _ensure_schema(conn)
 
-        # --- STATE RECONCILIATION: reale offene Positionen laden, kein In-Memory-Zähler ---
         open_positions_map = _load_open_positions(conn)
         current_open_count = len(open_positions_map)
         logger.info(f"📒 State Reconciliation: {current_open_count} offene Position(en) aus DuckDB geladen.")
@@ -289,37 +240,47 @@ def run_hourly_pipeline() -> None:
             p1_latest = float(s1.iloc[-1])
             p2_latest = float(s2.iloc[-1])
 
-            # Dynamischer Corwin-Schultz Spread Estimator + Floor (5 bps)
-            spread_a = max(corwin_schultz_spread(df_high[stock_a].loc[common_idx], df_low[stock_a].loc[common_idx]), 0.0005)
-            spread_b = max(corwin_schultz_spread(df_high[stock_b].loc[common_idx], df_low[stock_b].loc[common_idx]), 0.0005)
+            spread_a = max(corwin_schultz_spread(df_high[stock_a].loc[common_idx], df_low[stock_a].loc[common_idx]), DEFAULT_FALLBACK_SPREAD_BPS)
+            spread_b = max(corwin_schultz_spread(df_high[stock_b].loc[common_idx], df_low[stock_b].loc[common_idx]), DEFAULT_FALLBACK_SPREAD_BPS)
             est_pair_spread = (spread_a + spread_b) / 2.0
 
             existing_position = open_positions_map.get(pair_id)
 
             # ============================================================
-            # ZWEIG 1: Paar hat bereits eine offene Position -> NUR Exit prüfen.
+            # ZWEIG 1: Offenes Paar -> Reversal, Hard Stop ODER 48h Time Stop
             # ============================================================
             if existing_position is not None:
                 exit_reversal = abs(latest_z) <= Z_EXIT
                 hard_stop = abs(latest_z) >= HARD_STOP_LOSS_Z
 
-                if exit_reversal or hard_stop:
-                    close_reason = "CLOSED_HARD_STOP" if hard_stop else "CLOSED_REVERSAL"
+                # 48h Time Stop Enforcement
+                entry_dt = pd.to_datetime(existing_position["entry_timestamp"], utc=True)
+                holding_hours = (current_dt - entry_dt).total_seconds() / 3600.0
+                time_stop = holding_hours >= MAX_HOLDING_PERIOD_HOURS
+
+                if exit_reversal or hard_stop or time_stop:
+                    if hard_stop:
+                        close_reason = "CLOSED_HARD_STOP"
+                    elif exit_reversal:
+                        close_reason = "CLOSED_REVERSAL"
+                    else:
+                        close_reason = "CLOSED_TIME_STOP"
+
                     pnl_proxy = _close_position(
                         conn, pair_id, existing_position, latest_z,
                         p1_latest, p2_latest, est_pair_spread, close_reason, timestamp_str,
                     )
                     final_signal = close_reason
                     veto_active = False
-                    veto_reason = f"Net PnL Proxy: {pnl_proxy:+.2%}"
+                    veto_reason = f"Holding: {holding_hours:.1f}h | Net PnL Proxy: {pnl_proxy:+.2%}"
                     current_open_count -= 1
                     del open_positions_map[pair_id]
                 else:
                     final_signal = "HOLDING_OPEN"
                     veto_active = False
                     veto_reason = (
-                        f"Open {existing_position['direction']} since "
-                        f"{existing_position['entry_timestamp']} (Entry Z={existing_position['entry_z_score']:.2f})"
+                        f"Open {existing_position['direction']} ({holding_hours:.1f}h/48h) | "
+                        f"Entry Z={existing_position['entry_z_score']:.2f}"
                     )
 
                 records.append((
@@ -329,7 +290,7 @@ def run_hourly_pipeline() -> None:
                 continue
 
             # ============================================================
-            # ZWEIG 2: Kein offenes Paar -> normale Entry/Veto-Logik.
+            # ZWEIG 2: Kein offenes Paar -> Entry Bewertung
             # ============================================================
             raw_signal = "HOLD"
             if p_val < COINT_THRESHOLD:
@@ -349,7 +310,7 @@ def run_hourly_pipeline() -> None:
                     veto_reason = f"Spread Guard ({est_pair_spread*10000:.1f} bps > 8 bps)"
                 elif current_open_count >= MAX_CONCURRENT_PAIRS:
                     veto_active = True
-                    veto_reason = f"Max Concurrent Pairs Reached ({current_open_count}/{MAX_CONCURRENT_PAIRS}, DB-reconciled)"
+                    veto_reason = f"Max Concurrent Pairs Reached ({current_open_count}/{MAX_CONCURRENT_PAIRS})"
                 elif df_css.empty:
                     veto_active = True
                     veto_reason = "CSS Data Missing (ENTSO-E API Down)"
@@ -393,7 +354,7 @@ def run_hourly_pipeline() -> None:
             if active_signals:
                 icon_map = {
                     "BUY_PAIR": "🟢", "SELL_PAIR": "🔴",
-                    "CLOSED_REVERSAL": "✅", "CLOSED_HARD_STOP": "🛑",
+                    "CLOSED_REVERSAL": "✅", "CLOSED_HARD_STOP": "🛑", "CLOSED_TIME_STOP": "⏰"
                 }
                 body_lines = [f"*Timestamp:* `{timestamp_str}` UTC\n"]
                 for r in active_signals:
