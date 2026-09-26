@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 
 from src.data_fetchers.cached_entsoe import CachedEntsoeFetcher, EntsoeFetchError
+from src.data_fetchers.market_data import align_hourly_ohlc
 from src.features.polars_spark_spread import PolarsSparkSpreadEngine
 from src.risk.timing_guard import TimingGuard
 
@@ -59,3 +60,25 @@ def test_cached_entsoe_without_key_or_cache_fails_loudly(tmp_path: Path) -> None
     fetcher = CachedEntsoeFetcher(cache_file=tmp_path / "missing.parquet", api_key="")
     with pytest.raises(EntsoeFetchError):
         fetcher.fetch_day_ahead(pd.Timestamp("2026-01-01", tz="UTC"), pd.Timestamp("2026-01-02", tz="UTC"))
+
+
+def test_offset_bars_are_restamped_causally_onto_the_hour_grid() -> None:
+    """A venue stamping bars at hh:55 must share slots with the rest of the universe.
+
+    The bar starting 07:55 closes 08:55 and may only be used in slot 08:00
+    (decision at ~09:00) - mapping it to 07:00 would be 55 minutes of look-ahead.
+    """
+    on_hour = pd.date_range("2026-01-05 08:00", periods=3, freq="h", tz="UTC")
+    offset = on_hour - pd.Timedelta(minutes=5)
+    union = on_hour.union(offset)
+    columns = pd.MultiIndex.from_product([["Open", "High", "Low", "Close"], ["A.DE", "B.VI"]])
+    raw = pd.DataFrame(np.nan, index=union, columns=columns)
+    for field in ("Open", "High", "Low", "Close"):
+        raw.loc[on_hour, (field, "A.DE")] = [1.0, 2.0, 3.0]
+        raw.loc[offset, (field, "B.VI")] = [10.0, 20.0, 30.0]
+
+    ohlc = align_hourly_ohlc(raw)
+    assert list(ohlc.close.index) == list(on_hour)
+    assert bool(ohlc.live.all().all())
+    assert ohlc.close["B.VI"].tolist() == [10.0, 20.0, 30.0]
+    assert ohlc.restamped_share == {"A.DE": 0.0, "B.VI": 1.0}

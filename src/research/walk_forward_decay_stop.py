@@ -73,7 +73,7 @@ from src.research.performance import (
 
 logger = logging.getLogger(__name__)
 
-SCRIPT_VERSION: str = "walk-forward-decay-stop-v1"
+SCRIPT_VERSION: str = "walk-forward-decay-stop-v2"
 TRAIN_FRACTION: float = 0.6
 HALF_LIFE_MULTIPLIER: float = 2.5
 DECAY_HOURS_GRID: tuple[float | None, ...] = (None, 48.0, 72.0, 96.0, 144.0)
@@ -81,6 +81,7 @@ DECAY_GAMMA_GRID: tuple[float, ...] = (0.80, 0.85, 0.90, 0.95)
 SPREAD_WINDOW_GRID: tuple[int, ...] = (1, 6, 12)
 GUARD_MODES: tuple[str, ...] = ("abs", "is_quantile")
 MIN_IS_TRADES: int = 10
+MIN_TRADABLE_TRAIN_BARS: int = 500
 DSR_CONFIDENCE: float = 0.95
 LINE: str = "=" * 96
 
@@ -308,7 +309,9 @@ def print_data_diagnostics(data: MarketData) -> None:
     print("🧪 DATEN-DIAGNOSTIK (Stale-Bar-Hygiene & Feature-Abdeckung)")
     print(LINE)
     print(f"Grid: {len(df_close)} Bars | {df_close.index[0]} → {df_close.index[-1]} | Median {bars_per_weekday:.1f} Bars/Werktag")
-    rows = [{"ticker": t, "live_bars": int(df_live[t].sum()), "stale_share_pct": round((1 - df_live[t].mean()) * 100, 1)}
+    restamped = data.get("restamped_share", {})
+    rows = [{"ticker": t, "live_bars": int(df_live[t].sum()), "stale_share_pct": round((1 - df_live[t].mean()) * 100, 1),
+             "restamped_pct": round(restamped.get(str(t), 0.0) * 100, 1)}
             for t in df_live.columns]
     print(pd.DataFrame(rows).to_string(index=False))
     css = data["df_css"]
@@ -335,6 +338,20 @@ def build_context(data: MarketData, split_fraction: float) -> tuple[StudyContext
     if not pairs:
         logger.error("❌ Keine kointegrierten Paare im Train-Fenster - Studie abgebrochen.")
         return None
+
+    # Fail-safe: a pair needs synchronous (both legs live) TRAIN bars to be priced and traded.
+    tradable = build_tradable_matrix(df_live, pair_meta, pairs)
+    train_tradable = tradable.iloc[train_slice].sum()
+    excluded = [p for p in pairs if int(train_tradable[p]) < MIN_TRADABLE_TRAIN_BARS]
+    if excluded:
+        logger.warning("⚠️  Paare ohne ausreichend synchrone Train-Bars (< %d) ausgeschlossen: %s",
+                       MIN_TRADABLE_TRAIN_BARS, {p: int(train_tradable[p]) for p in excluded})
+        pairs = [p for p in pairs if p not in excluded]
+        pair_meta = {p: pair_meta[p] for p in pairs}
+        tradable = tradable[pairs]
+    if not pairs:
+        logger.error("❌ Kein Paar mit synchronen Train-Bars - Studie abgebrochen.")
+        return None
     half_lives = [pair_meta[p]["half_life_bars"] for p in pairs if not math.isnan(pair_meta[p]["half_life_bars"])]
     if not half_lives:
         logger.error("❌ Keine messbare Train-Halbwertszeit - Studie abgebrochen.")
@@ -350,7 +367,6 @@ def build_context(data: MarketData, split_fraction: float) -> tuple[StudyContext
     z_full, ratio_full, spread_full = build_matrices_for_fixed_pairs(
         df_close, df_high, df_low, tuples, df_live=df_live,
     )
-    tradable = build_tradable_matrix(df_live, pair_meta, pairs)
     cost_spread = smooth_spread_frame(spread_full, COST_SPREAD_WINDOW_BARS, tradable_matrix=tradable)
     ctx = StudyContext(
         data=data, pairs=pairs, pair_meta=pair_meta, z_matrix=z_full, ratio_matrix=ratio_full,
@@ -389,6 +405,8 @@ def build_context(data: MarketData, split_fraction: float) -> tuple[StudyContext
             "OOS_mean_bps": round(_bps(s_test.mean()), 1) if not s_test.empty else "n/a",
         })
     print(pd.DataFrame(rows).to_string(index=False))
+    if excluded:
+        print(f"⚠️  Ausgeschlossen (keine synchronen Bars): {', '.join(excluded)}")
     print(f"\nMedian Train-t½: {median_hl_bars:.1f} Bars ≈ {median_hl_bars * wallclock_h_per_bar:.1f} Wall-Clock-h "
           f"({wallclock_h_per_bar:.2f} h/Bar)")
     print(f"Holding-Cap H = round({HALF_LIFE_MULTIPLIER} x {median_hl_bars:.1f}) = {holding_cap:.0f}h "

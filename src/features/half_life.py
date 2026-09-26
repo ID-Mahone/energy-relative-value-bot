@@ -26,6 +26,9 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 DEFAULT_MIN_OBSERVATIONS: int = 50
+# |λ| below this is numerical noise (e.g. a pure linear trend yields λ ≈ ±1e-17),
+# not mean reversion; without the tolerance t½ would explode to ~1e17 bars.
+MIN_REVERSION_SPEED: float = 1e-9
 
 
 def estimate_ou_half_life(series: pd.Series, min_observations: int = DEFAULT_MIN_OBSERVATIONS) -> float:
@@ -37,7 +40,7 @@ def estimate_ou_half_life(series: pd.Series, min_observations: int = DEFAULT_MIN
 
     Returns:
         Half-life in bars, or ``nan`` if the series is too short, degenerate
-        or not mean-reverting (λ >= 0).
+        or not mean-reverting (λ > -MIN_REVERSION_SPEED).
     """
     clean = series.dropna()
     lagged = clean.shift(1)
@@ -56,7 +59,7 @@ def estimate_ou_half_life(series: pd.Series, min_observations: int = DEFAULT_MIN
         logger.warning("OU half-life regression failed: %s", exc)
         return float("nan")
 
-    if not math.isfinite(lam) or lam >= 0:
+    if not math.isfinite(lam) or lam > -MIN_REVERSION_SPEED:
         return float("nan")
     return float(-math.log(2.0) / lam)
 

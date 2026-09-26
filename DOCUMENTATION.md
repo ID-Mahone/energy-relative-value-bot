@@ -19,7 +19,7 @@ src/
 │   ├── polars_spark_spread.py     # Clean Spark Spread + z-score (Polars)
 │   ├── weather_veto.py / exposure_matrix.py
 ├── data_fetchers/
-│   ├── market_data.py             # yfinance 1h OHLC + per-ticker live mask (stale-bar hygiene)
+│   ├── market_data.py             # yfinance 1h OHLC, causal hour-grid alignment (ceil), live mask
 │   ├── cached_entsoe.py           # ENTSO-E DE-LU day-ahead, incremental cache, 15-min → hourly
 │   ├── multi_region_weather.py / gas_fetcher.py
 ├── execution/hourly_job.py        # Live cycle: exits → |Z|-ranked entries → atomic DuckDB commit
@@ -59,6 +59,9 @@ docker compose --profile research run --rm bot-research python3 -m pytest -q
 ```
 
 ## 5. Known Research Limitations
+- Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
+  Trials #1/#2 ran on the unaligned grid: every VER.VI pair mixed prices ~55 min apart and its
+  Corwin-Schultz spread always carried one forward-filled leg (root cause of the 100 % spread vetoes).
 - Weather veto backtest uses realised weather as a perfect 48h forecast (look-ahead) → use Open-Meteo Previous-Runs API.
 - Default CSS in research is the legacy equity proxy (comparability with trials #1/#2); `--css-source entsoe` gives live parity.
 - OU half-life is measured in bars of the union grid (~1.9 wall-clock h/bar); the holding-cap derivation keeps the legacy unit.

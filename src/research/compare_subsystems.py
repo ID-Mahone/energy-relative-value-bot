@@ -23,7 +23,7 @@ import logging
 import math
 import warnings
 from collections.abc import Mapping, Sequence
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal, NotRequired, TypedDict
 
 import numpy as np
 import pandas as pd
@@ -79,6 +79,7 @@ class MarketData(TypedDict):
     df_css: pd.DataFrame
     df_weather_z: pd.DataFrame
     css_source: str
+    restamped_share: NotRequired[dict[str, float]]
 
 
 # ---------------------------------------------------------------------------
@@ -225,6 +226,7 @@ def load_market_and_feature_data(css_source: CssSource = "proxy") -> MarketData:
     return MarketData(
         df_close=df_close, df_high=ohlc.high, df_low=ohlc.low, df_live=ohlc.live,
         df_css=df_css, df_weather_z=df_weather_z, css_source=css_source,
+        restamped_share=dict(ohlc.restamped_share),
     )
 
 
