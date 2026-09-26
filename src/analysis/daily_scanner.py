@@ -403,6 +403,19 @@ def _first_failure(row: dict[str, Any], rules: SelectionRules) -> tuple[str, str
     return "", ""
 
 
+def downstream_stage_without_fdr(row: dict[str, Any], rules: SelectionRules) -> str:
+    """Verdict of stages 3-6 if stage 2 (BH) were passed; ``SELECTED`` if all of them pass.
+
+    Diagnostic only: shows whether the FDR stage is the binding constraint. Stage 7
+    (concentration) is not applied. The BH-adjusted p-value of such a pair is the
+    smallest q at which it would pass stage 2.
+    """
+    shadow = dict(row)
+    shadow["fdr_reject"] = True
+    stage, _ = _first_failure(shadow, rules)
+    return stage or SELECTED
+
+
 def scan_window(snapshot: DailySnapshot, start: pd.Timestamp, end: pd.Timestamp, *,
                 universe: Sequence[UniverseMember] = EU_UTILITY_UNIVERSE,
                 rules: SelectionRules | None = None) -> ScanReport:
@@ -432,9 +445,12 @@ def scan_window(snapshot: DailySnapshot, start: pd.Timestamp, end: pd.Timestamp,
         tested = pairs["n_obs"] >= rules.min_pair_observations
         reject, adjusted = benjamini_hochberg(p_values.where(tested).to_numpy(dtype=float), rules.fdr_q)
         pairs["eg_p_bh"], pairs["fdr_reject"] = adjusted, reject
-        verdicts = [_first_failure(r, rules) for r in pairs.to_dict("records")]
+        records = pairs.to_dict("records")
+        verdicts = [_first_failure(r, rules) for r in records]
         pairs["stage"] = [v[0] or SELECTED for v in verdicts]
         pairs["reason"] = [v[1] for v in verdicts]
+        pairs["stage_ohne_fdr"] = [downstream_stage_without_fdr(r, rules) if v[0] == STAGE_FDR else ""
+                                   for r, v in zip(records, verdicts)]
         _apply_concentration(pairs, rules)
     funnel = _funnel(len(pairs), pairs)
     selected = pairs.loc[pairs["stage"] == SELECTED, "pair"].tolist() if not pairs.empty else []
@@ -513,6 +529,15 @@ def print_report(report: ScanReport) -> None:
         rejected = rejected.sort_values(["_order", "pair"], kind="mergesort")
         print(f"\n❌ Abgelehnte Paare ({len(rejected)}) - erste verletzte Stufe")
         print(rejected[["pair", "group", "stage", "reason"]].to_string(index=False) if not rejected.empty else "  (keine)")
+        fdr_rejected = pairs[pairs["stage"] == STAGE_FDR]
+        if not fdr_rejected.empty:
+            blocked = fdr_rejected[fdr_rejected["stage_ohne_fdr"] == SELECTED].sort_values("eg_p_bh", kind="mergesort")
+            downstream = fdr_rejected["stage_ohne_fdr"].value_counts().to_dict()
+            print(f"\n🔬 FDR-Engpass (q = {rules.fdr_q}): {len(fdr_rejected)} Paare scheitern an Stufe 2; "
+                  f"Urteil der Stufen 3-6 ohne FDR: {downstream}")
+            print("   BH_p = kleinstes q, bei dem das Paar Stufe 2 bestünde (Stufe 7 hier nicht angewandt)")
+            print(_pair_table(blocked).to_string(index=False) if not blocked.empty
+                  else "   (kein Paar würde die Stufen 3-6 bestehen - q zu lockern ändert nichts)")
         counts = pd.Series([t for p in selected["pair"] for t in p.split("/")], dtype=object).value_counts()
         print("\n📦 Konzentration (ausgewählte Paare je Ticker): "
               + (", ".join(f"{t}={n}" for t, n in counts.items()) if not counts.empty else "-"))
@@ -538,6 +563,43 @@ def fold_stability_table(reports: Sequence[ScanReport]) -> pd.DataFrame:
     return table
 
 
+def fdr_bottleneck_table(reports: Sequence[ScanReport]) -> pd.DataFrame:
+    """Pairs that pass stages 3-6 in at least one fold: ✓ (selected), BH-adjusted p if only stage 2 blocks, else stage."""
+    def only_fdr(frame: pd.DataFrame) -> pd.Series:
+        return (frame["stage"] == STAGE_FDR) & (frame["stage_ohne_fdr"] == SELECTED)
+
+    candidates: set[str] = set()
+    for report in reports:
+        if not report.pairs.empty and "stage_ohne_fdr" in report.pairs:
+            frame = report.pairs
+            candidates |= set(frame.loc[(frame["stage"] == SELECTED) | only_fdr(frame), "pair"])
+    pairs = sorted(candidates)
+    table = pd.DataFrame(index=pd.Index(pairs, name="pair"))
+    for report in reports:
+        label = f"{report.window[0].year}-{report.window[1].year}"
+        frame = report.pairs.set_index("pair") if not report.pairs.empty else pd.DataFrame()
+        cells = []
+        for pair in pairs:
+            if frame.empty or pair not in frame.index:
+                cells.append("n/a")
+            elif frame.at[pair, "stage"] == SELECTED:
+                cells.append("✓")
+            elif frame.at[pair, "stage"] == STAGE_FDR and frame.at[pair, "stage_ohne_fdr"] == SELECTED:
+                cells.append(f"BH {frame.at[pair, 'eg_p_bh']:.3f}")
+            else:
+                cells.append(str(frame.at[pair, "stage"]))
+        table[label] = cells
+    return table
+
+
+def _fdr_q(value: str) -> float:
+    """argparse type: FDR level strictly between 0 and 1."""
+    q = float(value)
+    if not 0.0 < q < 1.0:
+        raise argparse.ArgumentTypeError(f"--fdr-q muss in (0, 1) liegen, erhalten {value}")
+    return q
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entry point."""
     parser = argparse.ArgumentParser(description="7-stage daily pair scanner (dev window only).")
@@ -549,6 +611,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                         help="auch gruppenübergreifende Paare testen (Default: nur innerhalb der Gruppen)")
     parser.add_argument("--eg-pvalue", choices=("min", "min-bonferroni", "max"), default="min",
                         help="Kombination beider EG-Richtungen (Default: min; min-bonferroni = 2·min, valide)")
+    parser.add_argument("--fdr-q", type=_fdr_q, default=SelectionRules().fdr_q,
+                        help="Benjamini-Hochberg-Niveau q für Stufe 2 (Default 0.05, pre-registriert)")
     parser.add_argument("--hurdle-only", action="store_true", help="Kostenbasis = nur 8-bps-Hürde (ohne CS/Kommission/Leihe)")
     parser.add_argument("--save", action="store_true", help="Report als JSON im Snapshot-Verzeichnis ablegen")
     args = parser.parse_args(argv)
@@ -560,7 +624,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 3
     rules = SelectionRules(within_group_only=not args.allow_cross_group,
                            eg_pvalue_mode=args.eg_pvalue.replace("-", "_"),  # type: ignore[arg-type]
-                           cost_basis="hurdle" if args.hurdle_only else "max")
+                           fdr_q=args.fdr_q, cost_basis="hurdle" if args.hurdle_only else "max")
+    variant = (f"{'within' if rules.within_group_only else 'cross'}_{rules.eg_pvalue_mode}_q{rules.fdr_q:g}"
+               + ("_hurdle" if args.hurdle_only else ""))
     windows = inner_fold_windows() if args.inner_folds else [(pd.Timestamp(args.start), pd.Timestamp(args.end))]
     reports: list[ScanReport] = []
     for start, end in windows:
@@ -572,12 +638,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         reports.append(report)
         print_report(report)
         if args.save:
-            path = snapshot.directory / f"scan_{start.date()}_{end.date()}.json"
+            path = snapshot.directory / f"scan_{start.date()}_{end.date()}_{variant}.json"
             path.write_text(json.dumps(report.to_json_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
             logger.info("💾 Report gespeichert: %s", path)
     if len(reports) > 1:
         print("\n📊 STABILITÄT DER AUSWAHL ÜBER DIE FOLDS (✓ = ausgewählt, sonst erste verletzte Stufe)")
         print(fold_stability_table(reports).to_string())
+        bottleneck = fdr_bottleneck_table(reports)
+        print(f"\n🔬 FDR-ENGPASS ÜBER DIE FOLDS (✓ = ausgewählt, BH x = nur Stufe 2 blockiert, q = {rules.fdr_q})")
+        print(bottleneck.to_string() if not bottleneck.empty else "  (kein Paar besteht die Stufen 3-6 in irgendeinem Fold)")
         print(LINE)
     return 0
 

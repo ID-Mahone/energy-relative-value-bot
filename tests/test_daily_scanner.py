@@ -232,3 +232,50 @@ def test_cross_group_pairs_only_with_flag(tmp_path: Path) -> None:
     assert len(cross.pairs) == n_eligible * (n_eligible - 1) // 2
     assert any(groups[a] != groups[b] for a, b in zip(cross.pairs["stock_a"], cross.pairs["stock_b"]))
     assert main(["--snapshot", str(snapshot.directory), "--allow-cross-group", "--eg-pvalue", "min-bonferroni"]) == 0
+
+
+def test_downstream_verdict_isolates_the_fdr_bottleneck() -> None:
+    from src.analysis.daily_scanner import STAGE_FDR, downstream_stage_without_fdr
+
+    good = {"n_obs": 900, "eg_p": 0.01, "eg_p_ab": 0.01, "eg_p_ba": 0.03, "fdr_reject": False, "eg_p_bh": 0.12,
+            "dependent": "RED.MC", "hedge_leg": "ENG.MC", "beta": 0.9, "beta_sub": [0.85, 0.9, 0.95],
+            "beta_max_rel_dev": 0.056, "half_life_days": 12.0, "phi": 0.94, "target_profit_bps": 250.0,
+            "cost_basis_bps": 25.0}
+    rules = SelectionRules()
+    assert _first_failure(good, rules)[0] == STAGE_FDR
+    assert downstream_stage_without_fdr(good, rules) == SELECTED                   # only stage 2 blocks
+    assert downstream_stage_without_fdr({**good, "beta": -0.7}, rules) == STAGE_BETA
+    assert downstream_stage_without_fdr({**good, "half_life_days": 80.0}, rules) == STAGE_HALF_LIFE
+
+
+def test_fdr_bottleneck_table_across_folds() -> None:
+    from src.analysis.daily_scanner import STAGE_FDR, ScanReport, fdr_bottleneck_table
+
+    def report(end: str, rows: list[dict]) -> ScanReport:  # type: ignore[type-arg]
+        return ScanReport(window=(DEV_START, pd.Timestamp(end)), snapshot_id="x", fingerprint="f",
+                          rules=SelectionRules(), universe=pd.DataFrame(), pairs=pd.DataFrame(rows),
+                          funnel=pd.DataFrame())
+
+    fold_a = report("2017-12-31", [
+        {"pair": "RED.MC/ENG.MC", "stage": STAGE_FDR, "stage_ohne_fdr": SELECTED, "eg_p_bh": 0.083},
+        {"pair": "A/B", "stage": STAGE_FDR, "stage_ohne_fdr": STAGE_BETA, "eg_p_bh": 0.2}])
+    fold_b = report("2018-12-31", [
+        {"pair": "RED.MC/ENG.MC", "stage": SELECTED, "stage_ohne_fdr": "", "eg_p_bh": 0.04},
+        {"pair": "A/B", "stage": STAGE_BETA, "stage_ohne_fdr": "", "eg_p_bh": 0.01}])
+    table = fdr_bottleneck_table([fold_a, fold_b])
+    assert table.index.tolist() == ["RED.MC/ENG.MC"]                               # A/B never passes stages 3-6
+    assert table.loc["RED.MC/ENG.MC"].tolist() == ["BH 0.083", "✓"]
+
+
+def test_fdr_q_cli_and_variant_named_reports(tmp_path: Path) -> None:
+    import json
+
+    snapshot, _ = _snapshot(tmp_path)
+    assert main(["--snapshot", str(snapshot.directory), "--fdr-q", "0.10", "--eg-pvalue", "min-bonferroni",
+                 "--save"]) == 0
+    saved = list(snapshot.directory.glob("scan_2014-01-01_2019-12-31_within_min_bonferroni_q0.1.json"))
+    assert len(saved) == 1
+    assert json.loads(saved[0].read_text(encoding="utf-8"))["rules"]["fdr_q"] == 0.10
+    assert SelectionRules().fdr_q == 0.05                                          # pre-registered default unchanged
+    with pytest.raises(SystemExit):
+        main(["--snapshot", str(snapshot.directory), "--fdr-q", "1.5"])

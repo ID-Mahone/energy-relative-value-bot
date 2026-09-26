@@ -105,7 +105,11 @@ docker compose --profile research run --rm bot-research python3 -m src.analysis.
   q = 0.05 · 3 β ∈ (0.5, 2) · 4 β on 3 sub-windows within ±20 % · 5 AR(1) t½ ∈ [3, 40] days ·
   6 target profit ≥ 3 × max(8 bps, CS spread + commission + borrow) · 7 max 2 pairs per ticker.
   Flags: `--allow-cross-group` (pairs across groups), `--eg-pvalue {min,min-bonferroni,max}`,
-  `--hurdle-only` (8 bps floor alone).
+  `--fdr-q` (BH level, default 0.05), `--hurdle-only` (8 bps floor alone). JSON reports are named per variant
+  (`scan_<start>_<end>_<within|cross>_<eg-mode>_q<q>.json`).
+- FDR diagnostics: for every pair rejected at stage 2 the report shows the verdict of stages 3-6 without the
+  FDR stage; pairs blocked only by stage 2 are listed with their BH-adjusted p (= smallest q that would admit
+  them), plus a cross-fold table.
 - Rule change 2026-09-26 (after 0 pairs on real data, dev window only): liquidity 10 → 2 m EUR, EG max → min.
   `min` is anti-conservative (best of two correlated tests: ≈ 8 % instead of 5 % false positives under H0 in
   simulation); `min-bonferroni` (2·min p, ≈ 4 %) is the valid variant of "take the better direction".
