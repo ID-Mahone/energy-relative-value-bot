@@ -35,4 +35,5 @@ services:
       - .:/app
     environment:
       - PYTHONUNBUFFERED=1
+      - ENTSOE_API_KEY=${ENTSOE_API_KEY}
     command: tail -f /dev/null

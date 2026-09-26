@@ -1,42 +1,70 @@
 # 📘 Technical & Architecture Documentation
 
 ## 1. Environment & Code Standards
-- **Python Version:** 3.12.14
-- **Strict Typing:** Generics & Type Hints (`list[str]`, `dict[str, float]`, `tuple[...]`) nach Python 3.12 Standard.
-- **Container Structure:** Multi-Container-Setup via `docker-compose.yml` (`bot-scheduler` & `bot-dashboard`).
+- **Python:** 3.12 (Docker `python:3.12-slim`), strict type hints, docstrings, no broad `except` blocks.
+- **Containers:** `bot-scheduler` (live engine), `bot-dashboard` (Streamlit), `bot-research` (profile `research`).
+- **Secrets:** exclusively via environment (`ENTSOE_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `DISCORD_WEBHOOK_URL`).
 
-## 2. Core Modules Structure
+## 2. Module Map (single source of truth per concern)
 
 ```
-energy-relative-value-bot/
-├── app.py                      # Streamlit Dashboard (Live, Backtest, CSS Analytics)
-├── main.py                     # Execution Pipeline Manager & ENTSO-E Ingestion
-├── docker-compose.yml          # Container Orchestration
-├── src/
-│   ├── data_fetchers/
-│   │   └── gas_fetcher.py      # TTF Natural Gas Futures Fetcher (yfinance)
-│   ├── features/
-│   │   └── spark_spread.py     # Clean Spark Spread Engine & Rolling Z-Scores
-│   ├── models/
-│   │   └── signal_engine.py    # Dynamic Kelly Sizing & Signal Logic
-│   └── utils/
-│       ├── database.py         # SQLite Persistence Engine
-│       └── notifier.py         # Telegram Dispatcher
+src/
+├── config.py                      # ALL trading parameters (live + research)
+├── main.py                        # APScheduler daemon (hh:05 XETRA hours, 18:00 health)
+├── strategies/pair_rules.py       # Entry direction, exit precedence, |Z| ranking  ← used by live AND backtest
+├── features/
+│   ├── pair_signals.py            # Ratio z-score, OLS log spread
+│   ├── half_life.py               # OU half-life (only implementation)
+│   ├── microstructure.py          # Corwin-Schultz (live bars only) + spread smoothing S̄_W
+│   ├── polars_spark_spread.py     # Clean Spark Spread + z-score (Polars)
+│   ├── weather_veto.py / exposure_matrix.py
+├── data_fetchers/
+│   ├── market_data.py             # yfinance 1h OHLC + per-ticker live mask (stale-bar hygiene)
+│   ├── cached_entsoe.py           # ENTSO-E DE-LU day-ahead, incremental cache, 15-min → hourly
+│   ├── multi_region_weather.py / gas_fetcher.py
+├── execution/hourly_job.py        # Live cycle: exits → |Z|-ranked entries → atomic DuckDB commit
+├── research/
+│   ├── compare_subsystems.py      # Loaders, pair matrices, simulate_trades()
+│   ├── performance.py             # MtM business-day returns, Sharpe, moments, drawdown
+│   ├── dsr_calculator.py          # Deflated Sharpe Ratio + fail-closed trial registry
+│   ├── walk_forward_holding_cap.py# Trial #2 reproduction
+│   ├── walk_forward_decay_stop.py # Purged WF: decay stop + smoothed spread guard
+│   ├── roll_spread_crosscheck.py / universe_scanner.py
+├── risk/ (kill_switch, timing_guard) · monitoring/health.py · notifications/ · cli/kill_cli.py
+app.py                             # Dashboard (DuckDB ledger, trial registry, CSS analytics)
 ```
 
-## 3. Dynamic Kelly Risk & Sizing Matrix
+## 3. Signal & Risk Rules (`src/strategies/pair_rules.py`)
+| Rule | Condition (BUY_PAIR = long A/short B, entered at Z ≤ −Z_entry) |
+| :--- | :--- |
+| Entry | \|Z\| ≥ 2.4 and \|Z\| < 3.8; candidates ranked by \|Z\| desc before slot allocation |
+| REVERSAL | BUY: Z ≥ −0.5 · SELL: Z ≤ +0.5 |
+| HARD_STOP | BUY: Z ≤ −3.8 · SELL: Z ≥ +3.8 (direction-aware) |
+| DECAY_STOP | holding ≥ T_decay **and** \|Z(t)\| ≥ γ·\|Z_entry\| (disabled until OOS/DSR-validated) |
+| TIME_STOP | holding ≥ `MAX_HOLDING_PERIOD_HOURS` |
 
-Der Conviction Delta $\Delta Z$ bestimmt Leverage und Allokation:
-17108\Delta Z = (Z_{\text{Power}} - 1.5) + (Z_{\text{CSS}} - 0.5)17108
+Veto chain (live = backtest order): portfolio cap → spread guard (S̄_W vs. threshold) → CSS → weather.
 
-| Conviction Regime | Delta Threshold | Leverage | Portfolio Allocation |
-| :--- | :--- | :--- | :--- |
-| **Standard Signal** | $\Delta Z \le 1.0\sigma$ | `1.0x` | `7.5%` |
-| **High Conviction** | .0\sigma < \Delta Z \le 2.0\sigma$ | `1.5x` | `12.5%` |
-| **Extreme Dislocation** | $\Delta Z > 2.0\sigma$ | `2.0x` | `15.0%` (Hard Limit) |
+## 4. Research Protocol
+1. Chronological 60/40 split + embargo = max holding period (López de Prado 2018).
+2. Pair selection, half-life and all parameters calibrated on TRAIN only.
+3. Exactly one OOS evaluation per hypothesis, auto-registered via `register_trial()`.
+4. DSR (Bailey & López de Prado 2014) on mark-to-market business-day returns.
 
-## 4. Operational Maintenance & Logs
-Logs einsehen:
+```bash
+docker compose --profile research run --rm bot-research python3 -m src.research.walk_forward_decay_stop
+# live-parity CSS (needs ENTSOE_API_KEY):
+docker compose --profile research run --rm bot-research python3 -m src.research.walk_forward_decay_stop --css-source entsoe
+docker compose --profile research run --rm bot-research python3 -m pytest -q
+```
+
+## 5. Known Research Limitations
+- Weather veto backtest uses realised weather as a perfect 48h forecast (look-ahead) → use Open-Meteo Previous-Runs API.
+- Default CSS in research is the legacy equity proxy (comparability with trials #1/#2); `--css-source entsoe` gives live parity.
+- OU half-life is measured in bars of the union grid (~1.9 wall-clock h/bar); the holding-cap derivation keeps the legacy unit.
+
+## 6. Operations
 ```bash
 docker compose logs bot-scheduler --tail=50 -f
+docker compose exec bot-scheduler python3 -m src.cli.kill_cli --status   # --trip / --reset
 ```

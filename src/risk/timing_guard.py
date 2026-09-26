@@ -1,15 +1,18 @@
+"""XETRA trading-hours guard (Europe/Berlin, DST-aware, computed holidays)."""
+
+from __future__ import annotations
+
 import logging
-from datetime import datetime, date, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
-from typing import Set
 
 logger = logging.getLogger(__name__)
 
 
 class TimingGuard:
     """Controls execution timing based on official Frankfurt local time (Europe/Berlin).
-    
-    Dynamically accounts for Daylight Saving Time (CET/CEST) shifts and calculates 
+
+    Dynamically accounts for Daylight Saving Time (CET/CEST) shifts and calculates
     XETRA market holidays programmatically for any given year.
     """
 
@@ -33,10 +36,10 @@ class TimingGuard:
         return date(year, month, day)
 
     @classmethod
-    def get_xetra_holidays(cls, year: int) -> Set[date]:
+    def get_xetra_holidays(cls, year: int) -> set[date]:
         """Dynamically generates official XETRA trading holidays for any target year."""
         easter = cls._calculate_easter(year)
-        
+
         return {
             date(year, 1, 1),              # New Year's Day
             easter - timedelta(days=2),    # Good Friday (Karfreitag)
@@ -49,10 +52,10 @@ class TimingGuard:
         }
 
     @classmethod
-    def is_market_open(cls) -> bool:
-        """Checks if current time falls within XETRA main trading hours (09:00 - 17:30 Europe/Berlin)."""
+    def is_market_open(cls, now: datetime | None = None) -> bool:
+        """Checks if ``now`` (default: current time) is within XETRA hours (09:00-17:30 Europe/Berlin)."""
         frankfurt_tz = ZoneInfo("Europe/Berlin")
-        now_local = datetime.now(frankfurt_tz)
+        now_local = now.astimezone(frankfurt_tz) if now is not None else datetime.now(frankfurt_tz)
         current_date = now_local.date()
 
         # 1. Dynamic Holiday Check for current year

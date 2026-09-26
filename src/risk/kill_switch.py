@@ -1,39 +1,48 @@
-import os
+"""File-backed emergency kill switch (survives container restarts)."""
+
+from __future__ import annotations
+
 import logging
 from pathlib import Path
 
+from src.config import DATA_DIR
+
 logger = logging.getLogger(__name__)
 
-FLAG_FILE = Path("data/kill_switch.flag")
+FLAG_FILE: Path = DATA_DIR / "kill_switch.flag"
 
 
 class EmergencyKillSwitch:
-    """Provides a thread-safe, persistence-backed circuit breaker for trading operations."""
+    """Persistence-backed circuit breaker for trading operations."""
 
     @classmethod
     def is_tripped(cls) -> bool:
-        """Checks if the emergency kill switch has been triggered."""
+        """True if the kill switch flag file exists."""
         return FLAG_FILE.exists()
 
     @classmethod
     def trip(cls, reason: str = "Manual Trigger") -> None:
-        """Triggers the kill switch and persists the alert reason."""
-        try:
-            FLAG_FILE.parent.mkdir(parents=True, exist_ok=True)
-            FLAG_FILE.write_text(f"TRIPPED: {reason}")
-            logger.error(f"🚨 EMERGENCY KILL SWITCH TRIPPED: {reason}")
-        except Exception as e:
-            logger.error(f"Failed to trip kill switch: {e}")
+        """Trip the kill switch and persist the reason.
+
+        Raises:
+            OSError: if the flag cannot be written - the caller must know that
+                trading was NOT frozen.
+        """
+        FLAG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        FLAG_FILE.write_text(f"TRIPPED: {reason}", encoding="utf-8")
+        logger.error("🚨 EMERGENCY KILL SWITCH TRIPPED: %s", reason)
 
     @classmethod
     def reset(cls) -> None:
-        """Resets the kill switch, restoring normal trading operations."""
+        """Reset the kill switch, restoring normal trading operations."""
         try:
-            if FLAG_FILE.exists():
-                FLAG_FILE.unlink()
-                logger.info("🟢 Emergency Kill Switch successfully reset.")
-        except Exception as e:
-            logger.error(f"Failed to reset kill switch: {e}")
+            FLAG_FILE.unlink()
+        except FileNotFoundError:
+            return
+        except OSError as exc:
+            logger.error("Failed to reset kill switch: %s", exc)
+            raise
+        logger.info("🟢 Emergency kill switch successfully reset.")
 
 
 if __name__ == "__main__":

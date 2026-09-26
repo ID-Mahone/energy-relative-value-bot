@@ -1,23 +1,36 @@
-import polars as pl
+"""Vectorised Clean Spark Spread (CSS) and rolling z-score in Polars.
+
+CSS = P_power - P_gas / η - P_CO2 · f_CO2 ; z = (CSS - mean_168) / std_168.
+"""
+
+from __future__ import annotations
+
 import pandas as pd
-import numpy as np
+import polars as pl
+
+CSS_ZSCORE_WINDOW: int = 168
+CSS_ZSCORE_MIN_SAMPLES: int = 24
+
 
 class PolarsSparkSpreadEngine:
-    def __init__(self, efficiency: float = 0.55, co2_factor: float = 0.0):
+    """Computes the Clean Spark Spread and its rolling z-score."""
+
+    def __init__(self, efficiency: float = 0.55, co2_factor: float = 0.0) -> None:
         self.efficiency = efficiency
         self.co2_factor = co2_factor
 
-    def _clean_frame(self, df: pd.DataFrame, val_name: str) -> pd.DataFrame:
+    def _clean_frame(self, df: pd.DataFrame | None, val_name: str) -> pd.DataFrame:
+        """Normalise an arbitrary price frame to columns ``timestamp`` (UTC) and ``val_name``."""
         if df is None or df.empty:
             return pd.DataFrame()
-        
+
         d = df.copy()
         if isinstance(d.index, pd.DatetimeIndex) or str(d.index.name).lower() in ["timestamp", "date", "datetime", "index"]:
             d = d.reset_index()
-            
+
         cols = [str(c) for c in d.columns]
         cols_lower = [c.lower() for c in cols]
-        
+
         # Identify time column
         time_idx = None
         for candidate in ["timestamp", "date", "datetime", "time", "index"]:
@@ -26,9 +39,9 @@ class PolarsSparkSpreadEngine:
                 break
         if time_idx is None:
             time_idx = 0
-            
+
         time_col = cols[time_idx]
-        
+
         # Identify value column
         val_col = None
         for candidate in ["price", "close", "settle", "value", "val"]:
@@ -38,7 +51,7 @@ class PolarsSparkSpreadEngine:
                     break
             if val_col:
                 break
-                
+
         if val_col is None:
             remaining = [cols[i] for i in range(len(cols)) if i != time_idx]
             val_col = remaining[0] if remaining else time_col
@@ -47,11 +60,17 @@ class PolarsSparkSpreadEngine:
             "timestamp": pd.to_datetime(d[time_col], utc=True, errors="coerce"),
             val_name: pd.to_numeric(d[val_col], errors="coerce")
         }).dropna()
-        
+
         return clean_df
 
-    def compute_features(self, df_power: pd.DataFrame, df_gas: pd.DataFrame, df_co2: pd.DataFrame = None) -> pl.DataFrame:
-        """Computes Clean Spark Spread and rolling Z-Scores using vectorized Polars."""
+    def compute_features(
+        self, df_power: pd.DataFrame, df_gas: pd.DataFrame, df_co2: pd.DataFrame | None = None,
+    ) -> pl.DataFrame:
+        """Inner-join power and gas on timestamp and compute ``css`` and ``css_zscore``.
+
+        CO2 (optional) is joined as-of backward (no look-ahead); a missing CO2
+        price at the start of the sample is treated as 0 rather than back-filled.
+        """
         p_clean = self._clean_frame(df_power, "power_price")
         g_clean = self._clean_frame(df_gas, "gas_price")
 
@@ -79,11 +98,11 @@ class PolarsSparkSpreadEngine:
                 pl_co2 = pl.from_pandas(c_clean).with_columns(
                     pl.col("timestamp").cast(pl.Datetime("us", "UTC"))
                 ).sort("timestamp")
-                
+
                 pl_merged = pl_merged.join_asof(pl_co2, on="timestamp", strategy="backward")
-                
+
                 pl_merged = pl_merged.with_columns(
-                    pl.col("co2_price").forward_fill().backward_fill().fill_null(0.0)
+                    pl.col("co2_price").forward_fill().fill_null(0.0)
                 )
 
                 pl_result = pl_merged.with_columns([
@@ -103,8 +122,8 @@ class PolarsSparkSpreadEngine:
 
         # Rolling 168h Z-Score Calculation
         pl_result = pl_result.with_columns([
-            pl.col("css").rolling_mean(window_size=168, min_samples=24).alias("css_mean"),
-            pl.col("css").rolling_std(window_size=168, min_samples=24).alias("css_std")
+            pl.col("css").rolling_mean(window_size=CSS_ZSCORE_WINDOW, min_samples=CSS_ZSCORE_MIN_SAMPLES).alias("css_mean"),
+            pl.col("css").rolling_std(window_size=CSS_ZSCORE_WINDOW, min_samples=CSS_ZSCORE_MIN_SAMPLES).alias("css_std")
         ])
 
         pl_result = pl_result.with_columns([

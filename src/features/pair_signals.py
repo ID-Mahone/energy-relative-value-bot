@@ -1,0 +1,49 @@
+"""Pair signal primitives shared by research and live execution.
+
+One implementation of the rolling ratio z-score and of the OLS hedge-ratio
+residual, so that the backtest and the hourly live job compute identical
+signals from identical inputs.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from src.config import ZSCORE_MIN_PERIODS, ZSCORE_WINDOW_BARS
+
+_STD_EPSILON: float = 1e-8
+
+
+def ratio_zscore(
+    price_a: pd.Series,
+    price_b: pd.Series,
+    window: int = ZSCORE_WINDOW_BARS,
+    min_periods: int = ZSCORE_MIN_PERIODS,
+) -> tuple[pd.Series, pd.Series]:
+    """Price ratio A/B and its causal rolling z-score.
+
+    Z(t) = (R_t - mean(R_{t-W+1..t})) / (std(R_{t-W+1..t}) + ε); NaNs (warm-up)
+    are mapped to 0.0, which never triggers an entry.
+
+    Returns:
+        ``(ratio, zscore)`` aligned to the common index of the inputs.
+    """
+    ratio = price_a / price_b
+    rolling_mean = ratio.rolling(window, min_periods=min_periods).mean()
+    rolling_std = ratio.rolling(window, min_periods=min_periods).std()
+    zscore = ((ratio - rolling_mean) / (rolling_std + _STD_EPSILON)).fillna(0.0)
+    return ratio, zscore
+
+
+def ols_log_spread(price_a: pd.Series, price_b: pd.Series) -> tuple[pd.Series, float, float]:
+    """Static OLS hedge regression ln(A) = α + β·ln(B) + ε.
+
+    Returns:
+        ``(residual_spread, beta, alpha)``.
+    """
+    log_a = np.log(price_a.astype(float))
+    log_b = np.log(price_b.astype(float))
+    beta, alpha = np.polyfit(log_b.to_numpy(), log_a.to_numpy(), 1)
+    residual = log_a - (alpha + beta * log_b)
+    return residual, float(beta), float(alpha)

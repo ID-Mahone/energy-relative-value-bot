@@ -14,3 +14,6 @@ data/*.log
 data/*.duckdb
 data/*.duckdb.wal
 __pycache__/
+
+venv/
+.venv/

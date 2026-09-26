@@ -1,28 +1,62 @@
+"""Ornstein-Uhlenbeck half-life estimation (single implementation).
+
+The discrete-time OU / AR(1) regression
+
+    Δx_t = a + λ · x_{t-1} + ε_t
+
+yields the mean-reversion speed κ = -λ and the half-life t½ = -ln(2) / λ
+(Chan 2013; Avellaneda & Lee 2010). The half-life is expressed in *bars* of
+the input series; callers are responsible for converting bars into wall-clock
+hours if the bar grid is not continuous.
+
+This module replaces three divergent copies that previously lived in
+``features/half_life.py`` (which regressed Δx_t on x_{t-2} because of an
+off-by-one alignment bug), ``research/universe_scanner.py`` and
+``research/compare_subsystems.py``.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+
 import numpy as np
 import pandas as pd
 
+logger = logging.getLogger(__name__)
 
-def calculate_half_life(series: pd.Series) -> float:
-    """Calculates Ornstein-Uhlenbeck half-life of mean reversion safely."""
-    clean_series = series.dropna()
-    if len(clean_series) < 20 or clean_series.std() < 1e-5:
-        return 24.0
+DEFAULT_MIN_OBSERVATIONS: int = 50
 
-    lagged = clean_series.shift(1).iloc[1:]
-    delta = (clean_series - lagged).iloc[1:]
-    lagged_clean = lagged.iloc[:-1]
 
-    if lagged_clean.std() < 1e-5:
-        return 24.0
+def estimate_ou_half_life(series: pd.Series, min_observations: int = DEFAULT_MIN_OBSERVATIONS) -> float:
+    """Estimate the OU half-life of a (spread) series in bars.
 
-    X = np.vstack([lagged_clean.values, np.ones(len(lagged_clean))]).T
-    
+    Args:
+        series: Spread / residual series. NaNs are dropped.
+        min_observations: Minimum number of aligned (x_{t-1}, Δx_t) pairs.
+
+    Returns:
+        Half-life in bars, or ``nan`` if the series is too short, degenerate
+        or not mean-reverting (λ >= 0).
+    """
+    clean = series.dropna()
+    lagged = clean.shift(1)
+    delta = clean.diff()
+    aligned = pd.concat([lagged, delta], axis=1, keys=["lag", "delta"]).dropna()
+
+    if len(aligned) < min_observations:
+        return float("nan")
+    lag_values = aligned["lag"].to_numpy(dtype=float)
+    if float(np.std(lag_values)) < 1e-8:
+        return float("nan")
+
     try:
-        gamma, _ = np.linalg.lstsq(X, delta.values, rcond=None)[0]
-        if gamma >= 0:
-            return 24.0
-        
-        half_life = -np.log(2) / gamma
-        return float(np.clip(half_life, 4.0, 72.0))
-    except Exception:
-        return 24.0
+        lam, _intercept = np.polyfit(lag_values, aligned["delta"].to_numpy(dtype=float), 1)
+    except (np.linalg.LinAlgError, ValueError) as exc:
+        logger.warning("OU half-life regression failed: %s", exc)
+        return float("nan")
+
+    if not math.isfinite(lam) or lam >= 0:
+        return float("nan")
+    return float(-math.log(2.0) / lam)
+

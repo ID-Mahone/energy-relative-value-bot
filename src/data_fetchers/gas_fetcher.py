@@ -1,53 +1,54 @@
+"""Daily TTF natural-gas futures prices (yfinance) for dashboard CSS analytics."""
+
+from __future__ import annotations
+
 import logging
-import pandas as pd
-import yfinance as yf
 from datetime import datetime, timedelta
 
-logger: logging.Logger = logging.getLogger(__name__)
+import pandas as pd
+import yfinance as yf
+
+try:
+    from yfinance.exceptions import YFException as _YFException
+except ImportError:  # pragma: no cover - older yfinance
+    class _YFException(Exception):  # type: ignore[no-redef]
+        """Placeholder when yfinance has no exception hierarchy."""
+
+logger = logging.getLogger(__name__)
 
 
 class GasFetcher:
-    """Fetches TTF Natural Gas futures data to derive Clean Spark Spread (CSS)."""
+    """Fetches TTF natural-gas futures settlement prices."""
 
     def __init__(self, ticker: str = "TTF=F") -> None:
-        self.ticker_symbol: str = ticker
+        self.ticker_symbol = ticker
 
     def fetch_ttf_prices(self, days_back: int = 365) -> pd.DataFrame:
-        """Fetches historical TTF gas settlement prices.
-        
-        Args:
-            days_back: Lookback period in calendar days.
-            
-        Returns:
-            pd.DataFrame with DatetimeIndex (UTC) and column 'gas_price'.
-        """
-        end_date: datetime = datetime.now()
-        start_date: datetime = end_date - timedelta(days=days_back)
-        
-        logger.info(f"⛽ Fetching TTF Gas prices ({self.ticker_symbol}) from {start_date.date()} to {end_date.date()}...")
-        
-        try:
-            ticker: yf.Ticker = yf.Ticker(self.ticker_symbol)
-            df: pd.DataFrame = ticker.history(start=start_date, end=end_date)
-            
-            if df.empty:
-                logger.warning("⚠️ Received empty DataFrame for TTF Gas. Applying fallback handling.")
-                return pd.DataFrame(columns=["gas_price"])
+        """Daily closes as a DataFrame with UTC index and column ``gas_price``.
 
-            # Clean and standardise DataFrame
-            df = df[["Close"]].rename(columns={"Close": "gas_price"})
-            df.index = pd.to_datetime(df.index).tz_localize(None).tz_localize("UTC")
-            df = df.ffill().bfill()
-            
-            logger.info(f"✅ Successfully fetched {len(df)} TTF Gas price points.")
-            return df
-        except Exception as e:
-            logger.error(f"❌ Failed to fetch TTF Gas data: {e}")
+        Returns an empty frame (column ``gas_price``) on failure.
+        """
+        end_date = datetime.now()
+        start_date = end_date - timedelta(days=days_back)
+        logger.info("⛽ Fetching TTF gas prices (%s) from %s to %s...", self.ticker_symbol,
+                    start_date.date(), end_date.date())
+        try:
+            df = yf.Ticker(self.ticker_symbol).history(start=start_date, end=end_date)
+        except (_YFException, OSError, ValueError, KeyError) as exc:
+            logger.error("❌ Failed to fetch TTF gas data: %s", exc)
             return pd.DataFrame(columns=["gas_price"])
+        if df.empty or "Close" not in df.columns:
+            logger.warning("⚠️ Received empty DataFrame for TTF gas.")
+            return pd.DataFrame(columns=["gas_price"])
+
+        df = df[["Close"]].rename(columns={"Close": "gas_price"})
+        index = pd.DatetimeIndex(pd.to_datetime(df.index))
+        df.index = index.tz_localize(None).tz_localize("UTC") if index.tz is not None else index.tz_localize("UTC")
+        df = df.ffill()  # forward-fill only: back-filling would leak future prices
+        logger.info("✅ Successfully fetched %d TTF gas price points.", len(df))
+        return df
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    fetcher = GasFetcher()
-    data = fetcher.fetch_ttf_prices(days_back=30)
-    print(data.tail())
+    print(GasFetcher().fetch_ttf_prices(days_back=30).tail())
