@@ -16,6 +16,7 @@ from apscheduler.triggers.cron import CronTrigger
 
 from src.data_fetchers.market_data import MarketDataError
 from src.execution.hourly_job import StateReconciliationError, run_hourly_pipeline
+from src.monitoring.code_version import code_version_status
 from src.monitoring.health import SystemHealthService
 from src.risk.kill_switch import EmergencyKillSwitch
 from src.risk.timing_guard import TimingGuard
@@ -35,6 +36,9 @@ health_service = SystemHealthService()
 def execute_hourly_cycle() -> None:
     """Triggered at :05 past every hour so that the previous bar has settled."""
     logger.info("⏰ Triggering scheduled hourly execution cycle...")
+    code = code_version_status()
+    if code.drifted:  # informational only: the cycle still runs the (consistent) start-up code
+        logger.warning("🔄 %s (docker compose restart bot-scheduler).", code.describe())
     if EmergencyKillSwitch.is_tripped():
         logger.error("🛑 KILL SWITCH TRIPPED. Aborting execution cycle.")
         return
@@ -57,7 +61,7 @@ def execute_daily_healthcheck() -> None:
 def main() -> None:
     """Start the blocking scheduler (Europe/Berlin)."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
-    logger.info("🚀 Starting Autonomous Energy Trading Bot (Single Entry Point)")
+    logger.info("🚀 Starting Autonomous Energy Trading Bot (Single Entry Point) | %s", code_version_status().describe())
     scheduler = BlockingScheduler(timezone="Europe/Berlin")
     scheduler.add_job(execute_hourly_cycle, CronTrigger(minute=5))
     scheduler.add_job(execute_daily_healthcheck, CronTrigger(hour=18, minute=0))

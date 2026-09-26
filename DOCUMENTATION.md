@@ -30,7 +30,7 @@ src/
 │   ├── walk_forward_holding_cap.py# Trial #2 reproduction
 │   ├── walk_forward_decay_stop.py # Purged WF: decay stop + smoothed spread guard
 │   ├── roll_spread_crosscheck.py / universe_scanner.py
-├── risk/ (kill_switch, timing_guard) · monitoring/health.py · notifications/ · cli/kill_cli.py
+├── risk/ (kill_switch, timing_guard) · monitoring/ (health, code_version) · notifications/ · cli/kill_cli.py
 app.py                             # Dashboard (DuckDB ledger, trial registry, CSS analytics)
 ```
 
@@ -94,4 +94,12 @@ docker compose --profile research run --rm bot-research python3 -m pytest -q
 ```bash
 docker compose logs bot-scheduler --tail=50 -f
 docker compose exec bot-scheduler python3 -m src.cli.kill_cli --status   # --trip / --reset
+# After EVERY `git pull` on the server (code is bind-mounted, but running processes keep the
+# modules imported at start-up; Streamlit re-runs app.py with stale src.* modules → ImportError):
+docker compose restart bot-dashboard bot-scheduler
+# after requirements.txt / Dockerfile changes:
+docker compose up -d --build bot-dashboard bot-scheduler
 ```
+Code-version drift (`src/monitoring/code_version.py`): the commit checked out at process start is compared
+with the commit on disk. Drift is shown in the dashboard sidebar, logged by every scheduler cycle and
+reported in the daily Telegram health check.

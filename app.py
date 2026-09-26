@@ -7,6 +7,7 @@ placeholders. If a feed is unavailable the dashboard says so explicitly.
 from __future__ import annotations
 
 import concurrent.futures
+import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -15,25 +16,45 @@ import pandas as pd
 import streamlit as st
 import yfinance as yf
 
-from src.config import (
-    DECAY_STOP_GAMMA, DECAY_STOP_HOURS, DUCKDB_PATH, EXIT_Z_REFERENCE, HARD_STOP_LOSS_Z, MAX_ALLOWED_SPREAD_BPS,
-    MAX_CONCURRENT_PAIRS, MAX_HOLDING_PERIOD_HOURS, SPREAD_GUARD_THRESHOLDS, SPREAD_SMOOTHING_WINDOW_BARS,
-    Z_ENTRY, Z_EXIT,
-)
-from src.data_fetchers.cached_entsoe import CachedEntsoeFetcher, EntsoeFetchError
-from src.data_fetchers.gas_fetcher import GasFetcher
-from src.data_fetchers.multi_region_weather import MultiRegionWeatherFetcher
-from src.features.polars_spark_spread import PolarsSparkSpreadEngine
-from src.research.dsr_calculator import TrialLogError, load_trial_log
-from src.risk.kill_switch import EmergencyKillSwitch
+from src.monitoring.code_version import code_version_status
+
+st.set_page_config(page_title="Energy Trading Bot Dashboard", page_icon="⚡", layout="wide")
+logger = logging.getLogger(__name__)
+
+RESTART_HINT = "docker compose restart bot-dashboard bot-scheduler"
+
+try:
+    from src.config import (
+        DECAY_STOP_GAMMA, DECAY_STOP_HOURS, DUCKDB_PATH, EXIT_Z_REFERENCE, HARD_STOP_LOSS_Z, MAX_ALLOWED_SPREAD_BPS,
+        MAX_CONCURRENT_PAIRS, MAX_HOLDING_PERIOD_HOURS, SPREAD_GUARD_THRESHOLDS, SPREAD_SMOOTHING_WINDOW_BARS,
+        Z_ENTRY, Z_EXIT,
+    )
+    from src.data_fetchers.cached_entsoe import CachedEntsoeFetcher, EntsoeFetchError
+    from src.data_fetchers.gas_fetcher import GasFetcher
+    from src.data_fetchers.multi_region_weather import MultiRegionWeatherFetcher
+    from src.features.polars_spark_spread import PolarsSparkSpreadEngine
+    from src.research.dsr_calculator import TrialLogError, load_trial_log
+    from src.risk.kill_switch import EmergencyKillSwitch
+except ImportError as exc:
+    # Typical cause: the Streamlit process started before a `git pull`. It re-executes app.py on
+    # every interaction but keeps the src.* modules imported at start-up (sys.modules), so names
+    # that exist on disk are missing in the loaded modules. Only a process restart resolves it.
+    logger.error("❌ Dashboard-Import fehlgeschlagen: %s", exc, exc_info=True)
+    st.error(
+        "**Dashboard-Code und geladene Module passen nicht zusammen.**\n\n"
+        f"`{exc}`\n\n"
+        "Ursache ist fast immer ein `git pull` bei laufendem Container: Streamlit führt `app.py` neu aus, "
+        "behält aber die beim Start importierten `src.*`-Module. Beheben mit:\n\n"
+        f"`{RESTART_HINT}`\n\n"
+        f"({code_version_status().describe()})"
+    )
+    st.stop()
 
 try:
     from yfinance.exceptions import YFException as _YFException
 except ImportError:  # pragma: no cover - older yfinance
     class _YFException(Exception):  # type: ignore[no-redef]
         """Placeholder when yfinance has no exception hierarchy."""
-
-st.set_page_config(page_title="Energy Trading Bot Dashboard", page_icon="⚡", layout="wide")
 
 
 # --- data access ------------------------------------------------------------
@@ -157,6 +178,11 @@ st.sidebar.info(
     f"**Spread Guard:** {guard_text}, W={SPREAD_SMOOTHING_WINDOW_BARS}\n\n"
     f"**Max Concurrent:** {MAX_CONCURRENT_PAIRS} Pairs"
 )
+_code_status = code_version_status()
+if _code_status.drifted:
+    st.sidebar.error(f"🔄 {_code_status.describe()}: `{RESTART_HINT}`")
+else:
+    st.sidebar.caption(f"🧾 {_code_status.describe()}")
 
 st.title("⚡ Autonomous Energy Relative-Value Bot")
 st.markdown("---")

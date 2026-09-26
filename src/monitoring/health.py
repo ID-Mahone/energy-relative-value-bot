@@ -9,6 +9,7 @@ from pathlib import Path
 import duckdb
 
 from src.config import DUCKDB_PATH
+from src.monitoring.code_version import code_version_status
 from src.notifications.telegram import TelegramNotifier
 from src.risk.kill_switch import EmergencyKillSwitch
 
@@ -43,12 +44,14 @@ class SystemHealthService:
         is_tripped = EmergencyKillSwitch.is_tripped()
         open_count, closed_count = self._position_counts()
         state = "unreadable ⚠️" if open_count < 0 else f"{open_count} open / {closed_count} closed"
+        code = code_version_status()
         return (
             "🤖 *Daily System Healthcheck*\n\n"
             f"⏱️ *Timestamp:* {now_utc}\n"
             f"🟢 *System Status:* {'Frozen 🛑' if is_tripped else 'Online & Operational'}\n"
             f"📊 *Positions (DuckDB):* {state}\n"
-            f"🛡️ *Circuit Breaker:* {'Tripped 🛑' if is_tripped else 'Inactive (Normal Operations)'}"
+            f"🛡️ *Circuit Breaker:* {'Tripped 🛑' if is_tripped else 'Inactive (Normal Operations)'}\n"
+            f"🧾 *Code:* {code.describe()}{' ⚠️' if code.drifted else ''}"
         )
 
     def run_and_notify(self) -> bool:

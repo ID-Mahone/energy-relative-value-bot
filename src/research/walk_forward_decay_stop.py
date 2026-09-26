@@ -65,6 +65,7 @@ import hashlib
 import logging
 import math
 import sys
+import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -694,7 +695,11 @@ def _adf_pvalue(series: pd.Series) -> float:
     if len(clean) < 50 or float(clean.std()) < 1e-12:
         return float("nan")
     try:
-        return float(adfuller(clean.to_numpy(dtype=float), autolag="AIC")[1])
+        with warnings.catch_warnings():
+            # statsmodels >= 0.14.5 announces a return-type change (tuple -> ADFullerResult);
+            # index [1] is the p-value in both, and older versions reject the opt-in kwarg.
+            warnings.simplefilter("ignore", FutureWarning)
+            return float(adfuller(clean.to_numpy(dtype=float), autolag="AIC")[1])
     except (ValueError, np.linalg.LinAlgError) as exc:
         logger.warning("ADF failed: %s", exc)
         return float("nan")
@@ -703,7 +708,9 @@ def _adf_pvalue(series: pd.Series) -> float:
 def _engle_granger_pvalue(y: pd.Series, x: pd.Series) -> float:
     """Engle-Granger cointegration p-value of y on x (estimated β, EG critical values)."""
     try:
-        return float(coint(y.to_numpy(dtype=float), x.to_numpy(dtype=float))[1])
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FutureWarning)
+            return float(coint(y.to_numpy(dtype=float), x.to_numpy(dtype=float))[1])
     except (ValueError, np.linalg.LinAlgError) as exc:
         logger.warning("Engle-Granger test failed: %s", exc)
         return float("nan")
@@ -863,7 +870,9 @@ def run_study(css_source: str, trial_log: Path, *, is_only: bool, exit_reference
     calibrated = calibrate_in_sample(ctx, split, full_report=is_only)
     if calibrated is None:
         return 5
-    _grid_df, selected, thresholds, threshold_cache = calibrated
+    _grid_df, selected, all_thresholds, threshold_cache = calibrated
+    # thresholds are calibrated for every selected pair; the active model may trade a subset (β ≤ 0 excluded)
+    thresholds = {p: all_thresholds[p] for p in ctx.model.pairs}
     print_frozen_parameters(ctx, split, selected, thresholds)
 
     if is_only:
