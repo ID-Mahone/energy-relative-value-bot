@@ -14,18 +14,18 @@ Signal (causal, evaluated at the close of bar t)
     ou: z_t = (s_t - μ) / σ_eq with frozen OU parameters from the train fit
 
 Rules (shared with the live engine via :mod:`src.strategies.pair_rules`)
-    entry   z ≤ -2.1 → BUY_PAIR (long dependent / short hedge)
-            z ≥ +2.1 → SELL_PAIR (short dependent / long hedge)
+    entry   z ≤ -2.4 → BUY_PAIR (long dependent / short hedge)
+            z ≥ +2.4 → SELL_PAIR (short dependent / long hedge)
             no entry at |z| ≥ 3.8 (would be stopped at once) and, after an
-            exit, only once |z| has been back inside ±2.1 ("re-arm")
+            exit, only once |z| has been back inside ±2.4 ("re-arm")
             The daily entry ``DAILY_Z_ENTRY`` is kept separate from the hourly
-            live ``src.config.Z_ENTRY`` (2.4). Inner WF run 2 used 2.0: 11
-            instead of 6 trades, but costs took 32 % of the gross PnL (Ø net
-            +30 vs. +88 EUR per trade), so runs 3/4 were back at 2.4; run 5
-            (rule change #9) enters at 2.1 for more trades on the two core
-            pairs. The reversion captured per trade shrinks from 1.9σ to 1.6σ
-            (-16 %) while the round-trip cost stays the same. Exit 0.5 and
-            stop 3.8 are shared with live.
+            live ``src.config.Z_ENTRY`` (2.4) but equals it again since rule
+            change #10. Inner WF run 2 used 2.0: 11 instead of 6 trades, but
+            costs took 32 % of the gross PnL (Ø net +30 vs. +88 EUR per
+            trade); run 5 (#9) used 2.1: EDP.LS/NTGY.MC -957 EUR net instead
+            of +800 EUR at 2.4 (run 4). Lower entries buy trades with a
+            smaller captured reversion (1.6σ at 2.1 vs. 1.9σ at 2.4) at the
+            same round-trip cost. Exit 0.5 and stop 3.8 are shared with live.
     exit    REVERSAL   |z| back to 0.5 on the entry side
             HARD_STOP  |z| ≥ 3.8 against the position
             TIME_STOP  bars held ≥ ⌈2·t½⌉ (under OU, E|z| after 2·t½ is
@@ -80,9 +80,10 @@ CALENDAR_DAYS_PER_YEAR: Final[float] = 365.0
 _STD_EPSILON: Final[float] = 1e-12
 
 # Entry threshold of the daily research path. Run 1: 2.4, run 2: 2.0, runs 3/4 (26./27.09.2026): 2.4, the value
-# of the hourly live engine (src.config.Z_ENTRY); run 5 (27.09.2026, rule change #9): 2.1. Kept as its own
-# constant so daily research and live can move independently - the live Z_ENTRY stays at 2.4.
-DAILY_Z_ENTRY: Final[float] = 2.1
+# of the hourly live engine (src.config.Z_ENTRY); run 5 (27.09.2026, rule change #9): 2.1; since rule change #10
+# (27.09.2026, after run 5) back at 2.4. Kept as its own constant so daily research and live can move
+# independently - the live Z_ENTRY is 2.4 and was never changed.
+DAILY_Z_ENTRY: Final[float] = 2.4
 
 # Per-bar event labels of the signal log
 EVENT_ENTRY_SIGNAL: Final[str] = "ENTRY_SIGNAL"

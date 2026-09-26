@@ -16,9 +16,13 @@ from src.analysis.daily_scanner import (
     STAGE_STABILITY, ScanReport, SelectionRules, inner_fold_windows, scan_window,
 )
 from src.analysis.scanner_diagnostics import (
-    DIAGNOSTIC_VARIANTS, cross_fold_summary, main, near_miss_table, print_diagnostics, reevaluate, run_diagnostics,
-    selected_pairs, spec_label, stage_gaps, to_json_dict, unlock_table, variant_grid,
+    CONTROL_PREFIX, DIAGNOSTIC_VARIANTS, DIAGNOSTIC_VARIANTS_V31, IS_TOXIC_MAX_HARD_STOP_SHARE, IS_VERDICT_CLEAN,
+    IS_VERDICT_NO_TRADES, IS_VERDICT_TOXIC, THRESHOLD_FIELDS, admitted_pairs_table, cross_fold_summary,
+    diagnostics_filename, g5_arithmetic, main, near_miss_table, print_diagnostics, reevaluate, required_pairs_per_fold,
+    run_diagnostics, selected_pairs, spec_label, spec_variants, stage_gaps, to_json_dict, trade_projection,
+    unlock_table, variant_grid, variant_rules,
 )
+from src.backtest.inner_walk_forward import run_inner_walk_forward
 from src.data.daily_universe import DEV_START
 from test_daily_scanner import _snapshot as scanner_snapshot
 
@@ -36,10 +40,10 @@ def _row(pair: str, **overrides: Any) -> dict[str, Any]:
     return row
 
 
-def _report(rows: list[dict[str, Any]], end: str = "2016-12-31") -> ScanReport:
-    report = ScanReport(window=(DEV_START, pd.Timestamp(end)), snapshot_id="t", fingerprint="f", rules=RULES,
+def _report(rows: list[dict[str, Any]], end: str = "2016-12-31", rules: SelectionRules = RULES) -> ScanReport:
+    report = ScanReport(window=(DEV_START, pd.Timestamp(end)), snapshot_id="t", fingerprint="f", rules=rules,
                         universe=pd.DataFrame(), pairs=pd.DataFrame(rows), funnel=pd.DataFrame())
-    report.pairs = reevaluate(report, RULES)                                        # verdicts as the scanner sets them
+    report.pairs = reevaluate(report, rules)                                        # verdicts as the scanner sets them
     report.selected = sorted(report.pairs.loc[report.pairs["stage"] == SELECTED, "pair"])
     return report
 
@@ -198,3 +202,101 @@ def test_cli_saves_json_and_handles_an_empty_universe(tmp_path: Path) -> None:
     assert saved["rules"]["max_beta_rel_dev"] == 0.30
     with pytest.raises(SystemExit):
         main(["--snapshot", str(snapshot.directory), "--top", "0"])
+
+
+# --- rule change #10: v3.1 baseline, G5 arithmetic, trade projection, simulation --------------------------------
+V31 = SelectionRules()                     # frozen spec v3.1: q 0.25, β (0.4, 2.2), β stability 45 %, t½ [3, 40]
+
+
+def test_v31_grid_is_pre_registered_and_threshold_only() -> None:
+    assert spec_variants(V31) == DIAGNOSTIC_VARIANTS_V31 and spec_variants(SCANNER_SPEC_V2_RULES) == DIAGNOSTIC_VARIANTS
+    names = list(DIAGNOSTIC_VARIANTS_V31)
+    assert names[0] == "v3.1 (Basis)" and DIAGNOSTIC_VARIANTS_V31[names[0]] == {}
+    assert all(set(changes) <= THRESHOLD_FIELDS for changes in DIAGNOSTIC_VARIANTS_V31.values())
+    candidates = {k: v for k, v in DIAGNOSTIC_VARIANTS_V31.items() if not k.startswith(CONTROL_PREFIX)}
+    assert not any({"fdr_q", "max_beta_rel_dev"} & set(v) for v in candidates.values())   # q and β stability fixed
+    assert {"half_life_max_days": 60.0} in candidates.values()
+    assert {"beta_min": 0.3, "beta_max": 2.5} in candidates.values()
+    assert {"profit_multiple": 2.5} in candidates.values() and {"profit_multiple": 2.0} in candidates.values()
+    (control,) = [v for k, v in DIAGNOSTIC_VARIANTS_V31.items() if k.startswith(CONTROL_PREFIX)]
+    assert variant_rules(V31, control) == SCANNER_SPEC_V3_RULES                      # control = spec v3 (run 4)
+
+
+def test_g5_arithmetic_needs_seven_pairs_at_the_reported_rate() -> None:
+    assert required_pairs_per_fold(1.5, 6.73) == pytest.approx(30 / 4.5)            # G5a (30 trades) binds
+    assert required_pairs_per_fold(1.5, 2.0) == pytest.approx(50 / 3.0)             # short holdout: G5b binds
+    with pytest.raises(ValueError):
+        required_pairs_per_fold(0.0, 6.73)
+    table = g5_arithmetic(1.5, 6.73).set_index("paare_je_fold")
+    assert table.at[2, "N_erwartet"] == 9.0 and table.at[2, "holdout_erwartet"] == pytest.approx(20.2, abs=0.05)
+    assert [bool(table.at[k, "G5"]) for k in (4, 5, 6, 7)] == [False, False, False, True]
+    assert (table.at[4, "N_erwartet"], table.at[6, "N_erwartet"], table.at[7, "N_erwartet"]) == (18.0, 27.0, 31.5)
+    assert (table.at[4, "nötige_rate"], table.at[5, "nötige_rate"], table.at[6, "nötige_rate"]) == (2.5, 2.0, 1.67)
+
+
+def test_trade_projection_and_admitted_pairs_on_the_v31_baseline() -> None:
+    reports = [_report(ROWS, end, V31) for end in ("2016-12-31", "2017-12-31")]
+    assert reports[0].selected == ["A/B", "E/F"]                                    # β drift 34 % passes ±45 %
+    projection = trade_projection(reports, DIAGNOSTIC_VARIANTS_V31, holdout_years=6.73).set_index("variante")
+    counts = {name: int(projection.at[name, "2017"]) for name in DIAGNOSTIC_VARIANTS_V31}
+    assert counts["v3.1 (Basis)"] == 2
+    assert counts["t½ ≤ 60 d"] == counts["β (0.3, 2.5)"] == counts["Multiple 2.5"] == counts["Multiple 2.0"] == 3
+    assert counts["t½ ≤ 60 d + β (0.3, 2.5)"] == 4 and counts["t½ ≤ 60 d + β (0.3, 2.5) + Multiple 2.5"] == 5
+    base = projection.loc["v3.1 (Basis)"]
+    assert base["paar_jahre"] == 4 and base["N_rate"] == 6.0 and base["N_IS"] == 6.0  # 1.5 IS trades/yr per pair
+    assert base["holdout_rate"] == pytest.approx(6.0 / 2 * 6.73, abs=0.05) and not base["G5_rate"]
+    admitted = admitted_pairs_table(reports, DIAGNOSTIC_VARIANTS_V31)
+    half_life = admitted[(admitted["variante"] == "t½ ≤ 60 d") & (admitted["fold"] == 2017)]
+    assert half_life[["pair", "status", "basis"]].values.tolist() == [["G/H", "neu", "5 t½: max ≥ 47.0 d"]]
+    control = admitted[admitted["variante"].str.startswith(CONTROL_PREFIX)]
+    assert set(control["pair"]) == {"C/D"} and set(control["basis"]) == {"2 FDR: q ≥ 0.272"}
+    assert "v3.1 (Basis)" not in set(admitted["variante"])
+
+    # a new pair with a smaller EG p takes the ticker slot of a baseline pair at stage 7 (greedy by p)
+    crowded = [_report([_row("A/B"), _row("A/X", eg_p=0.002), _row("A/Z", eg_p=0.0001, half_life_days=47.0)],
+                       rules=V31)]
+    assert crowded[0].selected == ["A/B", "A/X"]
+    moved = admitted_pairs_table(crowded, {"t½ ≤ 60 d": {"half_life_max_days": 60.0}}).set_index("pair")
+    assert moved.at["A/Z", "status"] == "neu" and moved.at["A/X", "status"] == "verdrängt"
+    assert moved.at["A/X", "basis"].startswith(STAGE_CONCENTRATION)
+
+
+def test_simulated_trade_counts_reproduce_the_inner_walk_forward(tmp_path: Path) -> None:
+    snapshot, universe = scanner_snapshot(tmp_path)
+    variants = {"Basis": {}, "t½ min 0.5": {"half_life_min_days": 0.5}, "Ticker 3": {"max_pairs_per_ticker": 3}}
+    result = run_diagnostics(snapshot, universe=universe, rules=V31, variants=variants, simulate=True)
+    assert result.variants == variants and list(result.grid["variante"]) == list(variants)
+    sim = result.simulation.set_index("variante")
+    for name, changes in variants.items():                                          # same schedules, same count
+        wf = run_inner_walk_forward(snapshot, universe=universe, rules=variant_rules(V31, changes),
+                                    include_is_reference=False)
+        assert sim.at[name, "N_sim"] == wf.metrics["n_trades"], name
+        assert sum(result.trades_per_pair[name].values()) == wf.metrics["n_trades"]
+        assert [sim.at[name, str(f.year)] for f in wf.folds] == [len(f.models) for f in wf.folds]
+    assert not any(k in c.lower() for c in result.simulation.columns for k in ("pnl", "sharpe", "netto", "dd"))
+    screen = result.is_screen
+    assert set(screen["variante"]) <= {"t½ min 0.5", "Ticker 3"} and not screen.empty
+    assert set(screen["pair"]) >= {"F_A/F_B"}                                        # t½ = 1 day: admitted at 0.5
+    for rec in screen.to_dict("records"):
+        if rec["IS_trades"] == 0:
+            assert rec["IS_urteil"] == IS_VERDICT_NO_TRADES
+        else:
+            toxic = rec["IS_netto_eur"] <= 0 or rec["IS_hs_anteil"] >= IS_TOXIC_MAX_HARD_STOP_SHARE
+            assert rec["IS_urteil"] == (IS_VERDICT_TOXIC if toxic else IS_VERDICT_CLEAN)
+    json.dumps(to_json_dict(result), ensure_ascii=False)
+    print_diagnostics(result)
+
+
+def test_cli_v31_baseline_has_its_own_report_name(tmp_path: Path) -> None:
+    snapshot, _ = scanner_snapshot(tmp_path)
+    assert diagnostics_filename(SCANNER_SPEC_V2_RULES) == "scanner_diagnostics_within_min_bonferroni_q0.25.json"
+    assert diagnostics_filename(V31) == "scanner_diagnostics_v3.1_within_min_bonferroni_q0.25.json"
+    assert main(["--snapshot", str(snapshot.directory), "--spec", "v3.1", "--targets", "4", "5", "6", "7",
+                 "--save"]) == 0                                                   # default universe: no pairs
+    saved = json.loads((snapshot.directory / diagnostics_filename(V31)).read_text(encoding="utf-8"))
+    assert saved["spec_version"] == SCANNER_SPEC_VERSION and saved["rules"]["max_beta_rel_dev"] == 0.45
+    assert saved["variants"] == DIAGNOSTIC_VARIANTS_V31 and saved["targets"] == [4, 5, 6, 7]
+    assert saved["simulation"] is None and saved["is_screen"] is None                # only with --simulate
+    assert not (snapshot.directory / diagnostics_filename(SCANNER_SPEC_V2_RULES)).exists()  # #7 report untouched
+    with pytest.raises(SystemExit):
+        main(["--snapshot", str(snapshot.directory), "--rate", "0"])

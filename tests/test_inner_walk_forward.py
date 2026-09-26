@@ -12,8 +12,9 @@ import pytest
 
 from src.analysis.daily_scanner import SCANNER_SPEC_V1_RULES, SelectionRules
 from src.backtest.inner_walk_forward import (
-    INNER_WF_RULES, INNER_WF_RUN3_RULES, INNER_WF_RUN4_ENGINE, INNER_WF_RUN4_RULES, GateThresholds, evaluate_gates,
-    main, print_report, run_inner_walk_forward, to_json_dict, trade_funnel,
+    INNER_WF_ENGINE, INNER_WF_RULES, INNER_WF_RUN3_RULES, INNER_WF_RUN4_ENGINE, INNER_WF_RUN4_RULES,
+    INNER_WF_RUN5_ENGINE, GateThresholds, evaluate_gates, main, print_report, run_inner_walk_forward, to_json_dict,
+    trade_funnel,
 )
 from src.data.daily_fetcher import build_snapshot, load_snapshot, save_snapshot
 from src.data.daily_universe import DEV_END, UniverseMember
@@ -61,13 +62,13 @@ def test_inner_walk_forward_end_to_end(tmp_path: Path) -> None:
     assert [f.year for f in result.folds] == [2017, 2018, 2019]
     assert [f.train_window[1] for f in result.folds] == [pd.Timestamp(f"{y}-12-31") for y in (2016, 2017, 2018)]
     assert all(len(f.models) >= 1 for f in result.folds)
-    # run-5 defaults: frozen scanner spec v3.1 with the within-group test space (4 candidates instead of
-    # C(8, 2) = 28 cross-group), entry ±2.1 and a capital base of 20 000 EUR
+    # defaults of rule change #10 (run 5b): frozen scanner spec v3.1 with the within-group test space
+    # (4 candidates instead of C(8, 2) = 28 cross-group), entry ±2.4 and a capital base of 20 000 EUR
     assert all(f.scan.rules.within_group_only and len(f.scan.pairs) == 4 for f in result.folds)
     assert result.rules == SelectionRules() == INNER_WF_RULES
     rules = result.rules
     assert (rules.fdr_q, rules.beta_min, rules.beta_max, rules.max_beta_rel_dev) == (0.25, 0.4, 2.2, 0.45)
-    assert result.portfolio.config.engine.z_entry == 2.1
+    assert result.portfolio.config.engine.z_entry == 2.4 and INNER_WF_ENGINE.z_entry == 2.4
     assert result.portfolio.config.initial_capital_eur == 20_000.0
     trades = result.portfolio.trades
     assert not trades.empty
@@ -87,7 +88,7 @@ def test_inner_walk_forward_end_to_end(tmp_path: Path) -> None:
     assert funnel["Ausgeführte Trades"] == len(trades)
     report = to_json_dict(result)
     json.dumps(report)                                                                 # serialisable
-    assert report["engine"]["z_entry"] == 2.1 and report["scanner_deviations"] == {}   # frozen spec v3.1 as is
+    assert report["engine"]["z_entry"] == 2.4 and report["scanner_deviations"] == {}   # frozen spec v3.1 as is
     assert "v3.1" in report["scanner_spec"]
     assert report["portfolio"]["initial_capital_eur"] == 20_000.0
     print_report(result)
@@ -127,6 +128,18 @@ def test_run_four_specification_is_reproducible(tmp_path: Path) -> None:
     assert report["engine"]["z_entry"] == 2.4 and report["portfolio"]["initial_capital_eur"] == 20_000.0
 
 
+def test_run_five_specification_is_reproducible(tmp_path: Path) -> None:
+    """``INNER_WF_RUN5_ENGINE`` restores run 5: spec v3.1 (the unchanged default), within-group, entry ±2.1."""
+    snapshot, universe = _snapshot(tmp_path)
+    run5 = run_inner_walk_forward(snapshot, universe=universe, include_is_reference=False,
+                                  portfolio=PortfolioConfig(initial_capital_eur=20_000.0, engine=INNER_WF_RUN5_ENGINE))
+    report = to_json_dict(run5)
+    assert report["engine"]["z_entry"] == 2.1 and report["scanner_deviations"] == {}
+    run5b = run_inner_walk_forward(snapshot, universe=universe, include_is_reference=False)
+    assert [f.models for f in run5.folds] == [f.models for f in run5b.folds]           # same pairs, only the entry differs
+    assert run5b.portfolio.config.engine == INNER_WF_RUN4_ENGINE == INNER_WF_ENGINE    # #10 = entry of run 4
+
+
 def test_validation_years_in_the_holdout_are_refused(tmp_path: Path) -> None:
     snapshot, universe = _snapshot(tmp_path)
     with pytest.raises(ValueError):
@@ -154,6 +167,6 @@ def test_cli_saves_report_and_signals_failed_gates(tmp_path: Path) -> None:
     assert code == 1
     report = json.loads((snapshot.directory / "inner_wf_2017-2019.json").read_text(encoding="utf-8"))
     assert report["passed"] is False and report["metrics"]["n_trades"] == 0
-    assert report["engine"]["z_entry"] == 2.1 and report["scanner_rules"]["within_group_only"] is True
+    assert report["engine"]["z_entry"] == 2.4 and report["scanner_rules"]["within_group_only"] is True
     assert report["scanner_rules"]["fdr_q"] == 0.25 and report["scanner_rules"]["max_beta_rel_dev"] == 0.45
     assert report["scanner_rules"]["beta_min"] == 0.4 and report["portfolio"]["initial_capital_eur"] == 20_000.0

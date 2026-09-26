@@ -35,7 +35,8 @@ src/
 │   ├── daily_universe.py          # 25 EUR utilities (3 groups), DEV/HOLDOUT windows
 │   └── daily_fetcher.py           # yfinance 1d → split detection, exact total-return adjustment, Parquet + manifest
 ├── analysis/daily_scanner.py      # 7-stage pair scanner on log prices (Phase D2, dev window only, frozen spec v3.1)
-├── analysis/scanner_diagnostics.py# near misses per inner fold, exact threshold re-evaluation, unlock analysis
+├── analysis/scanner_diagnostics.py# near misses per inner fold, exact threshold re-evaluation, unlock analysis,
+│                                  # G5 trade projection / count-only simulation (#10, --spec v3.1)
 ├── signals/zscore_engine.py       # Phase D3: daily z-score signals, β-neutral sizing, costs, t+1 fills
 ├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
 ├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
@@ -98,6 +99,8 @@ docker compose --profile research run --rm bot-research python3 -m src.data.dail
 docker compose --profile research run --rm bot-research python3 -m src.analysis.daily_scanner --inner-folds --save
 # Near-miss diagnostics (spec v2 = baseline of #7, within-group, 3 inner folds; --verify re-runs the full scanner per variant)
 docker compose --profile research run --rm bot-research python3 -m src.analysis.scanner_diagnostics --save --verify
+# Diagnostics #10 (spec v3.1 baseline, pre-registered grid, G5 trade projection, count-only simulation at entry 2.4)
+docker compose --profile research run --rm bot-research python3 -m src.analysis.scanner_diagnostics --spec v3.1 --targets 4 5 6 7 --simulate --verify --save
 ```
 
 - Adjustment: split events are detected from the price jump (no double adjustment); dividends use the exact
@@ -111,8 +114,8 @@ docker compose --profile research run --rm bot-research python3 -m src.analysis.
   stage 1 only labels pairs that fail before any correction), hedge direction = regression with the smaller
   p · 2 Benjamini-Hochberg q = 0.25 · 3 β ∈ (0.4, 2.2) · 4 β on 3 sub-windows within ±45 % · 5 AR(1)
   t½ ∈ [3, 40] days · 6 target profit ≥ 3 × max(8 bps, CS spread + commission + borrow), priced at the live
-  Z_entry 2.4 (`config.Z_ENTRY`, not `DAILY_Z_ENTRY`: since #9 the daily engine enters at 2.1 and captures
-  (2.1 − 0.5)/(2.4 − 0.5) ≈ 84 % of the stage-6 target) · 7 max 2 pairs per ticker.
+  Z_entry 2.4 (`config.Z_ENTRY`; the daily `DAILY_Z_ENTRY` equals it again since #10 - run 5 entered at
+  2.1 and captured (2.1 − 0.5)/(2.4 − 0.5) ≈ 84 % of the stage-6 target) · 7 max 2 pairs per ticker.
   Flags: `--allow-cross-group` (pairs across groups), `--eg-pvalue {min,min-bonferroni,max}`,
   `--fdr-q` (BH level, default 0.25), `--hurdle-only` (8 bps floor alone). JSON reports are named per variant
   (`scan_<start>_<end>_<within|cross>_<eg-mode>_q<q>.json`; the name does not carry the spec version, so a v2
@@ -130,6 +133,20 @@ docker compose --profile research run --rm bot-research python3 -m src.analysis.
   `DIAGNOSTIC_VARIANTS` (q 0.30, β stability 40 %, t½ ≤ 60 d, q 0.30 + 40 %). Threshold-only changes are
   re-evaluated exactly on the stored statistics (reject ⇔ p_BH ≤ q); changes of test space, EG mode,
   liquidity or sub-windows are refused. JSON: `scanner_diagnostics_within_min_bonferroni_q0.25.json`.
+- Diagnostics #10 (`scanner_diagnostics --spec v3.1`, no scanner rule change): the same analysis on the frozen
+  spec v3.1 with its own grid `DIAGNOSTIC_VARIANTS_V31`, fixed in the commit of #10 before any real-data run:
+  t½ ≤ 60 d · β (0.3, 2.5) · profit multiple 2.5 · 2.0 · t½ + β · t½ + β + multiple 2.5 · control "q 0.35
+  (= v3)" (not a candidate: it re-admits EDP.LS/ENEL.MI, the one pair known to be toxic in the validation
+  years, and checks whether the train-only screen flags it). q 0.25 and β stability 45 % stay fixed. Added:
+  G5 arithmetic (pairs per fold G5 needs at a trade rate per pair-year, `--rate`, default 1.5 = run 5b),
+  a trade projection per variant from train statistics only (pair-years × rate; Σ of the scanner's in-sample
+  round trips per year at Z 2.4, an optimistic proxy), the pairs each variant admits or pushes out at stage 7,
+  and with `--simulate` (a) the inner-WF trade count N per variant at entry 2.4 - count only, no PnL/Sharpe
+  printed; the baseline row reproduces `inner_walk_forward` exactly (test) - and (b) a train-only toxicity
+  screen of every newly admitted pair: single-pair simulation on its own train window at entry 2.4 with full
+  costs, verdict `toxisch` if IS net ≤ 0 or ≥ 50 % of its exits are hard stops (in-sample PnL is biased
+  upwards, so the screen can only reject). JSON: `scanner_diagnostics_v3.1_within_min_bonferroni_q0.25.json`
+  (own name; the #7 report keeps its name).
 - **Frozen main specification v3.1 (SCANNER_SPEC_VERSION, 2026-09-27, rule change #9):** within-group test
   space, EG `min_bonferroni`, median traded value ≥ 2 m EUR, BH q = 0.25, β ∈ (0.4, 2.2), β stability ±45 %
   (= v3 with q back at 0.25 = v2 with β stability ±45 %). These are the `SelectionRules` defaults; reports
@@ -147,10 +164,11 @@ docker compose --profile research run --rm bot-research python3 -m src.analysis.
 ### 4b. Daily signal engine (Phase D3, `src/signals/zscore_engine.py`)
 - Spread s_t = ln P_dep − β·ln P_hedge − α with the frozen train model (`PairModel`, e.g. from a scanner row).
 - z-score: dynamic rolling window W = max(20, ⌈10·t½⌉) (k must be > 5) or native OU z (`zscore_mode="ou"`).
-- Rules via `src/strategies/pair_rules.py` (same as live): entry |z| ≥ `DAILY_Z_ENTRY` = 2.1 (not at
+- Rules via `src/strategies/pair_rules.py` (same as live): entry |z| ≥ `DAILY_Z_ENTRY` = 2.4 (not at
   |z| ≥ 3.8), REVERSAL at |z| ≤ 0.5, HARD_STOP at 3.8, TIME_STOP after ⌈2·t½⌉ bars; exits in the frozen entry
-  frame by default; re-entry only after |z| was back inside ±2.1. `DAILY_Z_ENTRY` is separate from the live
-  `config.Z_ENTRY` (2.4, unchanged); inner WF runs 1/3/4 used 2.4, run 2 2.0 (#5/#6), run 5 2.1 (#9).
+  frame by default; re-entry only after |z| was back inside ±2.4. `DAILY_Z_ENTRY` is separate from the live
+  `config.Z_ENTRY` (2.4, never changed) and equals it again since #10; inner WF runs 1/3/4/5b used 2.4, run 2
+  2.0 (#5/#6), run 5 2.1 (#9).
 - Execution: signal at close t → fill at close t+1; costs from the close before the fill; END_OF_DATA
   liquidation at the last close.
 - Sizing: gross 10 000 EUR, β-neutral N_dep = G/(1+β), N_hedge = β·G/(1+β) (optional whole shares).
@@ -169,12 +187,13 @@ docker compose --profile research run --rm bot-research python3 -m src.analysis.
   a constant divisor: it rescales returns and drawdown in %, but leaves the Sharpe ratio (G4) and the trade
   count (G5) unchanged (test `test_capital_base_scales_returns_but_not_sharpe`).
 - `inner_walk_forward`: refit of the frozen scanner at the end of 2016/2017/2018, trading 2017/2018/2019, all
-  positions liquidated on 2019-12-31 (DEV_END); in-sample reference Sharpe per fold. Run-5 defaults:
-  `INNER_WF_RULES` (= `SelectionRules()`, frozen spec v3.1, within-group test space), `INNER_WF_ENGINE`
-  (entry 2.1), `INNER_WF_CAPITAL_EUR` (20 000 EUR); runs 1/2 are reproducible with explicit `rules`
-  (`SCANNER_SPEC_V1_RULES`) / `portfolio` arguments, run 4 with `INNER_WF_RUN4_RULES` (spec v3) +
-  `INNER_WF_RUN4_ENGINE` (entry 2.4), run 3 with `INNER_WF_RUN3_RULES` (spec v2, cross-group) + the same
-  engine. The report JSON (`inner_wf_2017-2019.json`) is overwritten by every run - archive it per run.
+  positions liquidated on 2019-12-31 (DEV_END); in-sample reference Sharpe per fold. Defaults since #10
+  (= run 5b): `INNER_WF_RULES` (= `SelectionRules()`, frozen spec v3.1, within-group test space),
+  `INNER_WF_ENGINE` (entry 2.4), `INNER_WF_CAPITAL_EUR` (20 000 EUR); runs 1/2 are reproducible with explicit
+  `rules` (`SCANNER_SPEC_V1_RULES`) / `portfolio` arguments, run 5 with `INNER_WF_RUN5_ENGINE` (entry 2.1),
+  run 4 with `INNER_WF_RUN4_RULES` (spec v3) + `INNER_WF_RUN4_ENGINE` (entry 2.4), run 3 with
+  `INNER_WF_RUN3_RULES` (spec v2, cross-group) + the same engine. The report JSON (`inner_wf_2017-2019.json`)
+  is overwritten by every run - archive it per run.
 - Binding gates: G4 Sharpe > 0.8 · G5 ≥ 30 trades and ≥ 50 projected holdout trades · G6 MaxDD < 15 % and
   recovery (trough → new high) < 120 trading days. Informative plan checks: Sharpe > 0 in ≥ 2/3 years, no pair
   > 40 % of net PnL, Sharpe ≥ 1.09 (needed in the holdout for DSR ≥ 95 %).
@@ -196,7 +215,8 @@ docker compose --profile research run --rm bot-research python3 -m src.backtest.
 | 6 | 2026-09-26 | inner WF run 2: 11 trades, costs 32.1 % of gross PnL, Ø net +30 EUR/trade (run 1: +88), 1 pair per fold (RED.MC/ENG.MC) | scanner spec v2: β (0.5, 2.0) → (0.4, 2.2), β stability ±20 % → ±30 %; daily entry back to 2.4; capital base 30 000 → 20 000 EUR; cross-group, q = 0.25, `min_bonferroni` unchanged | 0810736 |
 | 7 | 2026-09-27 | inner WF run 3: the β relaxation had no effect in cross-group mode, stage 2 (BH over m = 153 pairs) blocks | **no rule change** - near-miss diagnostics `scanner_diagnostics` for the within-group test space (spec v2, q = 0.25, `min_bonferroni`, m ≈ 45); grid variants fixed before any real-data run. Stage-1 documentation corrected (raw p ≤ q, not 0.05; code unchanged). Results: see #8 | f5c4251 |
 | 8 | 2026-09-27 | diagnostics #7 (server run): cointegration is not the bottleneck (e.g. EDP.LS/NTGY.MC EG p < 0.006 in all folds); stage 4 blocks, β drift 35-42 % over the regulatory phases 2014-2018 | **scanner spec v3:** β stability ±30 % → ±45 %, BH q 0.25 → 0.35 (neither value is one of the pre-defined variants q 0.30 / 40 %); within-group test space, β ∈ (0.4, 2.2), `min_bonferroni`, 2 m EUR, daily entry 2.4, capital base 20 000 EUR unchanged; inner WF back to within-group (`INNER_WF_RULES` = `SelectionRules()`; runs 2/3: cross-group). Goal: EDP.LS/NTGY.MC as second core pair next to RED.MC/ENG.MC. Diagnostics stay on v2 (#7 reproducible) | 738f4de |
-| 9 | 2026-09-27 | inner WF run 4 (server): EDP.LS/NTGY.MC 100 % win rate, +800.49 EUR net; EDP.LS/ENEL.MI (fold 2017, BH p > 0.25, admitted only by q = 0.35) −377.84 EUR and lowers the Sharpe ratio | **scanner spec v3.1:** BH q 0.35 → 0.25 (level of v1/v2); β stability ±45 %, within-group, β ∈ (0.4, 2.2), `min_bonferroni`, 2 m EUR unchanged (v3.1 = v2 with β stability ±45 %). Daily entry `DAILY_Z_ENTRY` 2.4 → 2.1 (live `Z_ENTRY` 2.4 unchanged; scanner stage 6 still priced at 2.4); capital base 20 000 EUR unchanged. Goal: more trades on the two core pairs towards G5 without the margin loss of run 2 (entry 2.0). Run 4 reproducible via `INNER_WF_RUN4_RULES` + `INNER_WF_RUN4_ENGINE` | commit adding this row |
+| 9 | 2026-09-27 | inner WF run 4 (server): EDP.LS/NTGY.MC 100 % win rate, +800.49 EUR net; EDP.LS/ENEL.MI (fold 2017, BH p > 0.25, admitted only by q = 0.35) −377.84 EUR and lowers the Sharpe ratio | **scanner spec v3.1:** BH q 0.35 → 0.25 (level of v1/v2); β stability ±45 %, within-group, β ∈ (0.4, 2.2), `min_bonferroni`, 2 m EUR unchanged (v3.1 = v2 with β stability ±45 %). Daily entry `DAILY_Z_ENTRY` 2.4 → 2.1 (live `Z_ENTRY` 2.4 unchanged; scanner stage 6 still priced at 2.4); capital base 20 000 EUR unchanged. Goal: more trades on the two core pairs towards G5 without the margin loss of run 2 (entry 2.0). Run 4 reproducible via `INNER_WF_RUN4_RULES` + `INNER_WF_RUN4_ENGINE` | ac768ce |
+| 10 | 2026-09-27 | inner WF run 5 (server, reported): entry 2.1 turned EDP.LS/NTGY.MC from +800.49 EUR (run 4, entry 2.4, 100 % win rate) into −957 EUR net; comparison run 5b (v3.1, entry 2.4, reported): 9 trades on 2 pairs per fold, +1 329 EUR net, Sharpe ≈ 0.85-0.90 → G4 ✅, G5 ❌ (9 < 30 trades, ≈ 20 < 50 projected holdout trades) | **Daily entry `DAILY_Z_ENTRY` 2.1 → 2.4** (= live `Z_ENTRY` = runs 1/3/4; scanner stage 6 is priced at the traded entry again); scanner spec v3.1, capital base 20 000 EUR and gates **unchanged**; run 5 reproducible via `INNER_WF_RUN5_ENGINE`. **Diagnostics #10** (no scanner rule change): `scanner_diagnostics --spec v3.1` with a grid fixed in this commit before any real-data run (t½ ≤ 60 d · β (0.3, 2.5) · profit multiple 2.5 / 2.0 · combinations · control q 0.35 = v3), train-only trade projection, count-only inner-WF simulation at entry 2.4 and a train-only toxicity screen of newly admitted pairs (IS net ≤ 0 or ≥ 50 % hard stops). Real-data results: **pending server run** (snapshot only on the server). G5 arithmetic (data-free, at the reported 1.5 trades per pair-year, holdout 6.73 years): G5 needs ≥ 6.67 pairs per fold, i.e. 7 in every fold; 4 / 5 / 6 pairs → 18 / 22.5 / 27 expected trades → G5 ❌ unless the added pairs trade ≥ 2.5 / 2.0 / 1.67 times per year | commit adding this row |
 
 | Run | Scanner | Test space | Entry | Capital base | Trades | Ø net / trade | Result |
 |---|---|---|---|---|---|---|---|
@@ -204,7 +224,8 @@ docker compose --profile research run --rm bot-research python3 -m src.backtest.
 | 2 | v1 | cross-group | 2.0 | 30 000 | 11 | +30 EUR | costs 32.1 % of gross, 1 pair per fold → G5 ❌ |
 | 3 | v2 | cross-group | 2.4 | 20 000 | n/r | n/r | β relaxation without effect: stage 2 (BH, m = 153) blocks (reported; report not archived here) |
 | 4 | v3 | within-group | 2.4 | 20 000 | n/r | n/r | EDP.LS/NTGY.MC 100 % win rate, +800.49 EUR net; EDP.LS/ENEL.MI (fold 2017) −377.84 EUR, lowers the Sharpe ratio (total metrics and gates reported on the server; report not archived here) |
-| 5 | v3.1 | within-group | 2.1 | 20 000 | pending | pending | pending server run - run the full pytest suite there first (#9 was committed without a full local run, see below) |
+| 5 | v3.1 | within-group | 2.1 | 20 000 | n/r | n/r | EDP.LS/NTGY.MC −957 EUR net (run 4 at entry 2.4: +800.49 EUR, 100 % win rate) → entry back to 2.4 (#10) (reported; totals and report not archived here) |
+| 5b | v3.1 | within-group | 2.4 | 20 000 | 9 | ≈ +148 EUR (1 329 / 9) | net +1 329 EUR, Sharpe ≈ 0.85-0.90 → G4 ✅ (margin 0.05-0.10), G5 ❌ (9 trades ≈ 1.5 per pair-year, ≈ 20 projected holdout trades); EDP.LS/NTGY.MC ≈ +800 EUR ≈ 60 % of net → plan check "no pair > 40 %" ❌ (informative) (reported; report not archived here - if 5b was derived from run 4 without EDP.LS/ENEL.MI instead of run, re-run with the #10 defaults) |
 
 Assessment: #4 was fixed before any result was seen. #5 and #6 were made after seeing results of the same
 validation window 2017-2019, so every further run is another look at it and a gate pass is weaker evidence than
@@ -231,6 +252,33 @@ test_zscore_engine / test_portfolio_engine / test_daily_scanner / test_scanner_d
 test_inner_walk_forward pass, incl. the changed spec-constant and entry-threshold tests; the 16 snapshot-based
 tests (incl. the changed inner-WF and scanner-CLI tests) stop at the missing parquet engine before any assertion;
 the other test modules were not run.
+#10 returns the daily entry to 2.4 after seeing run 5 at 2.1 - again a decision after looking at the
+validation window (sixth look). Unlike #5 and #9 it goes back to the value fixed before the daily path saw data
+(live `Z_ENTRY`, runs 1/3/4), so it removes a degree of freedom instead of adding one; the pass of G4 in run 5b
+is still weak evidence. Two cautions on the reported numbers: one pair swung by ≈ 1 757 EUR for a 0.3σ change
+of the entry, so its PnL rests on a handful of trades (a 100 % win rate on 4-5 trades has a 95 % Clopper-Pearson
+lower bound of 40-48 %); and with 3 years of daily returns the standard error of an annualised Sharpe ratio near
+0.85 is ≈ √((1 + SR²/2)/3) ≈ 0.67, so G4 at 0.85-0.90 vs. 0.80 is not distinguishable from a fail.
+G5 is the binding problem and it is arithmetic, not statistics: at ≈ 1.5 trades per pair-year the target of
+4-6 pairs per fold yields 18-27 trades; G5 needs ≥ 7 pairs in every fold (or new pairs trading ≥ 2.5 / 2.0 /
+1.67 times a year for 4 / 5 / 6 pairs). The #10 grid relaxes quality for quantity by construction: t½ ≤ 60 d
+admits slower pairs (fewer round trips per year, time stop up to 120 bars, z window W = 10·t½ up to 600 bars),
+so they add less to N than their count suggests; β (0.3, 2.5) admits more asymmetric hedges; a profit multiple
+below 3 admits pairs whose target profit covers the estimated round-trip cost less than 3× (execution reality).
+q and β stability were deliberately left out (q 0.35 re-admits EDP.LS/ENEL.MI; the stability bound was relaxed
+twice). The grid and the toxicity screen are fixed in this commit, before any real-data run; a threshold chosen
+from their output is rule change #11 with its own row. If no variant reaches G5 without pairs the train-only
+screen flags, lowering G5 after the fact would be gate-shopping; the honest reading is that the within-group EUR
+universe at entry 2.4 is too sparse for the planned holdout power, and the lever is breadth (open decision:
+non-EUR utilities with FX) rather than looser tests. None of this touches the holdout (trial log N = 4).
+Test status of #10: the full suite was not run (no PyPI access in the sandboxes, snapshot only on the server).
+Sandbox run on Python 3.11 / pandas 3.0.2 with sandbox-only shims outside the repository (statsmodels `coint`
+re-implemented after statsmodels - AEG, AIC lag selection, MacKinnon p-values; parquet via pickle; yfinance
+import-only): all 65 tests of test_zscore_engine, test_portfolio_engine, test_daily_scanner,
+test_scanner_diagnostics, test_inner_walk_forward and test_daily_fetcher pass (6 new, incl. "the count-only
+simulation reproduces `inner_walk_forward` for every variant"); test_risk_engine / test_ops / test_live_sync /
+test_clean_pipeline fail only on missing polars / duckdb / app.py, unchanged vs. the baseline before #10.
+Run the full suite in Docker before the diagnostics.
 
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.

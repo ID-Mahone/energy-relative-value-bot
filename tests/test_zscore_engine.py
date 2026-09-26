@@ -80,24 +80,24 @@ def test_short_side_and_no_entry_beyond_the_stop() -> None:
 
 
 def test_daily_entry_threshold() -> None:
-    """Daily path enters at |z| ≥ 2.1 (inner WF run 5, #9; runs 1/3/4: 2.4, run 2: 2.0); live stays at 2.4."""
+    """Daily path enters at |z| ≥ 2.4 again since #10 (= live Z_ENTRY; run 5: 2.1, run 2: 2.0)."""
     config = EngineConfig()
-    assert DAILY_Z_ENTRY == 2.1 and (config.z_entry, config.z_exit, config.z_stop) == (2.1, 0.5, 3.8)
-    assert LIVE_Z_ENTRY == 2.4                                                        # live engine untouched
+    assert DAILY_Z_ENTRY == 2.4 == LIVE_Z_ENTRY                                       # live engine untouched
+    assert (config.z_entry, config.z_exit, config.z_stop) == (2.4, 0.5, 3.8)
     _, sim = _run([0, 0, 0, -2.5, -1.5, -0.4, 0, 0])                                 # |z| ≥ 2.4 → entered
     assert len(sim.trades) == 1 and sim.trades.iloc[0]["z_entry"] == pytest.approx(-2.5)
-    _, sim = _run([0, 0, 0, -2.2, -1.5, -0.4, 0, 0])                                 # band 2.1-2.4 → entered since #9
-    assert len(sim.trades) == 1 and sim.trades.iloc[0]["z_entry"] == pytest.approx(-2.2)
-    _, sim = _run([0, 0, 0, -2.05, -1.5, -0.4, 0, 0])                                # band 2.0-2.1 → no entry
+    _, sim = _run([0, 0, 0, -2.2, -1.5, -0.4, 0, 0])                                 # band 2.1-2.4 → no entry since #10
     assert sim.trades.empty
-    _, sim = _run([0, 0, 0, -2.2, -1.5, -0.4, 0, 0], EngineConfig(zscore_mode="ou", z_entry=2.4))
-    assert sim.trades.empty                                                           # runs 1/3/4 stay reproducible
+    _, sim = _run([0, 0, 0, -2.2, -1.5, -0.4, 0, 0], EngineConfig(zscore_mode="ou", z_entry=2.1))
+    assert len(sim.trades) == 1 and sim.trades.iloc[0]["z_entry"] == pytest.approx(-2.2)  # run 5 reproducible
+    _, sim = _run([0, 0, 0, -2.05, -1.5, -0.4, 0, 0], EngineConfig(zscore_mode="ou", z_entry=2.1))
+    assert sim.trades.empty                                                           # band 2.0-2.1: not at 2.1
     _, sim = _run([0, 0, 0, -2.05, -1.5, -0.4, 0, 0], EngineConfig(zscore_mode="ou", z_entry=2.0))
     assert len(sim.trades) == 1                                                       # run 2 stays reproducible
 
 
 def test_stop_loss_and_re_arm_after_exit() -> None:
-    z = [0, 0, 0, -2.6, -3.0, -3.9, -3.0, -1.5, -2.6, -1.0, -0.2, 0, 0]              # bar 7 inside ±2.1
+    z = [0, 0, 0, -2.6, -3.0, -3.9, -3.0, -1.5, -2.6, -1.0, -0.2, 0, 0]              # bar 7 inside ±2.4
     frame, sim = _run(z)
     first, second = sim.trades.iloc[0], sim.trades.iloc[1]
     assert first["reason"] == "HARD_STOP"

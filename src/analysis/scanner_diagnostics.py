@@ -21,6 +21,21 @@ without recomputing a single statistic:
 * a small pre-defined grid of threshold variants: pairs per fold and pairs selected
   in all three folds.
 
+Rule change #10 (``--spec v3.1``): the same analysis on the frozen spec v3.1 with its
+own grid ``DIAGNOSTIC_VARIANTS_V31`` (t½ ≤ 60 d, β (0.3, 2.5), profit multiple 2.5 /
+2.0 and combinations; q and β stability fixed; plus a control row), fixed before any
+real-data run of it, and the G5 question "how many trades at entry 2.4":
+
+* G5 arithmetic: pairs per fold that G5 needs at a given trade rate per pair-year;
+* trade projection per variant from train statistics only (pair-years × rate, and the
+  scanner's in-sample round trips per year at Z_entry 2.4);
+* newly admitted and displaced pairs per variant and fold (with the baseline stage
+  each new pair failed);
+* ``--simulate``: the inner walk-forward trade count N per variant at entry 2.4 (count
+  only - no PnL, Sharpe or drawdown is computed for display) and a train-only
+  toxicity screen of every newly admitted pair (in-sample net PnL and hard-stop share
+  on its own train window).
+
 Exactness: BH-adjusted p-values do not depend on q (reject ⇔ p_BH ≤ q), and stages
 1 and 3-7 only compare stored statistics with thresholds, so threshold-only changes
 are re-evaluated exactly with the scanner's own stage functions. ``--verify``
@@ -33,7 +48,8 @@ results and has to be logged in DOCUMENTATION.md §4d. Nothing here reads the ho
 
 Usage (research container)::
 
-    python3 -m src.analysis.scanner_diagnostics --save [--verify] [--top 5] [--targets 3 4 5]
+    python3 -m src.analysis.scanner_diagnostics --save [--verify] [--top 5] [--targets 3 4 5]      # #7 (v2)
+    python3 -m src.analysis.scanner_diagnostics --spec v3.1 --targets 4 5 6 7 --simulate --verify --save  # #10
 """
 
 from __future__ import annotations
@@ -44,7 +60,7 @@ import logging
 import math
 import sys
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Final
 
@@ -56,8 +72,13 @@ from src.analysis.daily_scanner import (  # stage functions reused on purpose: i
     STAGE_HALF_LIFE, STAGE_STABILITY, HoldoutAccessError, ScanReport, SelectionRules, _apply_concentration,
     _first_failure, inner_fold_windows, scan_window,
 )
+from src.backtest.inner_walk_forward import (
+    INNER_WF_CAPITAL_EUR, INNER_WF_ENGINE, GateThresholds, build_schedules, holdout_length_years,
+)
 from src.data.daily_fetcher import DailySnapshot, SnapshotIntegrityError, latest_snapshot_dir, load_snapshot
-from src.data.daily_universe import EU_UTILITY_UNIVERSE, UniverseMember
+from src.data.daily_universe import DEV_END, EU_UTILITY_UNIVERSE, UniverseMember
+from src.portfolio.portfolio_engine import BLOCK_CAPACITY, BLOCK_TICKER, PairSchedule, PortfolioConfig, PortfolioEngine
+from src.signals.zscore_engine import EngineConfig, PairModel, pair_frame_from_snapshot, simulate_pair
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +105,33 @@ DIAGNOSTIC_VARIANTS: Final[dict[str, dict[str, float]]] = {
     "t½ ≤ 60 d": {"half_life_max_days": 60.0},
     "q 0.30 + β-Stab. 40 %": {"fdr_q": 0.30, "max_beta_rel_dev": 0.40},
 }
+# Rule change #10 (27.09.2026): grid relative to the frozen spec v3.1, fixed BEFORE any real-data run of it; extend
+# only with a protocol entry. q (0.25) and β stability (45 %) stay fixed: #9 set q back to 0.25 because the pair
+# only q 0.35 admitted (EDP.LS/ENEL.MI) lost in run 4, and the β-stability bound was relaxed twice already
+# (20 → 30 → 45 %). The last row is a control, not a candidate: spec v3 (q 0.35) re-admits EDP.LS/ENEL.MI, the
+# one pair known to be toxic in the validation years, and shows whether the train-only screen would flag it.
+CONTROL_PREFIX: Final[str] = "Kontrolle"
+DIAGNOSTIC_VARIANTS_V31: Final[dict[str, dict[str, float]]] = {
+    "v3.1 (Basis)": {},
+    "t½ ≤ 60 d": {"half_life_max_days": 60.0},
+    "β (0.3, 2.5)": {"beta_min": 0.3, "beta_max": 2.5},
+    "Multiple 2.5": {"profit_multiple": 2.5},
+    "Multiple 2.0": {"profit_multiple": 2.0},
+    "t½ ≤ 60 d + β (0.3, 2.5)": {"half_life_max_days": 60.0, "beta_min": 0.3, "beta_max": 2.5},
+    "t½ ≤ 60 d + β (0.3, 2.5) + Multiple 2.5": {"half_life_max_days": 60.0, "beta_min": 0.3, "beta_max": 2.5,
+                                               "profit_multiple": 2.5},
+    f"{CONTROL_PREFIX}: q 0.35 (= v3, kein Kandidat)": {"fdr_q": 0.35},
+}
+# Realised trade rate per pair and validation year reported for run 5b (v3.1, entry 2.4): 9 trades on 2 pairs in
+# each of 3 folds = 1.5. Only used for the G5 arithmetic and the rate-based projection.
+REPORTED_TRADES_PER_PAIR_YEAR: Final[float] = 1.5
+# Train-only toxicity screen of newly admitted pairs (#10, fixed before the server run): on its own train window at
+# entry 2.4 (full costs, single pair) the pair is "toxisch" if its net PnL is ≤ 0 or at least this share of its
+# exits are hard stops. In-sample PnL of a selected pair is biased upwards, so the screen can only reject.
+IS_TOXIC_MAX_HARD_STOP_SHARE: Final[float] = 0.5
+IS_VERDICT_TOXIC: Final[str] = "toxisch"
+IS_VERDICT_CLEAN: Final[str] = "unauffällig"
+IS_VERDICT_NO_TRADES: Final[str] = "keine IS-Trades"
 
 
 # ---------------------------------------------------------------------------
@@ -344,6 +392,220 @@ def variant_grid(reports: Sequence[ScanReport],
     return pd.DataFrame(rows)
 
 
+def spec_variants(rules: SelectionRules) -> dict[str, dict[str, float]]:
+    """Pre-defined grid of a baseline: the #10 grid for the frozen spec v3.1, the #7 grid otherwise (v2)."""
+    return {k: dict(v) for k, v in (DIAGNOSTIC_VARIANTS_V31 if rules == SelectionRules() else DIAGNOSTIC_VARIANTS).items()}
+
+
+# ---------------------------------------------------------------------------
+# G5: trade counts (rule change #10)
+# ---------------------------------------------------------------------------
+def required_pairs_per_fold(rate_per_pair_year: float, holdout_years: float, *, n_folds: int = 3,
+                            thresholds: GateThresholds | None = None) -> float:
+    """Pairs per fold (the same in every fold) that G5 needs at ``rate_per_pair_year`` trades per pair and year.
+
+    G5a: k·n_folds·rate ≥ ``g5_min_trades``; G5b (annual trade rate k·rate scaled to the holdout):
+    k·rate·holdout_years ≥ ``g5_min_projected_holdout_trades``. Returns the binding (larger) value, unrounded.
+
+    Raises:
+        ValueError: for a non-positive rate, fold count or holdout length.
+    """
+    thresholds = thresholds or GateThresholds()
+    if not (rate_per_pair_year > 0 and n_folds > 0 and holdout_years > 0):
+        raise ValueError(f"Rate, Fold-Zahl und Holdout-Länge müssen > 0 sein, erhalten "
+                         f"{rate_per_pair_year} / {n_folds} / {holdout_years}.")
+    return max(thresholds.g5_min_trades / (n_folds * rate_per_pair_year),
+               thresholds.g5_min_projected_holdout_trades / (holdout_years * rate_per_pair_year))
+
+
+def g5_arithmetic(rate_per_pair_year: float, holdout_years: float, *, pair_counts: Sequence[int] = (2, 3, 4, 5, 6, 7),
+                  n_folds: int = 3, thresholds: GateThresholds | None = None) -> pd.DataFrame:
+    """Expected trades and G5 verdict for k pairs in every fold at a constant trade rate (no data used).
+
+    ``nötige_rate`` is the trade rate per pair-year that k pairs would need to pass G5.
+    """
+    thresholds = thresholds or GateThresholds()
+    rows: list[dict[str, Any]] = []
+    for k in pair_counts:
+        expected = k * n_folds * rate_per_pair_year
+        holdout = k * rate_per_pair_year * holdout_years
+        rows.append({"paare_je_fold": k, "N_erwartet": round(expected, 1), "holdout_erwartet": round(holdout, 1),
+                     "nötige_rate": round(required_pairs_per_fold(1.0, holdout_years, n_folds=n_folds,
+                                                                  thresholds=thresholds) / k, 2),
+                     "G5": bool(expected >= thresholds.g5_min_trades
+                                and holdout >= thresholds.g5_min_projected_holdout_trades)})
+    return pd.DataFrame(rows)
+
+
+def _selected_rows(report: ScanReport, rules: SelectionRules) -> list[dict[str, Any]]:
+    """Pair records selected under ``rules`` (threshold re-evaluation of the report)."""
+    frame = reevaluate(report, rules)
+    if frame.empty or "stage" not in frame:
+        return []
+    return frame[frame["stage"] == SELECTED].to_dict("records")
+
+
+def trade_projection(reports: Sequence[ScanReport], variants: Mapping[str, Mapping[str, float]], *,
+                     holdout_years: float, rate_per_pair_year: float = REPORTED_TRADES_PER_PAIR_YEAR,
+                     thresholds: GateThresholds | None = None) -> pd.DataFrame:
+    """Pairs per fold and projected trades per variant from train statistics only (no validation prices).
+
+    ``N_rate`` = pair-years × ``rate_per_pair_year`` (realised rate of run 5b); ``N_IS`` = sum over folds and
+    selected pairs of the scanner's in-sample round trips per year at Z_entry 2.4 (native OU z on the train
+    residual, no time stop, no re-arm, no costs - an optimistic frequency proxy). Each fold trades one year.
+    ``holdout_*`` scales the annual rate to ``holdout_years`` exactly like G5.
+    """
+    thresholds = thresholds or GateThresholds()
+    n_folds = max(len(reports), 1)
+
+    def g5(n: float) -> bool:
+        return bool(n >= thresholds.g5_min_trades
+                    and n / n_folds * holdout_years >= thresholds.g5_min_projected_holdout_trades)
+
+    rows: list[dict[str, Any]] = []
+    for name, changes in variants.items():
+        chosen = [_selected_rows(r, variant_rules(r.rules, changes)) for r in reports]
+        pair_years = sum(len(c) for c in chosen)
+        n_rate = pair_years * rate_per_pair_year
+        is_rates = [_num(row.get("is_trades_per_year")) for c in chosen for row in c]
+        n_is = float(sum(v for v in is_rates if math.isfinite(v)))
+        rows.append({"variante": name, **{str(fold_year(r)): len(c) for r, c in zip(reports, chosen, strict=True)},
+                     "paar_jahre": pair_years, "N_rate": round(n_rate, 1),
+                     "holdout_rate": round(n_rate / n_folds * holdout_years, 1), "G5_rate": g5(n_rate),
+                     "N_IS": round(n_is, 1), "holdout_IS": round(n_is / n_folds * holdout_years, 1),
+                     "G5_IS": g5(n_is)})
+    return pd.DataFrame(rows)
+
+
+def admitted_pairs_table(reports: Sequence[ScanReport], variants: Mapping[str, Mapping[str, float]]) -> pd.DataFrame:
+    """Per variant and fold: pairs selected beyond the baseline and baseline pairs pushed out at stage 7.
+
+    ``basis`` names the baseline stage(s) a new pair failed (``7 Ticker-Limit`` if it passed stages 1-6 but lost
+    the ticker slot); for a displaced pair it is the stage that now rejects it.
+    """
+    rows: list[dict[str, Any]] = []
+    for name, changes in variants.items():
+        if not changes:
+            continue
+        for report in reports:
+            base = set(selected_pairs(report, report.rules))
+            frame = reevaluate(report, variant_rules(report.rules, changes))
+            if frame.empty or "stage" not in frame:
+                continue
+            records = {rec["pair"]: rec for rec in frame.to_dict("records")}
+            chosen = {p for p, rec in records.items() if rec["stage"] == SELECTED}
+            for status, pairs in (("neu", sorted(chosen - base)), ("verdrängt", sorted(base - chosen))):
+                for pair in pairs:
+                    rec = records[pair]
+                    if status == "neu":
+                        gaps = stage_gaps(rec, report.rules)
+                        basis = "; ".join(g.describe() for g in gaps) or "7 Ticker-Limit"
+                    else:
+                        basis = f"{rec['stage']}: {rec.get('reason', '')}"
+                    rows.append({
+                        "variante": name, "fold": fold_year(report), "pair": pair, "status": status,
+                        "abh~hedge": f"{rec.get('dependent')}~{rec.get('hedge_leg')}",
+                        "BH_p": _num(rec.get("eg_p_bh")), "β": _num(rec.get("beta")),
+                        "β_dev": _num(rec.get("beta_max_rel_dev")), "t½_d": _num(rec.get("half_life_days")),
+                        "ratio": _num(rec.get("profit_cost_ratio")), "IS_trades/J": _num(rec.get("is_trades_per_year")),
+                        "basis": basis,
+                    })
+    columns = ["variante", "fold", "pair", "status", "abh~hedge", "BH_p", "β", "β_dev", "t½_d", "ratio",
+               "IS_trades/J", "basis"]
+    return pd.DataFrame(rows, columns=columns)
+
+
+def simulate_trade_counts(snapshot: DailySnapshot, reports: Sequence[ScanReport],
+                          variants: Mapping[str, Mapping[str, float]], *, holdout_years: float,
+                          engine: EngineConfig | None = None, capital_eur: float = INNER_WF_CAPITAL_EUR,
+                          thresholds: GateThresholds | None = None) -> tuple[pd.DataFrame, dict[str, dict[str, int]]]:
+    """Trade count N of the inner walk-forward per variant - counts only, no PnL, Sharpe or drawdown is reported.
+
+    Reuses the fold scan reports (threshold re-evaluation instead of new scans) and builds the schedules exactly
+    like :func:`src.backtest.inner_walk_forward.run_inner_walk_forward`, whose ``n_trades`` the baseline row
+    reproduces. The counts use prices of the validation years (dev window; frames end at DEV_END, never the
+    holdout) and are the G5 input only.
+
+    Returns:
+        ``(table, trades per pair key and variant)``.
+    """
+    engine = engine or INNER_WF_ENGINE
+    thresholds = thresholds or GateThresholds()
+    config = PortfolioConfig(initial_capital_eur=capital_eur, engine=engine)
+    years = [fold_year(r) for r in reports]
+    n_years = max(len(years), 1)
+    rows: list[dict[str, Any]] = []
+    per_pair: dict[str, dict[str, int]] = {}
+    for name, changes in variants.items():
+        schedules: list[PairSchedule] = []
+        per_fold: list[int] = []
+        for report, year in zip(reports, years, strict=True):
+            models = [PairModel.from_scan_row(row) for row in _selected_rows(report, variant_rules(report.rules, changes))]
+            per_fold.append(len(models))
+            schedules += build_schedules(snapshot, models, pd.Timestamp(f"{year}-01-01"), pd.Timestamp(f"{year}-12-31"),
+                                         str(year))
+        result = PortfolioEngine(schedules, config).run(pd.Timestamp(f"{min(years)}-01-01"), DEV_END)
+        trades, blocked = result.trades, result.blocked
+        n = int(len(trades))
+        holdout = n / n_years * holdout_years
+        pair_years = sum(per_fold)
+        per_pair[name] = ({str(k): int(v) for k, v in trades.groupby("pair_key").size().items()} if n else {})
+        rows.append({
+            "variante": name, **{str(y): k for y, k in zip(years, per_fold, strict=True)}, "paar_jahre": pair_years,
+            "N_sim": n, "N/Jahr": round(n / n_years, 2),
+            "N/Paar-Jahr": round(n / pair_years, 2) if pair_years else math.nan,
+            "holdout_sim": round(holdout, 1),
+            "G5_sim": bool(n >= thresholds.g5_min_trades and holdout >= thresholds.g5_min_projected_holdout_trades),
+            "signal_tage": int(result.entry_signals),
+            "block_kapazität": int((blocked["reason"] == BLOCK_CAPACITY).sum()) if not blocked.empty else 0,
+            "block_ticker": int((blocked["reason"] == BLOCK_TICKER).sum()) if not blocked.empty else 0,
+        })
+    return pd.DataFrame(rows), per_pair
+
+
+def is_screen(snapshot: DailySnapshot, reports: Sequence[ScanReport], variants: Mapping[str, Mapping[str, float]],
+              *, engine: EngineConfig | None = None) -> pd.DataFrame:
+    """Train-only toxicity screen of every pair a variant selects beyond the baseline.
+
+    The pair is simulated with its frozen train model on its own train window (data end = train end; entry 2.4,
+    full costs, single pair, no portfolio limits). ``IS_z_bars`` counts the bars with a valid rolling z (the
+    warm-up of W = 10·t½ bars shortens the in-sample evidence of slow pairs). Verdict: ``toxisch`` if the IS net
+    PnL is ≤ 0 or the hard-stop share ≥ ``IS_TOXIC_MAX_HARD_STOP_SHARE``. In-sample PnL of a selected pair is
+    biased upwards (selection on the same data): a pair that loses even in-sample is toxic, a pair that wins
+    in-sample is not validated.
+    """
+    engine = engine or INNER_WF_ENGINE
+    cache: dict[tuple[int, str], dict[str, Any]] = {}
+    rows: list[dict[str, Any]] = []
+    for name, changes in variants.items():
+        if not changes:
+            continue
+        for report in reports:
+            base = set(selected_pairs(report, report.rules))
+            for row in _selected_rows(report, variant_rules(report.rules, changes)):
+                if row["pair"] in base:
+                    continue
+                key = (fold_year(report), str(row["pair"]))
+                if key not in cache:
+                    model = PairModel.from_scan_row(row)
+                    frame = pair_frame_from_snapshot(snapshot, model, start=report.window[0], end=report.window[1])
+                    sim = simulate_pair(frame, model, engine)
+                    trades = sim.trades
+                    n = int(len(trades))
+                    net = float(trades["net_pnl"].sum()) if n else 0.0
+                    stops = int((trades["reason"] == "HARD_STOP").sum()) if n else 0
+                    share = stops / n if n else math.nan
+                    verdict = (IS_VERDICT_NO_TRADES if n == 0 else IS_VERDICT_TOXIC
+                               if net <= 0 or share >= IS_TOXIC_MAX_HARD_STOP_SHARE else IS_VERDICT_CLEAN)
+                    cache[key] = {"abh~hedge": model.pair_id, "IS_z_bars": int(sim.signals["z"].notna().sum()),
+                                  "IS_trades": n, "IS_netto_eur": round(net, 2), "IS_hard_stops": stops,
+                                  "IS_hs_anteil": round(share, 3) if n else math.nan, "IS_urteil": verdict}
+                rows.append({"variante": name, "fold": key[0], "pair": key[1], **cache[key]})
+    columns = ["variante", "fold", "pair", "abh~hedge", "IS_z_bars", "IS_trades", "IS_netto_eur", "IS_hard_stops",
+               "IS_hs_anteil", "IS_urteil"]
+    return pd.DataFrame(rows, columns=columns)
+
+
 # ---------------------------------------------------------------------------
 # Driver
 # ---------------------------------------------------------------------------
@@ -360,18 +622,33 @@ class FoldDiagnostics:
 
 @dataclass(slots=True)
 class ScannerDiagnostics:
-    """Diagnostics over all inner folds."""
+    """Diagnostics over all inner folds (``simulation`` / ``is_screen`` only with ``simulate=True``)."""
 
     rules: SelectionRules
     targets: tuple[int, ...]
     folds: list[FoldDiagnostics]
     summary: pd.DataFrame
     grid: pd.DataFrame
+    variants: dict[str, dict[str, float]] = field(default_factory=lambda: {k: dict(v) for k, v in
+                                                                             DIAGNOSTIC_VARIANTS.items()})
+    holdout_years: float = math.nan
+    rate_per_pair_year: float = REPORTED_TRADES_PER_PAIR_YEAR
+    g5: pd.DataFrame = field(default_factory=pd.DataFrame)
+    projection: pd.DataFrame = field(default_factory=pd.DataFrame)
+    admitted: pd.DataFrame = field(default_factory=pd.DataFrame)
+    simulation: pd.DataFrame | None = None
+    trades_per_pair: dict[str, dict[str, int]] | None = None
+    is_screen: pd.DataFrame | None = None
     verification: list[str] | None = None
 
 
-def diagnose(reports: Sequence[ScanReport], *, top: int = 5, targets: Sequence[int] = (3, 4, 5)) -> ScannerDiagnostics:
-    """Near misses, unlock thresholds, cross-fold summary and variant grid from existing scan reports.
+def diagnose(reports: Sequence[ScanReport], *, top: int = 5, targets: Sequence[int] = (3, 4, 5),
+             variants: Mapping[str, Mapping[str, float]] | None = None, holdout_years: float = math.nan,
+             rate_per_pair_year: float = REPORTED_TRADES_PER_PAIR_YEAR) -> ScannerDiagnostics:
+    """Near misses, unlock thresholds, cross-fold summary, variant grid and trade projection from scan reports.
+
+    ``variants`` defaults to the pre-defined grid of the reports' baseline (:func:`spec_variants`). The G5
+    arithmetic and the holdout projections need ``holdout_years`` (NaN: G5 table empty, projections NaN).
 
     Raises:
         ValueError: if the reports were produced with different rules.
@@ -381,18 +658,28 @@ def diagnose(reports: Sequence[ScanReport], *, top: int = 5, targets: Sequence[i
     if any(r.rules != reports[0].rules for r in reports):
         raise ValueError("Alle Folds müssen mit denselben Regeln gescannt sein.")
     targets = tuple(sorted(set(int(k) for k in targets)))
+    grid_variants = {k: dict(v) for k, v in variants.items()} if variants is not None else spec_variants(reports[0].rules)
     folds = [FoldDiagnostics(year=fold_year(r), report=r, selected=selected_pairs(r, r.rules),
                              near_misses=near_miss_table(r, top), unlock=unlock_table(r, targets)) for r in reports]
-    return ScannerDiagnostics(rules=reports[0].rules, targets=targets, folds=folds,
-                              summary=cross_fold_summary(reports, [f.unlock for f in folds], targets),
-                              grid=variant_grid(reports))
+    has_holdout = math.isfinite(holdout_years) and holdout_years > 0
+    return ScannerDiagnostics(
+        rules=reports[0].rules, targets=targets, folds=folds,
+        summary=cross_fold_summary(reports, [f.unlock for f in folds], targets),
+        grid=variant_grid(reports, grid_variants), variants=grid_variants, holdout_years=holdout_years,
+        rate_per_pair_year=rate_per_pair_year,
+        g5=(g5_arithmetic(rate_per_pair_year, holdout_years, n_folds=len(reports)) if has_holdout
+            else pd.DataFrame()),
+        projection=trade_projection(reports, grid_variants, holdout_years=holdout_years,
+                                    rate_per_pair_year=rate_per_pair_year),
+        admitted=admitted_pairs_table(reports, grid_variants),
+    )
 
 
 def verify_grid(snapshot: DailySnapshot, diagnostics: ScannerDiagnostics,
                 universe: Sequence[UniverseMember]) -> list[str]:
     """Re-run the full scanner for every grid variant and fold; returns mismatches (empty = exact)."""
     mismatches: list[str] = []
-    for name, changes in DIAGNOSTIC_VARIANTS.items():
+    for name, changes in diagnostics.variants.items():
         for fold in diagnostics.folds:
             rules = variant_rules(diagnostics.rules, changes)
             start, end = fold.report.window
@@ -405,17 +692,29 @@ def verify_grid(snapshot: DailySnapshot, diagnostics: ScannerDiagnostics,
 
 def run_diagnostics(snapshot: DailySnapshot, *, universe: Sequence[UniverseMember] = EU_UTILITY_UNIVERSE,
                     rules: SelectionRules | None = None, top: int = 5, targets: Sequence[int] = (3, 4, 5),
-                    verify: bool = False) -> ScannerDiagnostics:
+                    verify: bool = False, simulate: bool = False,
+                    variants: Mapping[str, Mapping[str, float]] | None = None,
+                    rate_per_pair_year: float = REPORTED_TRADES_PER_PAIR_YEAR,
+                    engine: EngineConfig | None = None) -> ScannerDiagnostics:
     """Scan the three inner train windows with ``rules`` (default: spec v2 = baseline of #7) and diagnose.
+
+    With ``simulate`` the inner walk-forward trade count per variant (``engine``, default ``INNER_WF_ENGINE`` =
+    entry 2.4) and the train-only toxicity screen of newly admitted pairs are added.
 
     Raises:
         HoldoutAccessError: if a fold window reaches into the holdout (cannot happen for the inner folds).
     """
     rules = rules or SCANNER_SPEC_V2_RULES
     reports = [scan_window(snapshot, start, end, universe=universe, rules=rules) for start, end in inner_fold_windows()[:3]]
-    result = diagnose(reports, top=top, targets=targets)
+    holdout_years = holdout_length_years(snapshot)
+    result = diagnose(reports, top=top, targets=targets, variants=variants, holdout_years=holdout_years,
+                      rate_per_pair_year=rate_per_pair_year)
     if verify:
         result.verification = verify_grid(snapshot, result, universe)
+    if simulate:
+        result.simulation, result.trades_per_pair = simulate_trade_counts(
+            snapshot, reports, result.variants, holdout_years=holdout_years, engine=engine)
+        result.is_screen = is_screen(snapshot, reports, result.variants, engine=engine)
     return result
 
 
@@ -468,7 +767,45 @@ def print_diagnostics(result: ScannerDiagnostics) -> None:
     if result.verification is not None:
         print("\n✅ Verifikation: volle Scanner-Läufe = Nachrechnung" if not result.verification
               else "\n❌ Verifikation fehlgeschlagen:\n  " + "\n  ".join(result.verification))
+    _print_trade_sections(result)
     print(LINE)
+
+
+def _print_trade_sections(result: ScannerDiagnostics) -> None:
+    """G5 arithmetic, trade projection, admitted pairs and (with ``--simulate``) trade counts and IS screen."""
+    thresholds = GateThresholds()
+    rate = result.rate_per_pair_year
+    print("\n" + LINE)
+    print(f"📐 G5-Arithmetik (keine Daten): ≥ {thresholds.g5_min_trades} Trades in {len(result.folds)} Jahren und "
+          f"≥ {thresholds.g5_min_projected_holdout_trades:.0f} erwartete Holdout-Trades "
+          f"(Holdout {result.holdout_years:.2f} J.) bei {rate:g} Trades je Paar-Jahr")
+    if result.g5.empty:
+        print("  (Holdout-Länge 0 oder unbekannt: Snapshot endet vor dem Holdout)")
+    else:
+        need = required_pairs_per_fold(rate, result.holdout_years, n_folds=len(result.folds))
+        print(f"  nötig: {need:.2f} Paare je Fold (≥ {math.ceil(need - 1e-9)} bei gleicher Zahl in allen Folds); "
+              "nötige_rate = Trades je Paar-Jahr, die k Paare für G5 bräuchten")
+        print(result.g5.to_string(index=False))
+    print("\n📈 Trade-Projektion je Variante (nur Train-Statistiken; N_rate = Paar-Jahre × Rate, N_IS = Σ IS-Round-"
+          "Trips/Jahr bei Z 2.4, optimistisch)")
+    print(result.projection.to_string(index=False) if not result.projection.empty else "  (keine)")
+    print("\n🆕 Neu zugelassene / verdrängte Paare je Variante (basis = Stufe, an der das Paar in der Basis scheitert)")
+    admitted = result.admitted.copy()
+    if admitted.empty:
+        print("  (keine)")
+    else:
+        admitted["BH_p"] = [_p_text(_num(v)) for v in admitted["BH_p"]]
+        for column, digits in (("β", 3), ("β_dev", 3), ("t½_d", 1), ("ratio", 2), ("IS_trades/J", 2)):
+            admitted[column] = pd.to_numeric(admitted[column], errors="coerce").round(digits)
+        print(admitted.to_string(index=False))
+    if result.simulation is not None:
+        print("\n🎲 Simulierte Trade-Anzahl im inneren WF je Variante (nur Anzahl - kein PnL, keine Sharpe; "
+              "Portfolio-Regeln wie inner_walk_forward)")
+        print(result.simulation.to_string(index=False))
+    if result.is_screen is not None:
+        print(f"\n🧫 Train-only-Screen neu zugelassener Paare (eigenes Train-Fenster, Entry 2.4, volle Kosten; "
+              f"toxisch = IS netto ≤ 0 oder Hard-Stop-Anteil ≥ {IS_TOXIC_MAX_HARD_STOP_SHARE:.0%})")
+        print(result.is_screen.to_string(index=False) if not result.is_screen.empty else "  (keine neuen Paare)")
 
 
 def _records(frame: pd.DataFrame) -> list[dict[str, Any]]:
@@ -479,11 +816,17 @@ def to_json_dict(result: ScannerDiagnostics) -> dict[str, Any]:
     """JSON-serialisable diagnostics (NaN → null)."""
     return {
         "spec_version": spec_label(result.rules), "rules": asdict(result.rules), "targets": list(result.targets),
-        "variants": DIAGNOSTIC_VARIANTS,
+        "variants": result.variants,
         "folds": [{"year": f.year, "train_window": [str(f.report.window[0].date()), str(f.report.window[1].date())],
                    "selected": f.selected, "near_misses": _records(f.near_misses), "unlock": _records(f.unlock)}
                   for f in result.folds],
         "summary": _records(result.summary), "grid": _records(result.grid), "verification": result.verification,
+        "holdout_years": result.holdout_years if math.isfinite(result.holdout_years) else None,
+        "rate_per_pair_year": result.rate_per_pair_year, "g5_arithmetic": _records(result.g5),
+        "trade_projection": _records(result.projection), "admitted_pairs": _records(result.admitted),
+        "simulation": None if result.simulation is None else _records(result.simulation),
+        "trades_per_pair": result.trades_per_pair,
+        "is_screen": None if result.is_screen is None else _records(result.is_screen),
     }
 
 
@@ -494,14 +837,37 @@ def _positive_int(value: str) -> int:
     return number
 
 
+SPEC_BASELINES: Final[dict[str, SelectionRules]] = {"v2": SCANNER_SPEC_V2_RULES, "v3.1": SelectionRules()}
+
+
+def _positive_float(value: str) -> float:
+    number = float(value)
+    if not (math.isfinite(number) and number > 0):
+        raise argparse.ArgumentTypeError(f"muss > 0 sein, erhalten {value}")
+    return number
+
+
+def diagnostics_filename(rules: SelectionRules) -> str:
+    """JSON name: v2 keeps the #7 name, every other baseline carries its spec tag (v3.1 has the same q as v2)."""
+    variant = f"{'within' if rules.within_group_only else 'cross'}_{rules.eg_pvalue_mode}_q{rules.fdr_q:g}"
+    tag = next((f"{name}_" for name, spec in SPEC_BASELINES.items() if spec == rules and name != "v2"), "")
+    return f"scanner_diagnostics_{tag}{variant}.json"
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entry point (spec v2 = baseline of diagnostics #7, within-group, three inner folds)."""
+    """CLI entry point (default: spec v2 = baseline of diagnostics #7; ``--spec v3.1`` = diagnostics #10)."""
     parser = argparse.ArgumentParser(description="Near-miss diagnostics of the daily scanner (dev window only).")
     parser.add_argument("--snapshot", type=Path, default=None, help="Snapshot-Verzeichnis (Default: neuester)")
+    parser.add_argument("--spec", choices=tuple(SPEC_BASELINES), default="v2",
+                        help="Basis-Spezifikation: v2 (#7, Default) oder v3.1 (#10, eigenes Varianten-Grid)")
     parser.add_argument("--top", type=_positive_int, default=5, help="Knapp gescheiterte Paare je Fold (Default 5)")
     parser.add_argument("--targets", type=_positive_int, nargs="+", default=[3, 4, 5],
                         help="Ziel-Paarzahlen je Fold für die Freischalt-Analyse (Default 3 4 5)")
     parser.add_argument("--verify", action="store_true", help="Varianten zusätzlich mit vollen Scanner-Läufen prüfen")
+    parser.add_argument("--simulate", action="store_true",
+                        help="Trade-Anzahl je Variante im inneren WF (Entry 2.4, nur Anzahl) + Train-only-Screen")
+    parser.add_argument("--rate", type=_positive_float, default=REPORTED_TRADES_PER_PAIR_YEAR,
+                        help=f"Trades je Paar-Jahr für G5-Arithmetik/Projektion (Default {REPORTED_TRADES_PER_PAIR_YEAR:g})")
     parser.add_argument("--save", action="store_true", help="Diagnose als JSON im Snapshot-Verzeichnis ablegen")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -511,15 +877,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         logger.error("❌ %s", exc)
         return 3
     try:
-        result = run_diagnostics(snapshot, top=args.top, targets=args.targets, verify=args.verify)
+        result = run_diagnostics(snapshot, rules=SPEC_BASELINES[args.spec], top=args.top, targets=args.targets,
+                                 verify=args.verify, simulate=args.simulate, rate_per_pair_year=args.rate)
     except (HoldoutAccessError, ValueError) as exc:
         logger.error("🛑 %s", exc)
         return 2
     print_diagnostics(result)
     if args.save:
-        rules = result.rules
-        variant = f"{'within' if rules.within_group_only else 'cross'}_{rules.eg_pvalue_mode}_q{rules.fdr_q:g}"
-        path = snapshot.directory / f"scanner_diagnostics_{variant}.json"
+        path = snapshot.directory / diagnostics_filename(result.rules)
         path.write_text(json.dumps(to_json_dict(result), indent=2, ensure_ascii=False), encoding="utf-8")
         logger.info("💾 Diagnose gespeichert: %s", path)
     return 4 if result.verification else 0

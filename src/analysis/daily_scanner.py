@@ -49,9 +49,9 @@ Stage 6  Economic viability: target profit per trade
          1e4·σ_eq·(Z_entry - Z_exit)/(1 + β) [bps of gross exposure] must be
          ≥ 3 × cost basis, where the cost basis is max(8 bps hurdle, estimated
          round-trip cost = Corwin-Schultz pair spread + commission + borrow fee).
-         Z_entry is the live ``src.config.Z_ENTRY`` (2.4), not the daily
-         ``DAILY_Z_ENTRY`` (2.1 since #9): at a 2.1 entry the target profit is
-         (2.1 - 0.5)/(2.4 - 0.5) ≈ 84 % of the stage-6 figure.
+         Z_entry is the live ``src.config.Z_ENTRY`` (2.4); the daily
+         ``DAILY_Z_ENTRY`` equals it again since #10 (run 5 entered at 2.1,
+         i.e. at (2.1 - 0.5)/(2.4 - 0.5) ≈ 84 % of the stage-6 figure).
 Stage 7  Concentration: at most 2 selected pairs per ticker (greedy by p).
 
 Nothing here reads data after ``DEV_END``: the window is validated and the
