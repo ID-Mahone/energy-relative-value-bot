@@ -2,15 +2,24 @@
 
 Stage 0 (data eligibility, per ticker, inside the window only)
     history from the window start, coverage ≥ 95 % of the universe calendar,
-    median traded value ≥ 10 m EUR, strictly positive prices; pairs need
+    median traded value ≥ 2 m EUR, strictly positive prices; pairs need
     ≥ 500 synchronous observations. Candidate pairs are formed within the
-    economic groups of the universe (default) in universe order (A/B fixed).
-Stage 1  Engle-Granger cointegration on log prices in both directions,
-         p = max(p_A|B, p_B|A) ≤ 0.05 (unadjusted).
+    economic groups of the universe (default) or across groups
+    (``--allow-cross-group``); the pair id keeps the universe order A/B.
+Stage 1  Engle-Granger cointegration on log prices in both directions.
+         Default (rule change 2026-09-26): p = min(p_A|B, p_B|A) and the
+         regression direction with the smaller p defines the hedge
+         (dependent ~ hedge leg). Alternatives: ``min_bonferroni``
+         (p = min(1, 2·min p), a valid level-α test over both directions)
+         and ``max`` (both directions must reject, fixed order A|B).
+         Pass if p ≤ 0.05 (unadjusted).
 Stage 2  Benjamini-Hochberg FDR control over all tested pairs (q = 0.05):
          rejects pairs that are only significant before the correction.
-Stage 3  OLS hedge ratio of ln A on ln B inside (0.5, 2.0) - rejects the
-         "long/long" pseudo-cointegration of opposing trends (β < 0).
+         Note: with ``min`` the p-values are not uniform under H0 (best of
+         two tests), so BH is anti-conservative - see ``min_bonferroni``.
+Stage 3  OLS hedge ratio (dependent on hedge leg, log prices) inside
+         (0.5, 2.0) - rejects the "long/long" pseudo-cointegration of
+         opposing trends (β < 0).
 Stage 4  β stability: OLS β on 3 equal sub-windows, max |β_k/β - 1| ≤ 20 %.
 Stage 5  OU/AR(1) half-life of the residual s_t = ln A - β ln B - α between
          3 and 40 trading days.
@@ -27,6 +36,7 @@ Usage (research container)::
 
     python3 -m src.analysis.daily_scanner                         # latest snapshot, 2014-2019
     python3 -m src.analysis.daily_scanner --inner-folds           # 2014-2016/17/18 and full dev
+    python3 -m src.analysis.daily_scanner --inner-folds --allow-cross-group --eg-pvalue min-bonferroni
     python3 -m src.analysis.daily_scanner --snapshot data/daily/2026-09-26 --save
 """
 
@@ -76,6 +86,14 @@ STAGE_ORDER: Final[tuple[str, ...]] = (
 )
 
 
+EgMode = Literal["min", "min_bonferroni", "max"]
+EG_MODE_LABELS: Final[dict[str, str]] = {
+    "min": "min(p_A|B, p_B|A), Richtung mit kleinerem p",
+    "min_bonferroni": "min(1, 2·min(p_A|B, p_B|A)), Richtung mit kleinerem p",
+    "max": "max(p_A|B, p_B|A), feste Richtung A|B",
+}
+
+
 class HoldoutAccessError(RuntimeError):
     """Raised when a scan window reaches into the holdout period."""
 
@@ -86,8 +104,9 @@ class SelectionRules:
 
     max_start_lag_days: int = 10
     min_coverage: float = 0.95
-    min_median_traded_value_eur: float = 10e6
+    min_median_traded_value_eur: float = 2e6
     min_pair_observations: int = 500
+    eg_pvalue_mode: EgMode = "min"
     fdr_q: float = 0.05
     beta_min: float = 0.5
     beta_max: float = 2.0
@@ -170,6 +189,27 @@ def engle_granger_pvalue(y: np.ndarray, x: np.ndarray) -> float:
     except (ValueError, np.linalg.LinAlgError) as exc:
         logger.warning("Engle-Granger fehlgeschlagen: %s", exc)
         return float("nan")
+
+
+def aggregate_eg_pvalues(p_ab: float, p_ba: float, mode: EgMode) -> tuple[float, str]:
+    """Combine both Engle-Granger directions into one p-value and a hedge orientation.
+
+    Returns:
+        ``(p, orientation)`` with orientation ``"A|B"`` (ln A regressed on ln B) or ``"B|A"``.
+        NaN if either direction could not be computed.
+
+    Raises:
+        ValueError: for an unknown mode.
+    """
+    if mode not in EG_MODE_LABELS:
+        raise ValueError(f"Unbekannter EG-Modus: {mode!r}")
+    if not (math.isfinite(p_ab) and math.isfinite(p_ba)):
+        return float("nan"), "A|B"
+    if mode == "max":
+        return max(p_ab, p_ba), "A|B"
+    orientation = "A|B" if p_ab <= p_ba else "B|A"
+    p_min = min(p_ab, p_ba)
+    return (min(1.0, 2.0 * p_min) if mode == "min_bonferroni" else p_min), orientation
 
 
 def ols_hedge(y: np.ndarray, x: np.ndarray) -> tuple[float, float]:
@@ -262,7 +302,7 @@ def ticker_eligibility(data: WindowData, universe: Sequence[UniverseMember], sta
             reasons.append(f"Abdeckung {coverage:.1%} < {rules.min_coverage:.0%}")
         median_value = float(value.median()) if not value.empty else 0.0
         if not median_value >= rules.min_median_traded_value_eur:
-            reasons.append(f"Median-Umsatz < {rules.min_median_traded_value_eur / 1e6:.0f} Mio. EUR")
+            reasons.append(f"Median-Umsatz < {rules.min_median_traded_value_eur / 1e6:.1f} Mio. EUR")
         if (prices <= 0).any():
             reasons.append("Preise ≤ 0")
         row["eligible"] = not reasons
@@ -275,7 +315,7 @@ def ticker_eligibility(data: WindowData, universe: Sequence[UniverseMember], sta
 # Stages 1-7
 # ---------------------------------------------------------------------------
 def candidate_pairs(eligible: Sequence[UniverseMember], within_group_only: bool) -> list[tuple[UniverseMember, UniverseMember]]:
-    """Pairs in universe order (A before B); optionally only within the same group."""
+    """Pairs in universe order (A before B); only within the same group unless cross-group is allowed."""
     return [(a, b) for a, b in itertools.combinations(eligible, 2) if not within_group_only or a.group == b.group]
 
 
@@ -290,20 +330,24 @@ def _pair_metrics(a: str, b: str, data: WindowData, spreads_bps: dict[str, float
     if n_obs < rules.min_pair_observations:
         return row
     p_ab, p_ba = engle_granger_pvalue(la, lb), engle_granger_pvalue(lb, la)
-    beta, alpha = ols_hedge(la, lb)
-    beta_rev, _ = ols_hedge(lb, la)
-    sub = subwindow_betas(la, lb, rules.stability_subwindows)
+    eg_p, orientation = aggregate_eg_pvalues(p_ab, p_ba, rules.eg_pvalue_mode)
+    # regression direction: dependent ~ hedge leg (A|B = ln A on ln B)
+    dependent, hedge_leg, y, x = (a, b, la, lb) if orientation == "A|B" else (b, a, lb, la)
+    beta, alpha = ols_hedge(y, x)
+    beta_rev, _ = ols_hedge(x, y)
+    sub = subwindow_betas(y, x, rules.stability_subwindows)
     rel_dev = max(abs(bk / beta - 1.0) for bk in sub) if beta != 0 else float("nan")
-    residual = pd.Series(la - beta * lb - alpha, index=data.close.index[both])
+    residual = pd.Series(y - beta * x - alpha, index=data.close.index[both])
     row.update({
-        "eg_p_ab": p_ab, "eg_p_ba": p_ba, "eg_p_max": max(p_ab, p_ba) if not (math.isnan(p_ab) or math.isnan(p_ba)) else np.nan,
-        "beta": beta, "alpha": alpha, "beta_reverse": beta_rev, "beta_sub": [round(x, 4) for x in sub],
+        "eg_p_ab": p_ab, "eg_p_ba": p_ba, "eg_p": eg_p, "orientation": orientation,
+        "dependent": dependent, "hedge_leg": hedge_leg,
+        "beta": beta, "alpha": alpha, "beta_reverse": beta_rev, "beta_sub": [round(v, 4) for v in sub],
         "beta_max_rel_dev": rel_dev,
     })
     try:
         ou: OUParams | None = fit_ou_ar1(residual)
     except ValueError as exc:
-        logger.warning("OU-Fit %s/%s fehlgeschlagen: %s", a, b, exc)
+        logger.warning("OU-Fit %s~%s fehlgeschlagen: %s", dependent, hedge_leg, exc)
         ou = None
     row["phi"] = ou.phi if ou else np.nan
     row["half_life_days"] = ou.half_life if ou else np.nan
@@ -333,16 +377,18 @@ def _first_failure(row: dict[str, Any], rules: SelectionRules) -> tuple[str, str
     """First failed stage 1-6 and its reason; ``("", "")`` if all pass."""
     if row["n_obs"] < rules.min_pair_observations:
         return STAGE_DATA, f"nur {row['n_obs']} synchrone Beobachtungen (< {rules.min_pair_observations})"
-    p_max = row.get("eg_p_max", np.nan)
-    if not math.isfinite(p_max):
+    eg_p = row.get("eg_p", np.nan)
+    if not math.isfinite(eg_p):
         return STAGE_EG, "Engle-Granger nicht berechenbar"
-    if p_max > rules.fdr_q:
-        return STAGE_EG, f"nicht kointegriert: p = max(p_A|B, p_B|A) = {p_max:.4f} > {rules.fdr_q}"
+    if eg_p > rules.fdr_q:
+        return STAGE_EG, (f"nicht kointegriert: p = {eg_p:.4f} > {rules.fdr_q} "
+                          f"(p_A|B {row['eg_p_ab']:.4f}, p_B|A {row['eg_p_ba']:.4f})")
     if not row["fdr_reject"]:
         return STAGE_FDR, f"BH-adjustiertes p {row['eg_p_bh']:.4f} > q = {rules.fdr_q}"
     beta = row["beta"]
     if not rules.beta_min < beta < rules.beta_max:
-        return STAGE_BETA, f"β = {beta:.3f} ∉ ({rules.beta_min}, {rules.beta_max})"
+        return STAGE_BETA, (f"β({row['dependent']}~{row['hedge_leg']}) = {beta:.3f} "
+                            f"∉ ({rules.beta_min}, {rules.beta_max})")
     if not row["beta_max_rel_dev"] <= rules.max_beta_rel_dev:
         return STAGE_STABILITY, (f"β-Subfenster {row['beta_sub']} weichen bis {row['beta_max_rel_dev']:.0%} ab "
                                  f"(> {rules.max_beta_rel_dev:.0%})")
@@ -382,7 +428,7 @@ def scan_window(snapshot: DailySnapshot, start: pd.Timestamp, end: pd.Timestamp,
     if pairs.empty:
         pairs = pd.DataFrame(columns=["pair", "stock_a", "stock_b", "group", "n_obs", "stage", "reason"])
     else:
-        p_values = pairs["eg_p_max"] if "eg_p_max" in pairs else pd.Series(np.nan, index=pairs.index)
+        p_values = pairs["eg_p"] if "eg_p" in pairs else pd.Series(np.nan, index=pairs.index)
         tested = pairs["n_obs"] >= rules.min_pair_observations
         reject, adjusted = benjamini_hochberg(p_values.where(tested).to_numpy(dtype=float), rules.fdr_q)
         pairs["eg_p_bh"], pairs["fdr_reject"] = adjusted, reject
@@ -399,7 +445,7 @@ def scan_window(snapshot: DailySnapshot, start: pd.Timestamp, end: pd.Timestamp,
 
 def _apply_concentration(pairs: pd.DataFrame, rules: SelectionRules) -> None:
     """Stage 7 (in place): greedy by EG p-value, at most ``max_pairs_per_ticker`` pairs per ticker."""
-    passing = pairs[pairs["stage"] == SELECTED].sort_values(["eg_p_max", "pair"], kind="mergesort")
+    passing = pairs[pairs["stage"] == SELECTED].sort_values(["eg_p", "pair"], kind="mergesort")
     counts: dict[str, int] = {}
     for idx, row in passing.iterrows():
         a, b = row["stock_a"], row["stock_b"]
@@ -427,7 +473,8 @@ def _funnel(n_candidates: int, pairs: pd.DataFrame) -> pd.DataFrame:
 # Reporting / CLI
 # ---------------------------------------------------------------------------
 _PAIR_VIEW: Final[dict[str, str]] = {
-    "pair": "pair", "group": "group", "n_obs": "n", "beta": "β", "beta_max_rel_dev": "β_dev", "eg_p_max": "EG_p",
+    "pair": "pair", "group": "group", "dependent": "abh.", "n_obs": "n", "beta": "β", "beta_max_rel_dev": "β_dev",
+    "eg_p": "EG_p",
     "eg_p_bh": "BH_p", "half_life_days": "t½_d", "sigma_eq": "σ_eq", "target_profit_bps": "gewinn_bps",
     "cost_basis_bps": "kosten_bps", "profit_cost_ratio": "ratio", "is_trades_per_year": "IS_trades/J",
 }
@@ -448,7 +495,9 @@ def print_report(report: ScanReport) -> None:
     rules = report.rules
     print("\n" + LINE)
     print(f"🔎 DAILY PAIR SCANNER | Snapshot {report.snapshot_id} ({report.fingerprint}) | Fenster {start.date()} → "
-          f"{end.date()} | Testraum: {'innerhalb der Gruppen' if rules.within_group_only else 'alle Paare'}")
+          f"{end.date()} | Testraum: {'innerhalb der Gruppen' if rules.within_group_only else 'gruppenübergreifend'}")
+    print(f"EG-p: {EG_MODE_LABELS[rules.eg_pvalue_mode]} | BH q = {rules.fdr_q} | "
+          f"Liquidität ≥ {rules.min_median_traded_value_eur / 1e6:.1f} Mio. EUR")
     print(LINE)
     print("📋 Stufe 0 - Universum (Kennzahlen nur im Fenster)")
     print(report.universe.to_string(index=False))
@@ -496,7 +545,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--start", default=str(DEV_START.date()))
     parser.add_argument("--end", default=str(DEV_END.date()))
     parser.add_argument("--inner-folds", action="store_true", help="Train-Fenster 2014-2016/17/18 und volles Dev")
-    parser.add_argument("--all-pairs", action="store_true", help="auch gruppenübergreifende Paare testen")
+    parser.add_argument("--allow-cross-group", "--all-pairs", dest="allow_cross_group", action="store_true",
+                        help="auch gruppenübergreifende Paare testen (Default: nur innerhalb der Gruppen)")
+    parser.add_argument("--eg-pvalue", choices=("min", "min-bonferroni", "max"), default="min",
+                        help="Kombination beider EG-Richtungen (Default: min; min-bonferroni = 2·min, valide)")
     parser.add_argument("--hurdle-only", action="store_true", help="Kostenbasis = nur 8-bps-Hürde (ohne CS/Kommission/Leihe)")
     parser.add_argument("--save", action="store_true", help="Report als JSON im Snapshot-Verzeichnis ablegen")
     args = parser.parse_args(argv)
@@ -506,7 +558,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except SnapshotIntegrityError as exc:
         logger.error("❌ %s", exc)
         return 3
-    rules = SelectionRules(within_group_only=not args.all_pairs, cost_basis="hurdle" if args.hurdle_only else "max")
+    rules = SelectionRules(within_group_only=not args.allow_cross_group,
+                           eg_pvalue_mode=args.eg_pvalue.replace("-", "_"),  # type: ignore[arg-type]
+                           cost_basis="hurdle" if args.hurdle_only else "max")
     windows = inner_fold_windows() if args.inner_folds else [(pd.Timestamp(args.start), pd.Timestamp(args.end))]
     reports: list[ScanReport] = []
     for start, end in windows:

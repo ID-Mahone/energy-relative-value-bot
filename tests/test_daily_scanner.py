@@ -11,8 +11,8 @@ import pytest
 
 from src.analysis.daily_scanner import (
     SELECTED, STAGE_BETA, STAGE_COST, STAGE_CONCENTRATION, STAGE_HALF_LIFE, STAGE_STABILITY, HoldoutAccessError,
-    SelectionRules, _first_failure, benjamini_hochberg, fold_stability_table, inner_fold_windows, main,
-    scan_window, subwindow_betas,
+    SelectionRules, _first_failure, aggregate_eg_pvalues, benjamini_hochberg, fold_stability_table,
+    inner_fold_windows, main, scan_window, subwindow_betas,
 )
 from src.data.daily_fetcher import build_snapshot, load_snapshot, save_snapshot
 from src.data.daily_universe import DEV_END, DEV_START, UniverseMember
@@ -75,9 +75,11 @@ def _synthetic_universe() -> tuple[dict[str, pd.DataFrame], list[UniverseMember]
     late_dates = DATES[DATES >= "2017-01-02"]
     histories["L_A"] = _history(_walk(rng, len(late_dates)), rng, dates=late_dates)
     groups["L_A"] = "late"
+    histories["M_A"] = _history(_walk(rng, vol=0.005), rng, volume=3e5)   # ≈ 6 m EUR/day: passes 2 m, failed 10 m
+    groups["M_A"] = "mid"
     universe = [UniverseMember(t, t, "XX", groups[t]) for t in [
         "G_A", "G_B", "N_A", "N_B", "F_A", "F_B", "T_A", "T_B", "X", "Y1", "Y2", "Y3",
-        "R_A", "R_B", "I_A", "I_B", "L_A", "L_B"]]
+        "R_A", "R_B", "I_A", "I_B", "L_A", "L_B", "M_A"]]
     return histories, universe
 
 
@@ -125,7 +127,8 @@ def test_subwindow_betas_expose_structural_break() -> None:
     y = np.concatenate([0.6 * x[:450], 1.2 * x[450:] - 0.6 * x[450]]) + rng.normal(0, 0.005, 900)
     betas = subwindow_betas(y, x, 3)
     assert betas[0] == pytest.approx(0.6, abs=0.05) and betas[-1] == pytest.approx(1.2, abs=0.05)
-    row = {"n_obs": 900, "eg_p_max": 0.001, "fdr_reject": True, "eg_p_bh": 0.002, "beta": 0.9,
+    row = {"n_obs": 900, "eg_p": 0.001, "eg_p_ab": 0.001, "eg_p_ba": 0.002, "fdr_reject": True, "eg_p_bh": 0.002,
+           "dependent": "Y", "hedge_leg": "X", "beta": 0.9,
            "beta_sub": betas, "beta_max_rel_dev": max(abs(b / 0.9 - 1) for b in betas)}
     assert _first_failure(row, SelectionRules())[0] == STAGE_STABILITY
 
@@ -139,12 +142,17 @@ def test_scanner_funnel_on_synthetic_universe(tmp_path: Path) -> None:
     # stage 0: late listing and illiquid names never form pairs
     assert not uni.at["L_A", "eligible"] and "Historie" in uni.at["L_A", "reason"]
     assert not uni.at["I_A", "eligible"] and "Umsatz" in uni.at["I_A", "reason"]
+    assert uni.at["M_A", "eligible"] and 2.0 <= uni.at["M_A", "median_value_m_eur"] < 10.0   # freed by the 2 m rule
     assert not any(p.startswith(("L_", "I_")) for p in pairs.index)
 
     # true positive with known β and half-life
     good = pairs.loc["G_A/G_B"]
     assert good["stage"] == SELECTED
-    assert good["beta"] == pytest.approx(0.8, abs=0.05)
+    # hedge direction = regression with the smaller EG p-value; β is reported in that direction
+    assert good["orientation"] == ("A|B" if good["eg_p_ab"] <= good["eg_p_ba"] else "B|A")
+    assert good["eg_p"] == pytest.approx(min(good["eg_p_ab"], good["eg_p_ba"]))
+    implied_a_on_b = good["beta"] if good["dependent"] == "G_A" else 1.0 / good["beta"]
+    assert implied_a_on_b == pytest.approx(0.8, abs=0.06)
     assert 6 <= good["half_life_days"] <= 15
     assert good["target_profit_bps"] >= 3 * good["cost_basis_bps"] and good["cost_basis_bps"] >= 8.0
 
@@ -194,3 +202,33 @@ def test_fold_stability_table_marks_selection_per_fold(tmp_path: Path) -> None:
     assert "G_A/G_B" in table.index
     assert list(table.columns) == ["2014-2018", "2014-2019"]
     assert (table.loc["G_A/G_B"] == "✓").all()
+
+
+def test_default_rules_after_rule_change_2026_09_26() -> None:
+    rules = SelectionRules()
+    assert rules.min_median_traded_value_eur == 2e6
+    assert rules.eg_pvalue_mode == "min" and rules.within_group_only
+
+
+def test_eg_direction_aggregation_modes() -> None:
+    assert aggregate_eg_pvalues(0.01, 0.20, "min") == (0.01, "A|B")
+    assert aggregate_eg_pvalues(0.20, 0.01, "min") == (0.01, "B|A")          # hedge direction follows the smaller p
+    assert aggregate_eg_pvalues(0.20, 0.01, "min_bonferroni") == (0.02, "B|A")
+    assert aggregate_eg_pvalues(0.60, 0.70, "min_bonferroni")[0] == 1.0
+    assert aggregate_eg_pvalues(0.01, 0.20, "max") == (0.20, "A|B")
+    assert math.isnan(aggregate_eg_pvalues(float("nan"), 0.01, "min")[0])
+    with pytest.raises(ValueError):
+        aggregate_eg_pvalues(0.01, 0.02, "mean")  # type: ignore[arg-type]
+
+
+def test_cross_group_pairs_only_with_flag(tmp_path: Path) -> None:
+    snapshot, universe = _snapshot(tmp_path)
+    within = scan_window(snapshot, DEV_START, DEV_END, universe=universe)
+    groups = {m.ticker: m.group for m in universe}
+    assert all(groups[a] == groups[b] for a, b in zip(within.pairs["stock_a"], within.pairs["stock_b"]))
+
+    cross = scan_window(snapshot, DEV_START, DEV_END, universe=universe, rules=SelectionRules(within_group_only=False))
+    n_eligible = int(cross.universe["eligible"].sum())
+    assert len(cross.pairs) == n_eligible * (n_eligible - 1) // 2
+    assert any(groups[a] != groups[b] for a, b in zip(cross.pairs["stock_a"], cross.pairs["stock_b"]))
+    assert main(["--snapshot", str(snapshot.directory), "--allow-cross-group", "--eg-pvalue", "min-bonferroni"]) == 0

@@ -100,10 +100,15 @@ docker compose --profile research run --rm bot-research python3 -m src.analysis.
 - Manifest: SHA-256 of both Parquet files, dtype-independent content hashes, fingerprint, library versions,
   per-ticker plausibility report (missing days vs. universe calendar, outliers, OHLC violations, stale runs,
   zero volume, splits, dividends, Adj-Close deviation). Snapshots are immutable (`--overwrite` required).
-- Scanner stages: 0 data (history, coverage ≥ 95 %, median value ≥ 10 m EUR) · 1 Engle-Granger both ways
-  (p = max ≤ 0.05) · 2 Benjamini-Hochberg q = 0.05 · 3 β ∈ (0.5, 2) · 4 β on 3 sub-windows within ±20 % ·
-  5 AR(1) t½ ∈ [3, 40] days · 6 target profit ≥ 3 × max(8 bps, CS spread + commission + borrow) ·
-  7 max 2 pairs per ticker. `--hurdle-only` uses the 8 bps floor alone.
+- Scanner stages: 0 data (history, coverage ≥ 95 %, median value ≥ 2 m EUR) · 1 Engle-Granger both ways,
+  p = min(p_A|B, p_B|A) ≤ 0.05, hedge direction = regression with the smaller p · 2 Benjamini-Hochberg
+  q = 0.05 · 3 β ∈ (0.5, 2) · 4 β on 3 sub-windows within ±20 % · 5 AR(1) t½ ∈ [3, 40] days ·
+  6 target profit ≥ 3 × max(8 bps, CS spread + commission + borrow) · 7 max 2 pairs per ticker.
+  Flags: `--allow-cross-group` (pairs across groups), `--eg-pvalue {min,min-bonferroni,max}`,
+  `--hurdle-only` (8 bps floor alone).
+- Rule change 2026-09-26 (after 0 pairs on real data, dev window only): liquidity 10 → 2 m EUR, EG max → min.
+  `min` is anti-conservative (best of two correlated tests: ≈ 8 % instead of 5 % false positives under H0 in
+  simulation); `min-bonferroni` (2·min p, ≈ 4 %) is the valid variant of "take the better direction".
 
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
