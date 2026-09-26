@@ -34,9 +34,9 @@ src/
 ├── data/                          # DAILY research path (Phase D1)
 │   ├── daily_universe.py          # 25 EUR utilities (3 groups), DEV/HOLDOUT windows
 │   └── daily_fetcher.py           # yfinance 1d → split detection, exact total-return adjustment, Parquet + manifest
-├── analysis/daily_scanner.py      # 7-stage pair scanner on log prices (Phase D2, dev window only, frozen spec v1)
+├── analysis/daily_scanner.py      # 7-stage pair scanner on log prices (Phase D2, dev window only, frozen spec v2)
 ├── signals/zscore_engine.py       # Phase D3: daily z-score signals, β-neutral sizing, costs, t+1 fills
-├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD
+├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
 ├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
 └── features/ou_spread.py          # AR(1)/OU fit, native OU z-score, round-trip counter
 app.py                             # Dashboard (DuckDB ledger, trial registry, CSS analytics)
@@ -103,19 +103,23 @@ docker compose --profile research run --rm bot-research python3 -m src.analysis.
 - Manifest: SHA-256 of both Parquet files, dtype-independent content hashes, fingerprint, library versions,
   per-ticker plausibility report (missing days vs. universe calendar, outliers, OHLC violations, stale runs,
   zero volume, splits, dividends, Adj-Close deviation). Snapshots are immutable (`--overwrite` required).
-- Scanner stages: 0 data (history, coverage ≥ 95 %, median value ≥ 2 m EUR) · 1 Engle-Granger both ways,
-  p = min(p_A|B, p_B|A) ≤ 0.05, hedge direction = regression with the smaller p · 2 Benjamini-Hochberg
-  q = 0.05 · 3 β ∈ (0.5, 2) · 4 β on 3 sub-windows within ±20 % · 5 AR(1) t½ ∈ [3, 40] days ·
-  6 target profit ≥ 3 × max(8 bps, CS spread + commission + borrow) · 7 max 2 pairs per ticker.
+- Scanner stages (spec v2): 0 data (history, coverage ≥ 95 %, median value ≥ 2 m EUR) · 1 Engle-Granger both
+  ways, p = min(1, 2·min(p_A|B, p_B|A)) ≤ 0.05 (`min_bonferroni`), hedge direction = regression with the smaller
+  p · 2 Benjamini-Hochberg q = 0.25 · 3 β ∈ (0.4, 2.2) · 4 β on 3 sub-windows within ±30 % · 5 AR(1)
+  t½ ∈ [3, 40] days · 6 target profit ≥ 3 × max(8 bps, CS spread + commission + borrow), priced at
+  Z_entry 2.4 · 7 max 2 pairs per ticker.
   Flags: `--allow-cross-group` (pairs across groups), `--eg-pvalue {min,min-bonferroni,max}`,
-  `--fdr-q` (BH level, default 0.05), `--hurdle-only` (8 bps floor alone). JSON reports are named per variant
-  (`scan_<start>_<end>_<within|cross>_<eg-mode>_q<q>.json`).
+  `--fdr-q` (BH level, default 0.25), `--hurdle-only` (8 bps floor alone). JSON reports are named per variant
+  (`scan_<start>_<end>_<within|cross>_<eg-mode>_q<q>.json`; the name does not carry the spec version, so a v2
+  scan overwrites the v1 report of the same variant and snapshot).
 - FDR diagnostics: for every pair rejected at stage 2 the report shows the verdict of stages 3-6 without the
   FDR stage; pairs blocked only by stage 2 are listed with their BH-adjusted p (= smallest q that would admit
   them), plus a cross-fold table.
-- **Frozen main specification (SCANNER_SPEC_VERSION, 2026-09-26):** within-group test space, EG
-  `min_bonferroni`, median traded value ≥ 2 m EUR, BH q = 0.25. These are the `SelectionRules` defaults;
-  reports state whether a run used the frozen spec (`frozen_spec` in the JSON).
+- **Frozen main specification v2 (SCANNER_SPEC_VERSION, 2026-09-26, rule change #6):** within-group test
+  space, EG `min_bonferroni`, median traded value ≥ 2 m EUR, BH q = 0.25, β ∈ (0.4, 2.2), β stability ±30 %.
+  These are the `SelectionRules` defaults; reports state whether a run used the frozen spec (`frozen_spec` in
+  the JSON). Spec v1 (#3, used by inner WF runs 1/2) differs only in stages 3/4 (β ∈ (0.5, 2.0), ±20 %) and is
+  kept as `SCANNER_SPEC_V1_RULES`.
 - Rule change 2026-09-26 (after 0 pairs on real data, dev window only): liquidity 10 → 2 m EUR, EG max → min.
   `min` is anti-conservative (best of two correlated tests: ≈ 8 % instead of 5 % false positives under H0 in
   simulation); `min-bonferroni` (2·min p, ≈ 4 %) is the valid variant of "take the better direction".
@@ -123,9 +127,10 @@ docker compose --profile research run --rm bot-research python3 -m src.analysis.
 ### 4b. Daily signal engine (Phase D3, `src/signals/zscore_engine.py`)
 - Spread s_t = ln P_dep − β·ln P_hedge − α with the frozen train model (`PairModel`, e.g. from a scanner row).
 - z-score: dynamic rolling window W = max(20, ⌈10·t½⌉) (k must be > 5) or native OU z (`zscore_mode="ou"`).
-- Rules via `src/strategies/pair_rules.py` (same as live): entry |z| ≥ 2.4 (not at |z| ≥ 3.8), REVERSAL at
-  |z| ≤ 0.5, HARD_STOP at 3.8, TIME_STOP after ⌈2·t½⌉ bars; exits in the frozen entry frame by default;
-  re-entry only after |z| was back inside ±2.4.
+- Rules via `src/strategies/pair_rules.py` (same as live): entry |z| ≥ `DAILY_Z_ENTRY` = 2.4 (not at
+  |z| ≥ 3.8), REVERSAL at |z| ≤ 0.5, HARD_STOP at 3.8, TIME_STOP after ⌈2·t½⌉ bars; exits in the frozen entry
+  frame by default; re-entry only after |z| was back inside ±2.4. `DAILY_Z_ENTRY` is separate from the live
+  `config.Z_ENTRY` (also 2.4); inner WF run 2 used 2.0 (rule changes #5/#6).
 - Execution: signal at close t → fill at close t+1; costs from the close before the fill; END_OF_DATA
   liquidation at the last close.
 - Sizing: gross 10 000 EUR, β-neutral N_dep = G/(1+β), N_hedge = β·G/(1+β) (optional whole shares).
@@ -139,9 +144,15 @@ docker compose --profile research run --rm bot-research python3 -m src.analysis.
   Exits fill before entries on the same close (a freed slot can be reused). One schedule without limits
   reproduces `simulate_pair` exactly (test).
 - Daily book: realized and unrealized PnL (MtM − entry costs − accrued borrow), equity, cash, gross/net exposure,
-  open pairs, drawdown; returns = Δequity / capital base (default 30 000 EUR = 3 × 10 000 gross).
+  open pairs, drawdown; returns = Δequity / capital base (default `DEFAULT_CAPITAL_BASE_EUR` = 20 000 EUR since
+  #6; runs 1/2: 30 000 EUR). With 3 pairs × 10 000 EUR gross the book can run 1.5× gross leverage. The base is
+  a constant divisor: it rescales returns and drawdown in %, but leaves the Sharpe ratio (G4) and the trade
+  count (G5) unchanged (test `test_capital_base_scales_returns_but_not_sharpe`).
 - `inner_walk_forward`: refit of the frozen scanner at the end of 2016/2017/2018, trading 2017/2018/2019, all
-  positions liquidated on 2019-12-31 (DEV_END); in-sample reference Sharpe per fold.
+  positions liquidated on 2019-12-31 (DEV_END); in-sample reference Sharpe per fold. Run-3 defaults:
+  `INNER_WF_RULES` (spec v2, cross-group test space), `INNER_WF_ENGINE` (entry 2.4), `INNER_WF_CAPITAL_EUR`
+  (20 000 EUR); runs 1/2 are reproducible with explicit `rules` / `portfolio` arguments. The report JSON
+  (`inner_wf_2017-2019.json`) is overwritten by every run - archive it per run.
 - Binding gates: G4 Sharpe > 0.8 · G5 ≥ 30 trades and ≥ 50 projected holdout trades · G6 MaxDD < 15 % and
   recovery (trough → new high) < 120 trading days. Informative plan checks: Sharpe > 0 in ≥ 2/3 years, no pair
   > 40 % of net PnL, Sharpe ≥ 1.09 (needed in the holdout for DSR ≥ 95 %).
@@ -149,6 +160,29 @@ docker compose --profile research run --rm bot-research python3 -m src.analysis.
 ```bash
 docker compose --profile research run --rm bot-research python3 -m src.backtest.inner_walk_forward --save
 ```
+
+### 4d. Rule-change protocol and inner walk-forward runs (dev window only, no holdout contact)
+
+| # | Date | Trigger | Change | Commit |
+|---|---|---|---|---|
+| 0 | 2026-09-26 | before data contact | initial rules | f281ea3 |
+| 1 | 2026-09-26 | scanner run 1: 0 pairs | liquidity 10 → 2 m EUR; EG max → min; `--allow-cross-group` | ca1761e |
+| 2 | 2026-09-26 | scanner run 2: 45/45 pairs failed at BH | `--fdr-q`, FDR bottleneck diagnostics | a93bd61 |
+| 3 | 2026-09-26 | evaluation G1-G3 | freeze spec v1: within-group, `min_bonferroni`, 2 m EUR, q = 0.25 | 3735769 |
+| 4 | 2026-09-26 | before the inner WF (no results seen) | gates G4-G6 redefined | c2a24b7 |
+| 5 | 2026-09-26 | inner WF run 1: G4 ❌ (Sharpe 0.48), G5 ❌ (6 trades) | daily entry 2.4 → 2.0 (`DAILY_Z_ENTRY`, live `Z_ENTRY` unchanged); inner WF cross-group (`within_group_only=False`) | 0a01856 |
+| 6 | 2026-09-26 | inner WF run 2: 11 trades, costs 32.1 % of gross PnL, Ø net +30 EUR/trade (run 1: +88), 1 pair per fold (RED.MC/ENG.MC) | scanner spec v2: β (0.5, 2.0) → (0.4, 2.2), β stability ±20 % → ±30 %; daily entry back to 2.4; capital base 30 000 → 20 000 EUR; cross-group, q = 0.25, `min_bonferroni` unchanged | commit adding this row |
+
+| Run | Scanner | Test space | Entry | Capital base | Trades | Ø net / trade | Result |
+|---|---|---|---|---|---|---|---|
+| 1 | v1 | within-group | 2.4 | 30 000 | 6 | +88 EUR | Sharpe 0.48, win rate 83.3 %, MaxDD −1.72 % → G4 ❌, G5 ❌, G6 ✅ |
+| 2 | v1 | cross-group | 2.0 | 30 000 | 11 | +30 EUR | costs 32.1 % of gross, 1 pair per fold → G5 ❌ |
+| 3 | v2 | cross-group | 2.4 | 20 000 | pending | | |
+
+Assessment: #4 was fixed before any result was seen. #5 and #6 were made after seeing results of the same
+validation window 2017-2019, so every further run is another look at it and a gate pass is weaker evidence than
+a first-run pass. None of this touches the holdout (DSR trial log N stays 4); the holdout DSR stays binding.
+The capital base in #6 changes no gate input except the drawdown in % (G6).
 
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.

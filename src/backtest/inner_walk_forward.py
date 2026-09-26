@@ -3,14 +3,16 @@
 Protocol
 --------
 For each validation year Y ∈ {2017, 2018, 2019}:
-  1. Refit at the end of Y-1: the frozen scanner (``SCANNER_SPEC_VERSION``),
-     since run 2 with cross-group pairs in the test space (``INNER_WF_RULES``,
-     ``within_group_only=False``), runs on 2014-01-01 → (Y-1)-12-31 and
-     selects the pairs with their train-window β, α and OU half-life.
-  2. Trading year Y: the z-score engine (entry ±2.0 / exit ±0.5 / stop ±3.8,
+  1. Refit at the end of Y-1: the frozen scanner (``SCANNER_SPEC_VERSION``,
+     spec v2 since run 3) with cross-group pairs in the test space
+     (``INNER_WF_RULES``, ``within_group_only=False``, since run 2) runs on
+     2014-01-01 → (Y-1)-12-31 and selects the pairs with their train-window
+     β, α and OU half-life.
+  2. Trading year Y: the z-score engine (entry ±2.4 / exit ±0.5 / stop ±3.8,
      ``INNER_WF_ENGINE``) trades the selected pairs inside the
      portfolio constraints (max 3 pairs, |Z| priority, max 2 pairs per ticker,
-     10 000 EUR gross per trade, full cost matrix). Entries only in year Y;
+     10 000 EUR gross per trade, full cost matrix, capital base 20 000 EUR).
+     Entries only in year Y;
      positions still open at the end of Y are managed with their own model
      until they exit. Everything open on 2019-12-31 is liquidated there.
 Data before each trading year is used only for the rolling z-score warm-up.
@@ -25,11 +27,13 @@ Informative checks from the research plan (not binding here): Sharpe > 0 in
 ≥ 2 of 3 years, no pair > 40 % of the net PnL, Sharpe vs. the ≈ 1.09 the
 holdout needs for DSR ≥ 95 % (N = 5, T ≈ 1 700).
 
-Runs (dev window only, no holdout contact, each change logged in the research plan)
-    run 1  entry ±2.4, within-group pairs: 6 trades, win rate 83.3 %, MaxDD -1.72 %,
-           Sharpe 0.48 → G4 ❌ and G5 ❌ (cash drag: too few entries)
-    run 2  entry ±2.0 (``DAILY_Z_ENTRY``), cross-group pairs - current defaults.
-           Scanner stage 6 (cost filter) still prices a trade at the frozen z_entry 2.4.
+Runs (dev window only, no holdout contact; protocol in DOCUMENTATION.md §4d)
+    run 1  scanner v1 within-group, entry ±2.4, capital 30 000: 6 trades, win rate 83.3 %,
+           Ø net +88 EUR/trade, MaxDD -1.72 %, Sharpe 0.48 → G4 ❌, G5 ❌ (cash drag)
+    run 2  scanner v1 cross-group, entry ±2.0, capital 30 000: 11 trades, Ø net +30 EUR/trade,
+           costs 32.1 % of gross, 1 pair per fold (RED.MC/ENG.MC) → G5 ❌
+    run 3  scanner v2 cross-group (β (0.4, 2.2), stability 30 %), entry ±2.4, capital 20 000
+           - current defaults. Runs 1/2 are reproducible via explicit ``rules`` / ``portfolio``.
 
 Usage (research container)::
 
@@ -56,8 +60,8 @@ from src.data.daily_universe import (
     DEV_END, DEV_START, EU_UTILITY_UNIVERSE, HOLDOUT_START, INNER_VALIDATION_YEARS, UniverseMember,
 )
 from src.portfolio.portfolio_engine import (
-    BLOCK_CAPACITY, BLOCK_TICKER, TRADING_DAYS_PER_YEAR, PairSchedule, PortfolioConfig, PortfolioEngine,
-    PortfolioResult, annualized_sharpe, drawdown_stats,
+    BLOCK_CAPACITY, BLOCK_TICKER, DEFAULT_CAPITAL_BASE_EUR, TRADING_DAYS_PER_YEAR, PairSchedule, PortfolioConfig,
+    PortfolioEngine, PortfolioResult, annualized_sharpe, drawdown_stats,
 )
 from src.signals.zscore_engine import (
     DAILY_Z_ENTRY, EngineConfig, PairModel, max_hold_bars, pair_frame_from_snapshot, rolling_window_bars,
@@ -67,10 +71,11 @@ logger = logging.getLogger(__name__)
 
 LINE: Final[str] = "=" * 118
 
-# Run-2 defaults (26.09.2026, after run 1 failed G4/G5 on cash drag): frozen scanner spec v1 except for the
-# test space (cross-group pairs), and the daily engine with the entry threshold lowered to ±2.0.
+# Run-3 defaults (26.09.2026): frozen scanner spec v2 except for the test space (cross-group pairs, since
+# run 2), the daily engine at entry ±2.4 (``DAILY_Z_ENTRY``) and a capital base of 20 000 EUR.
 INNER_WF_RULES: Final[SelectionRules] = SelectionRules(within_group_only=False)
 INNER_WF_ENGINE: Final[EngineConfig] = EngineConfig(z_entry=DAILY_Z_ENTRY)
+INNER_WF_CAPITAL_EUR: Final[float] = DEFAULT_CAPITAL_BASE_EUR
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,7 +149,7 @@ def fold_models(report: ScanReport) -> list[PairModel]:
 
 
 def rule_deviations(rules: SelectionRules) -> dict[str, Any]:
-    """Selection rules that differ from the frozen scanner spec v1 (empty dict = frozen spec)."""
+    """Selection rules that differ from the frozen scanner spec (``SelectionRules()``; empty dict = frozen)."""
     frozen = asdict(SelectionRules())
     return {name: value for name, value in asdict(rules).items() if frozen[name] != value}
 
@@ -285,14 +290,15 @@ def run_inner_walk_forward(
 ) -> InnerWalkForwardResult:
     """Annual refit (end of Y-1) and portfolio trading in Y for every validation year.
 
-    Defaults are the run-2 specification: ``INNER_WF_RULES`` (cross-group pairs) and a portfolio
-    with ``INNER_WF_ENGINE`` (entry ±2.0). Pass ``rules`` / ``portfolio`` explicitly to reproduce run 1.
+    Defaults are the run-3 specification: ``INNER_WF_RULES`` (spec v2, cross-group pairs) and a portfolio
+    with ``INNER_WF_ENGINE`` (entry ±2.4) on ``INNER_WF_CAPITAL_EUR`` (20 000 EUR). Pass ``rules`` /
+    ``portfolio`` explicitly to reproduce runs 1/2 (``SCANNER_SPEC_V1_RULES``, 30 000 EUR).
 
     Raises:
         ValueError: if a validation year reaches into the holdout.
     """
     rules = rules or INNER_WF_RULES
-    portfolio = portfolio or PortfolioConfig(engine=INNER_WF_ENGINE)
+    portfolio = portfolio or PortfolioConfig(initial_capital_eur=INNER_WF_CAPITAL_EUR, engine=INNER_WF_ENGINE)
     thresholds = thresholds or GateThresholds()
     if any(pd.Timestamp(f"{y}-12-31") > DEV_END for y in years):
         raise ValueError(f"Validierungsjahre {list(years)} reichen über DEV_END {DEV_END.date()} hinaus.")
@@ -358,7 +364,7 @@ def print_report(result: InnerWalkForwardResult) -> None:
     deviations = rule_deviations(result.rules)
     print(f"Scanner: {SCANNER_SPEC_VERSION} | Testraum: "
           f"{'innerhalb der Gruppen' if result.rules.within_group_only else 'gruppenübergreifend'}"
-          + (f" | Abweichung von v1: {deviations}" if deviations else ""))
+          + (f" | Abweichung von der Spec: {deviations}" if deviations else ""))
     print(f"Engine: z={engine.zscore_mode} (W={engine.window_half_lives:g}·t½), Exit-Frame {engine.exit_frame}, "
           f"Entry ±{engine.z_entry} / Exit ±{engine.z_exit} / Stop ±{engine.z_stop}, Time-Stop {engine.max_hold_half_lives:g}·t½ "
           f"| {engine.gross_exposure_eur:,.0f} EUR brutto je Trade | Kommission {engine.commission_per_order_eur:.2f} EUR/Order, "
@@ -443,11 +449,11 @@ def to_json_dict(result: InnerWalkForwardResult) -> dict[str, Any]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entry point (run-2 defaults: ``INNER_WF_RULES`` and ``INNER_WF_ENGINE``)."""
+    """CLI entry point (run-3 defaults: ``INNER_WF_RULES``, ``INNER_WF_ENGINE``, ``INNER_WF_CAPITAL_EUR``)."""
     parser = argparse.ArgumentParser(description="Inner walk-forward 2017-2019 (dev window only).")
     parser.add_argument("--snapshot", type=Path, default=None, help="Snapshot-Verzeichnis (Default: neuester)")
-    parser.add_argument("--capital", type=float, default=PortfolioConfig().initial_capital_eur,
-                        help="Kapitalbasis für Renditen und Drawdown (Default 30 000 EUR = 3 × 10 000 brutto)")
+    parser.add_argument("--capital", type=float, default=INNER_WF_CAPITAL_EUR,
+                        help="Kapitalbasis für Renditen und Drawdown (Default 20 000 EUR; Sharpe unabhängig davon)")
     parser.add_argument("--no-is-reference", action="store_true", help="In-Sample-Referenzläufe je Fold auslassen")
     parser.add_argument("--save", action="store_true", help="Report als JSON im Snapshot-Verzeichnis ablegen")
     args = parser.parse_args(argv)

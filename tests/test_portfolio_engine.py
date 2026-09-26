@@ -10,7 +10,8 @@ import pytest
 
 from src.features.ou_spread import OUParams
 from src.portfolio.portfolio_engine import (
-    BLOCK_CAPACITY, BLOCK_TICKER, PairSchedule, PortfolioConfig, PortfolioEngine, annualized_sharpe, drawdown_stats,
+    BLOCK_CAPACITY, BLOCK_TICKER, DEFAULT_CAPITAL_BASE_EUR, PairSchedule, PortfolioConfig, PortfolioEngine,
+    annualized_sharpe, drawdown_stats,
 )
 from src.signals.zscore_engine import EngineConfig, PairModel, simulate_pair
 
@@ -144,6 +145,20 @@ def test_pnl_tracking_identities() -> None:
     assert daily["realized_pnl"].iloc[-1] == pytest.approx(result.total_net_pnl)
     entry_day = trades.iloc[0]["entry_date"]
     assert daily.at[entry_day, "unrealized_pnl"] < 0                                   # entry costs booked at once
+
+
+def test_capital_base_scales_returns_but_not_sharpe() -> None:
+    """Default base 20 000 EUR (run 3). Returns are Δequity / base: the base rescales them, never the Sharpe."""
+    assert PortfolioConfig().initial_capital_eur == DEFAULT_CAPITAL_BASE_EUR == 20_000.0
+    schedules = [_schedule("A1", "B1", [0.0] * 4 + [-2.5, -2.0, -1.2, -0.3] + [0.0] * 4 + [2.8, 3.0, 3.9, 3.0], 1),
+                 _schedule("A2", "B2", [0.0] * 6 + [2.6] + [2.0] * 14 + [0.2], 2)]
+    runs = {capital: PortfolioEngine(schedules, PortfolioConfig(initial_capital_eur=capital, engine=OU_ENGINE))
+            .run(DATES[0], DATES[-1]) for capital in (20_000.0, 30_000.0)}
+    small, large = runs[20_000.0], runs[30_000.0]
+    pd.testing.assert_frame_equal(small.trades, large.trades)                          # same trades, same PnL
+    np.testing.assert_allclose(small.daily["daily_return"], 1.5 * large.daily["daily_return"])
+    assert annualized_sharpe(small.daily["daily_return"]) == pytest.approx(annualized_sharpe(large.daily["daily_return"]))
+    assert drawdown_stats(small.daily["equity"]).max_drawdown < drawdown_stats(large.daily["equity"]).max_drawdown
 
 
 def test_drawdown_and_recovery_statistics() -> None:

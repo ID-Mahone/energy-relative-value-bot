@@ -205,14 +205,39 @@ def test_fold_stability_table_marks_selection_per_fold(tmp_path: Path) -> None:
 
 
 def test_frozen_main_specification() -> None:
-    from src.analysis.daily_scanner import SCANNER_SPEC_VERSION
+    from dataclasses import asdict
+
+    from src.analysis.daily_scanner import SCANNER_SPEC_V1_RULES, SCANNER_SPEC_VERSION
 
     rules = SelectionRules()
     assert rules.within_group_only
     assert rules.eg_pvalue_mode == "min_bonferroni"
     assert rules.min_median_traded_value_eur == 2_000_000.0
     assert rules.fdr_q == 0.25
-    assert "frozen" in SCANNER_SPEC_VERSION
+    assert (rules.beta_min, rules.beta_max, rules.max_beta_rel_dev) == (0.4, 2.2, 0.30)      # spec v2 (run 3)
+    assert "frozen" in SCANNER_SPEC_VERSION and "v2" in SCANNER_SPEC_VERSION
+    v1 = asdict(SCANNER_SPEC_V1_RULES)                                            # runs 1/2: only stages 3/4 differ
+    assert (v1["beta_min"], v1["beta_max"], v1["max_beta_rel_dev"]) == (0.5, 2.0, 0.20)
+    assert {k for k, v in asdict(rules).items() if v1[k] != v} == {"beta_min", "beta_max", "max_beta_rel_dev"}
+
+
+def test_spec_v2_beta_band_and_stability_thresholds() -> None:
+    """Stages 3/4 of spec v2 admit β ∈ (0.4, 2.2) and sub-window deviations up to 30 %; v1 rejected them."""
+    from src.analysis.daily_scanner import SCANNER_SPEC_V1_RULES
+
+    base = {"n_obs": 900, "eg_p": 0.001, "eg_p_ab": 0.001, "eg_p_ba": 0.002, "fdr_reject": True, "eg_p_bh": 0.002,
+            "dependent": "A", "hedge_leg": "B", "beta": 0.9, "beta_sub": [0.9, 0.9, 0.9], "beta_max_rel_dev": 0.0,
+            "half_life_days": 12.0, "phi": 0.94, "target_profit_bps": 250.0, "cost_basis_bps": 25.0}
+    v2, v1 = SelectionRules(), SCANNER_SPEC_V1_RULES
+    assert _first_failure(base, v2)[0] == ""
+    for beta in (0.45, 2.1):
+        assert _first_failure({**base, "beta": beta}, v2)[0] == ""
+        assert _first_failure({**base, "beta": beta}, v1)[0] == STAGE_BETA
+    for beta in (0.4, 2.2, -0.7):                                                   # open interval, β < 0 stays out
+        assert _first_failure({**base, "beta": beta}, v2)[0] == STAGE_BETA
+    assert _first_failure({**base, "beta_max_rel_dev": 0.25}, v2)[0] == ""
+    assert _first_failure({**base, "beta_max_rel_dev": 0.25}, v1)[0] == STAGE_STABILITY
+    assert _first_failure({**base, "beta_max_rel_dev": 0.31}, v2)[0] == STAGE_STABILITY
 
 
 def test_eg_direction_aggregation_modes() -> None:

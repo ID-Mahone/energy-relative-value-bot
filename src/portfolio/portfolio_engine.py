@@ -50,6 +50,10 @@ _ZERO_VARIANCE: Final[float] = 1e-12   # std below this is floating-point noise 
 BLOCK_CAPACITY: Final[str] = "KAPAZITÄT"
 BLOCK_TICKER: Final[str] = "TICKER_LIMIT"
 PORTFOLIO_TRADE_COLUMNS: Final[tuple[str, ...]] = (*TRADE_COLUMNS, "pair_key", "schedule")
+# Capital base for returns and drawdown (run 3; runs 1/2: 30 000 EUR = 3 × 10 000 gross). With 3 pairs of
+# 10 000 EUR gross the book can run 1.5× gross leverage. Daily returns are Δequity / capital base, so the base
+# scales returns and drawdown in % but leaves the Sharpe ratio unchanged.
+DEFAULT_CAPITAL_BASE_EUR: Final[float] = 20_000.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,7 +62,7 @@ class PortfolioConfig:
 
     max_concurrent_pairs: int = MAX_CONCURRENT_PAIRS
     max_pairs_per_ticker: int = 2
-    initial_capital_eur: float = 30_000.0
+    initial_capital_eur: float = DEFAULT_CAPITAL_BASE_EUR
     engine: EngineConfig = field(default_factory=EngineConfig)
 
     def __post_init__(self) -> None:

@@ -79,15 +79,17 @@ def test_short_side_and_no_entry_beyond_the_stop() -> None:
     assert sim.signals["event"].iloc[1] == ""
 
 
-def test_daily_entry_threshold_is_two_sigma() -> None:
-    """Daily path enters at |z| ≥ 2.0 (inner WF run 2); the hourly live threshold in src.config stays 2.4."""
+def test_daily_entry_threshold() -> None:
+    """Daily path enters at |z| ≥ 2.4 again (inner WF run 3; run 2 used 2.0), equal to the live threshold."""
     config = EngineConfig()
-    assert DAILY_Z_ENTRY == 2.0 and (config.z_entry, config.z_exit, config.z_stop) == (2.0, 0.5, 3.8)
+    assert DAILY_Z_ENTRY == 2.4 and (config.z_entry, config.z_exit, config.z_stop) == (2.4, 0.5, 3.8)
     assert LIVE_Z_ENTRY == 2.4                                                        # live engine untouched
-    _, sim = _run([0, 0, 0, -2.2, -1.5, -0.4, 0, 0])                                 # 2.0 ≤ |z| < 2.4 → entered
-    assert len(sim.trades) == 1 and sim.trades.iloc[0]["z_entry"] == pytest.approx(-2.2)
-    _, sim = _run([0, 0, 0, 1.9, 1.5, 0.4, 0, 0])                                    # inside ±2.0 → no entry
+    _, sim = _run([0, 0, 0, -2.5, -1.5, -0.4, 0, 0])                                 # |z| ≥ 2.4 → entered
+    assert len(sim.trades) == 1 and sim.trades.iloc[0]["z_entry"] == pytest.approx(-2.5)
+    _, sim = _run([0, 0, 0, -2.2, -1.5, -0.4, 0, 0])                                 # run-2 band 2.0-2.4 → no entry
     assert sim.trades.empty
+    _, sim = _run([0, 0, 0, -2.2, -1.5, -0.4, 0, 0], EngineConfig(zscore_mode="ou", z_entry=2.0))
+    assert len(sim.trades) == 1                                                       # run 2 stays reproducible
 
 
 def test_stop_loss_and_re_arm_after_exit() -> None:

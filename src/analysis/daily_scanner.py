@@ -1,10 +1,12 @@
 """Seven-stage daily pair scanner on log prices (Phase D2, dev window only).
 
-FROZEN MAIN SPECIFICATION (``SCANNER_SPEC_VERSION``, 2026-09-26, after the dev
-evaluation G1-G3): within-group test space, Engle-Granger ``min_bonferroni``,
-median traded value ≥ 2 m EUR, Benjamini-Hochberg q = 0.25. These are the
-defaults of :class:`SelectionRules`; CLI flags remain for documented dev
-diagnostics only and every report states the rules it used.
+FROZEN MAIN SPECIFICATION v2 (``SCANNER_SPEC_VERSION``, 2026-09-26, for inner
+walk-forward run 3): within-group test space, Engle-Granger ``min_bonferroni``,
+median traded value ≥ 2 m EUR, Benjamini-Hochberg q = 0.25, β ∈ (0.4, 2.2),
+β stability ±30 %. These are the defaults of :class:`SelectionRules`; CLI flags
+remain for documented dev diagnostics only and every report states the rules it
+used. v1 (after the dev evaluation G1-G3; runs 1 and 2) differed only in
+stages 3/4: β ∈ (0.5, 2.0), ±20 % - kept as ``SCANNER_SPEC_V1_RULES``.
 
 Stage 0 (data eligibility, per ticker, inside the window only)
     history from the window start, coverage ≥ 95 % of the universe calendar,
@@ -25,9 +27,11 @@ Stage 2  Benjamini-Hochberg FDR control over all tested pairs (frozen
          filters): rejects pairs that are only significant before the
          correction.
 Stage 3  OLS hedge ratio (dependent on hedge leg, log prices) inside
-         (0.5, 2.0) - rejects the "long/long" pseudo-cointegration of
-         opposing trends (β < 0).
-Stage 4  β stability: OLS β on 3 equal sub-windows, max |β_k/β - 1| ≤ 20 %.
+         (0.4, 2.2) - rejects the "long/long" pseudo-cointegration of
+         opposing trends (β < 0). v1: (0.5, 2.0).
+Stage 4  β stability: OLS β on 3 equal sub-windows, max |β_k/β - 1| ≤ 30 %
+         (v1: 20 %; OLS β is attenuated in quiet sub-windows, so the tighter
+         rule also rejected truly cointegrated pairs).
 Stage 5  OU/AR(1) half-life of the residual s_t = ln A - β ln B - α between
          3 and 40 trading days.
 Stage 6  Economic viability: target profit per trade
@@ -101,7 +105,8 @@ EG_MODE_LABELS: Final[dict[str, str]] = {
 }
 
 
-SCANNER_SPEC_VERSION: Final[str] = "daily-scanner-v1 (frozen 2026-09-26: within-group, min_bonferroni, 2 m EUR, q=0.25)"
+SCANNER_SPEC_VERSION: Final[str] = ("daily-scanner-v2 (frozen 2026-09-26 for inner WF run 3: within-group, "
+                                     "min_bonferroni, 2 m EUR, q=0.25, beta (0.4, 2.2), beta stability 30 %)")
 
 
 class HoldoutAccessError(RuntimeError):
@@ -118,10 +123,10 @@ class SelectionRules:
     min_pair_observations: int = 500
     eg_pvalue_mode: EgMode = "min_bonferroni"
     fdr_q: float = 0.25
-    beta_min: float = 0.5
-    beta_max: float = 2.0
+    beta_min: float = 0.4
+    beta_max: float = 2.2
     stability_subwindows: int = 3
-    max_beta_rel_dev: float = 0.20
+    max_beta_rel_dev: float = 0.30
     half_life_min_days: float = 3.0
     half_life_max_days: float = 40.0
     z_entry: float = Z_ENTRY
@@ -135,6 +140,10 @@ class SelectionRules:
     gross_exposure_eur: float = 4.0 * CAPITAL_PER_LEG   # simulator β-mode convention: N_A + N_B
     max_pairs_per_ticker: int = 2
     within_group_only: bool = True
+
+
+# Spec v1 (frozen 2026-09-26 after G1-G3; inner WF runs 1 and 2), kept to reproduce those runs.
+SCANNER_SPEC_V1_RULES: Final[SelectionRules] = SelectionRules(beta_min=0.5, beta_max=2.0, max_beta_rel_dev=0.20)
 
 
 @dataclass(slots=True)
