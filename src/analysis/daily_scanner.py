@@ -20,7 +20,9 @@ Stage 1  Engle-Granger cointegration on log prices in both directions.
          with the smaller p defines the hedge (dependent ~ hedge leg).
          Diagnostics: ``min`` (anti-conservative best of two tests) and
          ``max`` (both directions must reject, fixed order A|B).
-         Pass if p ≤ 0.05 (unadjusted).
+         Pass if p ≤ q (unadjusted, same level as stage 2). Implied by
+         stage 2, because the BH-adjusted p is never below the raw p; stage 1
+         only labels the pairs that fail before any correction.
 Stage 2  Benjamini-Hochberg FDR control over all tested pairs (frozen
          q = 0.25, i.e. up to a quarter of the stage-2 survivors may be false
          discoveries; stages 3-6 and the holdout DSR test are the further

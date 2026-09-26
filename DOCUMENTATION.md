@@ -35,6 +35,7 @@ src/
 │   ├── daily_universe.py          # 25 EUR utilities (3 groups), DEV/HOLDOUT windows
 │   └── daily_fetcher.py           # yfinance 1d → split detection, exact total-return adjustment, Parquet + manifest
 ├── analysis/daily_scanner.py      # 7-stage pair scanner on log prices (Phase D2, dev window only, frozen spec v2)
+├── analysis/scanner_diagnostics.py# near misses per inner fold, exact threshold re-evaluation, unlock analysis
 ├── signals/zscore_engine.py       # Phase D3: daily z-score signals, β-neutral sizing, costs, t+1 fills
 ├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
 ├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
@@ -95,6 +96,8 @@ docker compose --profile research run --rm bot-research python3 -m src.data.dail
 docker compose --profile research run --rm bot-research python3 -m src.data.daily_fetcher --verify data/daily/<YYYY-MM-DD>
 # D2: 7-stage scanner on the latest snapshot (dev window), incl. inner folds and JSON reports
 docker compose --profile research run --rm bot-research python3 -m src.analysis.daily_scanner --inner-folds --save
+# Near-miss diagnostics (frozen spec v2, within-group, 3 inner folds; --verify re-runs the full scanner per variant)
+docker compose --profile research run --rm bot-research python3 -m src.analysis.scanner_diagnostics --save --verify
 ```
 
 - Adjustment: split events are detected from the price jump (no double adjustment); dividends use the exact
@@ -104,7 +107,8 @@ docker compose --profile research run --rm bot-research python3 -m src.analysis.
   per-ticker plausibility report (missing days vs. universe calendar, outliers, OHLC violations, stale runs,
   zero volume, splits, dividends, Adj-Close deviation). Snapshots are immutable (`--overwrite` required).
 - Scanner stages (spec v2): 0 data (history, coverage ≥ 95 %, median value ≥ 2 m EUR) · 1 Engle-Granger both
-  ways, p = min(1, 2·min(p_A|B, p_B|A)) ≤ 0.05 (`min_bonferroni`), hedge direction = regression with the smaller
+  ways, p = min(1, 2·min(p_A|B, p_B|A)) ≤ q (`min_bonferroni`, raw p at the BH level; implied by stage 2, so
+  stage 1 only labels pairs that fail before any correction), hedge direction = regression with the smaller
   p · 2 Benjamini-Hochberg q = 0.25 · 3 β ∈ (0.4, 2.2) · 4 β on 3 sub-windows within ±30 % · 5 AR(1)
   t½ ∈ [3, 40] days · 6 target profit ≥ 3 × max(8 bps, CS spread + commission + borrow), priced at
   Z_entry 2.4 · 7 max 2 pairs per ticker.
@@ -115,6 +119,14 @@ docker compose --profile research run --rm bot-research python3 -m src.analysis.
 - FDR diagnostics: for every pair rejected at stage 2 the report shows the verdict of stages 3-6 without the
   FDR stage; pairs blocked only by stage 2 are listed with their BH-adjusted p (= smallest q that would admit
   them), plus a cross-fold table.
+- Near-miss diagnostics (`scanner_diagnostics`, #7): scans the three inner train windows with the frozen spec
+  and checks every stage per pair (not only the first failure). Output per fold: top-N near misses (raw EG p
+  both ways, 2·min p, BH p, β with sub-window betas, β deviation, t½, profit/cost ratio, the admitting value
+  per failed stage), the smallest single-threshold relaxation that yields 3 / 4 / 5 pairs (stage 7 included),
+  the loosest per-fold value that reaches the target in every fold, and the pre-defined variants
+  `DIAGNOSTIC_VARIANTS` (q 0.30, β stability 40 %, t½ ≤ 60 d, q 0.30 + 40 %). Threshold-only changes are
+  re-evaluated exactly on the stored statistics (reject ⇔ p_BH ≤ q); changes of test space, EG mode,
+  liquidity or sub-windows are refused. JSON: `scanner_diagnostics_within_min_bonferroni_q0.25.json`.
 - **Frozen main specification v2 (SCANNER_SPEC_VERSION, 2026-09-26, rule change #6):** within-group test
   space, EG `min_bonferroni`, median traded value ≥ 2 m EUR, BH q = 0.25, β ∈ (0.4, 2.2), β stability ±30 %.
   These are the `SelectionRules` defaults; reports state whether a run used the frozen spec (`frozen_spec` in
@@ -171,18 +183,22 @@ docker compose --profile research run --rm bot-research python3 -m src.backtest.
 | 3 | 2026-09-26 | evaluation G1-G3 | freeze spec v1: within-group, `min_bonferroni`, 2 m EUR, q = 0.25 | 3735769 |
 | 4 | 2026-09-26 | before the inner WF (no results seen) | gates G4-G6 redefined | c2a24b7 |
 | 5 | 2026-09-26 | inner WF run 1: G4 ❌ (Sharpe 0.48), G5 ❌ (6 trades) | daily entry 2.4 → 2.0 (`DAILY_Z_ENTRY`, live `Z_ENTRY` unchanged); inner WF cross-group (`within_group_only=False`) | 0a01856 |
-| 6 | 2026-09-26 | inner WF run 2: 11 trades, costs 32.1 % of gross PnL, Ø net +30 EUR/trade (run 1: +88), 1 pair per fold (RED.MC/ENG.MC) | scanner spec v2: β (0.5, 2.0) → (0.4, 2.2), β stability ±20 % → ±30 %; daily entry back to 2.4; capital base 30 000 → 20 000 EUR; cross-group, q = 0.25, `min_bonferroni` unchanged | commit adding this row |
+| 6 | 2026-09-26 | inner WF run 2: 11 trades, costs 32.1 % of gross PnL, Ø net +30 EUR/trade (run 1: +88), 1 pair per fold (RED.MC/ENG.MC) | scanner spec v2: β (0.5, 2.0) → (0.4, 2.2), β stability ±20 % → ±30 %; daily entry back to 2.4; capital base 30 000 → 20 000 EUR; cross-group, q = 0.25, `min_bonferroni` unchanged | 0810736 |
+| 7 | 2026-09-27 | inner WF run 3: the β relaxation had no effect in cross-group mode, stage 2 (BH over m = 153 pairs) blocks | **no rule change** - near-miss diagnostics `scanner_diagnostics` for the within-group test space (spec v2, q = 0.25, `min_bonferroni`, m ≈ 45); grid variants fixed before any real-data run. Stage-1 documentation corrected (raw p ≤ q, not 0.05; code unchanged). **Results: pending server run** | commit adding this row |
 
 | Run | Scanner | Test space | Entry | Capital base | Trades | Ø net / trade | Result |
 |---|---|---|---|---|---|---|---|
 | 1 | v1 | within-group | 2.4 | 30 000 | 6 | +88 EUR | Sharpe 0.48, win rate 83.3 %, MaxDD −1.72 % → G4 ❌, G5 ❌, G6 ✅ |
 | 2 | v1 | cross-group | 2.0 | 30 000 | 11 | +30 EUR | costs 32.1 % of gross, 1 pair per fold → G5 ❌ |
-| 3 | v2 | cross-group | 2.4 | 20 000 | pending | | |
+| 3 | v2 | cross-group | 2.4 | 20 000 | n/r | n/r | β relaxation without effect: stage 2 (BH, m = 153) blocks (reported; report not archived here) |
 
 Assessment: #4 was fixed before any result was seen. #5 and #6 were made after seeing results of the same
 validation window 2017-2019, so every further run is another look at it and a gate pass is weaker evidence than
 a first-run pass. None of this touches the holdout (DSR trial log N stays 4); the holdout DSR stays binding.
 The capital base in #6 changes no gate input except the drawdown in % (G6).
+#7 changes no rule. Any threshold chosen from its output is the next rule change after looking at results and
+needs its own row; relaxing q admits more false discoveries by construction (q = 0.30: up to 30 % of the
+selected pairs may be spurious).
 
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.

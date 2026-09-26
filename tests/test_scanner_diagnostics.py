@@ -1,0 +1,180 @@
+"""Scanner near-miss diagnostics: stage gaps, exact threshold re-evaluation, unlock thresholds, grid, CLI."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+import pytest
+
+from src.analysis.daily_scanner import (
+    SELECTED, STAGE_BETA, STAGE_CONCENTRATION, STAGE_DATA, STAGE_FDR, STAGE_HALF_LIFE, STAGE_STABILITY, ScanReport,
+    SelectionRules, inner_fold_windows, scan_window,
+)
+from src.analysis.scanner_diagnostics import (
+    DIAGNOSTIC_VARIANTS, cross_fold_summary, main, near_miss_table, print_diagnostics, reevaluate, run_diagnostics,
+    selected_pairs, stage_gaps, to_json_dict, unlock_table, variant_grid,
+)
+from src.data.daily_universe import DEV_START
+from test_daily_scanner import _snapshot as scanner_snapshot
+
+RULES = SelectionRules()          # spec v2: q 0.25, β (0.4, 2.2), β stability 30 %, t½ [3, 40], multiple 3
+
+
+def _row(pair: str, **overrides: Any) -> dict[str, Any]:
+    a, b = pair.split("/")
+    row: dict[str, Any] = {
+        "pair": pair, "stock_a": a, "stock_b": b, "group": "g", "n_obs": 900, "eg_p_ab": 0.0005, "eg_p_ba": 0.004,
+        "eg_p": 0.001, "eg_p_bh": 0.01, "orientation": "A|B", "dependent": a, "hedge_leg": b, "beta": 0.9,
+        "beta_sub": [0.85, 0.9, 0.95], "beta_max_rel_dev": 0.056, "half_life_days": 12.0, "phi": 0.94,
+        "target_profit_bps": 120.0, "cost_basis_bps": 20.0, "profit_cost_ratio": 6.0, "is_trades_per_year": 1.5}
+    row.update(overrides)
+    return row
+
+
+def _report(rows: list[dict[str, Any]], end: str = "2016-12-31") -> ScanReport:
+    report = ScanReport(window=(DEV_START, pd.Timestamp(end)), snapshot_id="t", fingerprint="f", rules=RULES,
+                        universe=pd.DataFrame(), pairs=pd.DataFrame(rows), funnel=pd.DataFrame())
+    report.pairs = reevaluate(report, RULES)                                        # verdicts as the scanner sets them
+    report.selected = sorted(report.pairs.loc[report.pairs["stage"] == SELECTED, "pair"])
+    return report
+
+
+# one clean pair, six pairs that miss exactly one threshold, one two-stage miss, two unrelaxable pairs
+ROWS = [
+    _row("A/B"),
+    _row("C/D", eg_p=0.02, eg_p_bh=0.2713),                                        # stage 2: q ≥ 0.272
+    _row("E/F", beta_max_rel_dev=0.3361),                                          # stage 4: ≥ 33.7 %
+    _row("G/H", half_life_days=47.0),                                              # stage 5: max ≥ 47 d
+    _row("I/J", eg_p=0.05, eg_p_bh=0.40, beta_max_rel_dev=0.45),                   # stages 2 and 4
+    _row("K/L", beta=-0.7),                                                        # β < 0: never admitted
+    _row("M/N", n_obs=300),                                                        # too short: never admitted
+    _row("O/P", beta=0.38),                                                        # stage 3: β_min ≤ 0.37
+    _row("Q/R", half_life_days=2.46),                                              # stage 5: min ≤ 2.4 d
+    _row("S/T", target_profit_bps=50.0),                                           # stage 6: multiple ≤ 2.5
+]
+
+
+def test_stage_gaps_cover_every_failed_stage() -> None:
+    rows = {r["pair"]: r for r in ROWS}
+    assert stage_gaps(rows["A/B"], RULES) == []
+    two = stage_gaps(rows["I/J"], RULES)
+    assert [(g.stage, g.parameter, g.required) for g in two] == [(STAGE_FDR, "fdr_q", 0.4),
+                                                                 (STAGE_STABILITY, "max_beta_rel_dev", 0.45)]
+    assert sum(g.gap for g in two) == pytest.approx(0.40 / 0.25 - 1 + 0.45 / 0.30 - 1)
+    assert stage_gaps(rows["C/D"], RULES)[0].describe() == "2 FDR: q ≥ 0.272"
+    assert stage_gaps(rows["E/F"], RULES)[0].required == 0.337
+    assert stage_gaps(rows["O/P"], RULES)[0].required == 0.37                        # strictly below β = 0.38
+    assert stage_gaps(rows["Q/R"], RULES)[0].required == 2.4
+    assert stage_gaps(rows["S/T"], RULES)[0].required == 2.5
+    assert stage_gaps(_row("U/V", beta=2.3), RULES)[0].required == 2.31              # strictly above β = 2.3
+    negative, short = stage_gaps(rows["K/L"], RULES), stage_gaps(rows["M/N"], RULES)
+    assert negative[0].stage == STAGE_BETA and negative[0].parameter is None and negative[0].gap == float("inf")
+    assert short == [short[0]] and short[0].stage == STAGE_DATA and short[0].gap == float("inf")
+
+
+def test_admitting_value_admits_and_one_tick_tighter_does_not() -> None:
+    report = _report(ROWS)
+    ticks = {"fdr_q": -0.001, "max_beta_rel_dev": -0.001, "half_life_max_days": -0.1, "half_life_min_days": 0.1,
+             "beta_min": 0.01, "profit_multiple": 0.01}
+    for record in report.pairs.to_dict("records"):
+        gaps = stage_gaps(record, RULES)
+        if len(gaps) != 1 or gaps[0].parameter is None:
+            continue
+        gap = gaps[0]
+        assert record["pair"] in selected_pairs(report, replace(RULES, **{gap.parameter: gap.required}))
+        tighter = round(gap.required + ticks[gap.parameter], 3)
+        assert record["pair"] not in selected_pairs(report, replace(RULES, **{gap.parameter: tighter}))
+
+
+def test_near_miss_ranking_and_concentration_losers() -> None:
+    report = _report(ROWS)
+    assert report.selected == ["A/B"]
+    table = near_miss_table(report, top=5)
+    assert table["pair"].tolist() == ["O/P", "C/D", "E/F", "G/H", "S/T"]            # single misses by relative gap
+    assert table.loc[0, "fehlt"] == "3 β: β_min ≤ 0.37" and table.loc[0, "stufe"] == STAGE_BETA
+    full = near_miss_table(report, top=20)
+    assert full["pair"].tolist()[-1] == "I/J" and full.iloc[-1]["n_stufen"] == 2     # two-stage miss last
+    assert not {"K/L", "M/N", "A/B"} & set(full["pair"])                            # unrelaxable / selected excluded
+
+    crowded = _report([_row("A/B"), _row("A/X", eg_p=0.002), _row("A/Y", eg_p=0.003)])
+    assert crowded.selected == ["A/B", "A/X"]
+    top = near_miss_table(crowded, top=1).iloc[0]
+    assert top["pair"] == "A/Y" and top["stufe"] == STAGE_CONCENTRATION and top["abstand"] == 0.0
+
+
+def test_unlock_table_summary_and_grid() -> None:
+    report = _report(ROWS)
+    unlock = unlock_table(report, targets=(2, 3)).set_index("parameter")
+    assert unlock.at["fdr_q", "für 2"] == 0.272 and unlock.at["fdr_q", "für 3"] == "–"
+    assert unlock.at["fdr_q", "neu"] == "C/D" and unlock.at["fdr_q", "max_paare"] == 2
+    assert unlock.at["max_beta_rel_dev", "für 2"] == 0.337
+    assert unlock.at["half_life_max_days", "für 2"] == 47.0
+    assert unlock.at["half_life_min_days", "für 2"] == 2.4
+    assert unlock.at["beta_min", "für 2"] == 0.37 and unlock.at["beta_max", "für 2"] == "–"
+    assert unlock.at["profit_multiple", "für 2"] == 2.5
+    assert (unlock["für 3"] == "–").all()                                          # no single threshold gives 3
+
+    later = _report([*ROWS, _row("W/Z", eg_p=0.03, eg_p_bh=0.29)], end="2017-12-31")
+    summary = cross_fold_summary([report, later], [unlock_table(r, (2, 3)) for r in (report, later)], (2, 3))
+    q_row = summary[(summary["parameter"] == "fdr_q") & (summary["ziel"] == 2)].iloc[0]
+    assert q_row["wert"] == 0.272 and q_row["2017"] == 2 and q_row["2018"] == 2      # loosest fold value, exact counts
+    q3 = summary[(summary["parameter"] == "fdr_q") & (summary["ziel"] == 3)]
+    assert q3.empty                                                                # fold 2017 never reaches 3 via q
+    assert q_row["stabile_paare"] == "A/B, C/D"
+
+    grid = variant_grid([report, later]).set_index("variante")
+    assert list(grid.index) == list(DIAGNOSTIC_VARIANTS)
+    assert grid.at["v2 (Basis)", "2017"] == 1
+    assert grid.at["q 0.30", "2017"] == 2 and grid.at["q 0.30", "2018"] == 3          # W/Z (BH 0.29) only in 2018
+    assert grid.at["q 0.30 + β-Stab. 40 %", "2017"] == 3
+    assert grid.at["q 0.30 + β-Stab. 40 %", "in_allen_folds"] == 3
+
+
+def test_reevaluation_matches_full_scanner_runs(tmp_path: Path) -> None:
+    snapshot, universe = scanner_snapshot(tmp_path)
+    start, end = inner_fold_windows()[0]
+    base = scan_window(snapshot, start, end, universe=universe)
+    assert reevaluate(base, base.rules)["stage"].tolist() == base.pairs["stage"].tolist()
+    for record in base.pairs.to_dict("records"):                                   # gaps agree with the verdicts
+        assert (not stage_gaps(record, base.rules)) == (record["stage"] in (SELECTED, STAGE_CONCENTRATION))
+    variants = [*DIAGNOSTIC_VARIANTS.values(), {"fdr_q": 0.05}, {"beta_min": 0.2, "beta_max": 3.0},
+                {"half_life_min_days": 0.5}, {"max_pairs_per_ticker": 1}]
+    for changes in variants:
+        rules = replace(base.rules, **changes)
+        full = sorted(scan_window(snapshot, start, end, universe=universe, rules=rules).selected)
+        assert selected_pairs(base, rules) == full, changes
+    for statistic_change in ({"within_group_only": False}, {"eg_pvalue_mode": "min"}, {"stability_subwindows": 4}):
+        with pytest.raises(ValueError):
+            reevaluate(base, replace(base.rules, **statistic_change))
+
+
+def test_run_diagnostics_end_to_end(tmp_path: Path) -> None:
+    snapshot, universe = scanner_snapshot(tmp_path)
+    result = run_diagnostics(snapshot, universe=universe, top=3, verify=True)
+    assert result.verification == []                                               # grid = full scanner runs
+    assert [f.year for f in result.folds] == [2017, 2018, 2019]
+    assert [f.report.window[1] for f in result.folds] == [w[1] for w in inner_fold_windows()[:3]]
+    assert result.rules == SelectionRules() and result.rules.within_group_only
+    for fold in result.folds:
+        assert len(fold.near_misses) <= 3 and fold.selected == sorted(fold.report.selected)
+        assert not set(fold.near_misses["pair"]) & set(fold.selected)
+    base = result.grid.set_index("variante").loc["v2 (Basis)"]
+    assert [base[str(f.year)] for f in result.folds] == [len(f.selected) for f in result.folds]
+    json.dumps(to_json_dict(result))
+    print_diagnostics(result)
+
+
+def test_cli_saves_json_and_handles_an_empty_universe(tmp_path: Path) -> None:
+    snapshot, _ = scanner_snapshot(tmp_path)
+    assert main(["--snapshot", str(snapshot.directory), "--save", "--top", "3"]) == 0  # default universe: no pairs
+    saved = json.loads((snapshot.directory / "scanner_diagnostics_within_min_bonferroni_q0.25.json")
+                       .read_text(encoding="utf-8"))
+    assert [f["year"] for f in saved["folds"]] == [2017, 2018, 2019]
+    assert all(f["near_misses"] == [] and f["selected"] == [] for f in saved["folds"])
+    assert "v2" in saved["spec_version"] and saved["rules"]["fdr_q"] == 0.25
+    with pytest.raises(SystemExit):
+        main(["--snapshot", str(snapshot.directory), "--top", "0"])
