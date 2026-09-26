@@ -31,6 +31,11 @@ src/
 │   ├── walk_forward_decay_stop.py # Purged WF: decay stop + smoothed spread guard
 │   ├── roll_spread_crosscheck.py / universe_scanner.py
 ├── risk/ (kill_switch, timing_guard) · monitoring/ (health, code_version) · notifications/ · cli/kill_cli.py
+├── data/                          # DAILY research path (Phase D1)
+│   ├── daily_universe.py          # 25 EUR utilities (3 groups), DEV/HOLDOUT windows
+│   └── daily_fetcher.py           # yfinance 1d → split detection, exact total-return adjustment, Parquet + manifest
+├── analysis/daily_scanner.py      # 7-stage pair scanner on log prices (Phase D2, dev window only)
+└── features/ou_spread.py          # AR(1)/OU fit, native OU z-score, round-trip counter
 app.py                             # Dashboard (DuckDB ledger, trial registry, CSS analytics)
 ```
 
@@ -77,6 +82,29 @@ docker compose --profile research run --rm bot-research python3 -m src.research.
 docker compose --profile research run --rm bot-research python3 -m pytest -q
 ```
 
+### 4a. Daily research path (Phases D1/D2)
+Pre-registered windows: DEV 2014-01-01 → 2019-12-31 (all design decisions), HOLDOUT 2020-01-01 → today
+(one evaluation per registered trial). The scanner refuses any window ending after DEV_END.
+
+```bash
+# D1: snapshot data/daily/<YYYY-MM-DD>/ (raw_ohlcv.parquet, adjusted_ohlcv.parquet, manifest.json)
+docker compose --profile research run --rm bot-research python3 -m src.data.daily_fetcher
+docker compose --profile research run --rm bot-research python3 -m src.data.daily_fetcher --verify data/daily/<YYYY-MM-DD>
+# D2: 7-stage scanner on the latest snapshot (dev window), incl. inner folds and JSON reports
+docker compose --profile research run --rm bot-research python3 -m src.analysis.daily_scanner --inner-folds --save
+```
+
+- Adjustment: split events are detected from the price jump (no double adjustment); dividends use the exact
+  total-return factor C_t/(C_t + D_t), so the ex-date return equals (C_t + D_t)/C_{t-1}. Yahoo's Adj Close
+  (first-order factor 1 − D_t/C_{t-1}) is only a cross-check.
+- Manifest: SHA-256 of both Parquet files, dtype-independent content hashes, fingerprint, library versions,
+  per-ticker plausibility report (missing days vs. universe calendar, outliers, OHLC violations, stale runs,
+  zero volume, splits, dividends, Adj-Close deviation). Snapshots are immutable (`--overwrite` required).
+- Scanner stages: 0 data (history, coverage ≥ 95 %, median value ≥ 10 m EUR) · 1 Engle-Granger both ways
+  (p = max ≤ 0.05) · 2 Benjamini-Hochberg q = 0.05 · 3 β ∈ (0.5, 2) · 4 β on 3 sub-windows within ±20 % ·
+  5 AR(1) t½ ∈ [3, 40] days · 6 target profit ≥ 3 × max(8 bps, CS spread + commission + borrow) ·
+  7 max 2 pairs per ticker. `--hurdle-only` uses the 8 bps floor alone.
+
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
   Trials #1/#2 ran on the unaligned grid: every VER.VI pair mixed prices ~55 min apart and its
@@ -87,6 +115,9 @@ docker compose --profile research run --rm bot-research python3 -m pytest -q
   log-OLS residual, but the traded series is A/B (β = 1). ln(A/B) = s_t + (β−1)·ln B carries an I(1) term
   whenever β ≠ 1. The `--is-only` spread-specification table quantifies it per pair (β_IS, EG_p_log,
   ADF_p_ratio vs. ADF_p_βspread, t½ of both, drift/σ_s).
+- Daily scanner, stage 4: OLS β is attenuated in sub-windows where the common factor barely moves
+  (errors-in-variables), so the ±20 % rule can also reject truly cointegrated pairs (conservative).
+- Daily universe is today's constituents (survivorship bias documented in `daily_universe.py`).
 - OU half-life is measured in bars; since script v3 the holding cap converts it to wall-clock hours
   (H = 2.5 · t½_bars · mean h/bar). Trials #2/#3 used the bars value as hours (cap ≈ 0.7–1.4 t½).
 

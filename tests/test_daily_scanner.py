@@ -1,0 +1,196 @@
+"""Seven-stage daily pair scanner (Phase D2) on a synthetic snapshot with known ground truth."""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.analysis.daily_scanner import (
+    SELECTED, STAGE_BETA, STAGE_COST, STAGE_CONCENTRATION, STAGE_HALF_LIFE, STAGE_STABILITY, HoldoutAccessError,
+    SelectionRules, _first_failure, benjamini_hochberg, fold_stability_table, inner_fold_windows, main,
+    scan_window, subwindow_betas,
+)
+from src.data.daily_fetcher import build_snapshot, load_snapshot, save_snapshot
+from src.data.daily_universe import DEV_END, DEV_START, UniverseMember
+from src.features.ou_spread import count_round_trips, fit_ou_ar1
+
+DATES = pd.bdate_range("2014-01-01", "2019-12-31")
+N = len(DATES)
+
+
+def _ar1(rng: np.random.Generator, half_life: float, sigma_eq: float, n: int = N) -> np.ndarray:
+    phi = 2.0 ** (-1.0 / half_life)
+    eps = rng.normal(0.0, sigma_eq * math.sqrt(1.0 - phi * phi), n)
+    out = np.empty(n)
+    out[0] = eps[0]
+    for t in range(1, n):
+        out[t] = phi * out[t - 1] + eps[t]
+    return out
+
+
+def _walk(rng: np.random.Generator, n: int = N, vol: float = 0.012) -> np.ndarray:
+    return math.log(20.0) + np.cumsum(rng.normal(0.0, vol, n))
+
+
+def _history(log_close: np.ndarray, rng: np.random.Generator, *, dates: pd.DatetimeIndex = DATES,
+             volume: float = 1e6) -> pd.DataFrame:
+    close = np.exp(log_close)
+    half_range = rng.uniform(0.003, 0.008, len(close))
+    frame = pd.DataFrame({
+        "open": close, "high": close * (1 + half_range), "low": close * (1 - half_range), "close": close,
+        "adj_close": np.nan, "volume": volume, "dividends": 0.0, "splits": 0.0,
+    }, index=pd.DatetimeIndex(dates, name="date"))
+    return frame
+
+
+def _synthetic_universe() -> tuple[dict[str, pd.DataFrame], list[UniverseMember]]:
+    rng = np.random.default_rng(20260926)
+    logs: dict[str, np.ndarray] = {}
+    groups: dict[str, str] = {}
+
+    def add(ticker: str, group: str, values: np.ndarray) -> None:
+        logs[ticker], groups[ticker] = values, group
+
+    base = _walk(rng)
+    add("G_A", "good", 0.4 + 0.8 * base + _ar1(rng, 10, 0.03)); add("G_B", "good", base)
+    base = _walk(rng)
+    add("N_A", "negbeta", 6.0 - 1.0 * base + _ar1(rng, 5, 0.03)); add("N_B", "negbeta", base)   # long/long "pair"
+    base = _walk(rng)
+    add("F_A", "fast", 0.2 + 0.9 * base + _ar1(rng, 1, 0.03)); add("F_B", "fast", base)         # t½ = 1 day
+    base = _walk(rng)
+    add("T_A", "tight", 0.1 + 1.0 * base + _ar1(rng, 10, 0.0008)); add("T_B", "tight", base)    # σ_eq 8 bps
+    base = _walk(rng)
+    add("X", "cluster", base)
+    for i in (1, 2, 3):
+        add(f"Y{i}", "cluster", 0.05 * i + base + _ar1(rng, 8, 0.03))
+    add("R_A", "indep", _walk(rng)); add("R_B", "indep", _walk(rng))
+    add("I_A", "illiquid", _walk(rng)); add("I_B", "illiquid", _walk(rng))
+    add("L_B", "late", _walk(rng))
+
+    histories = {t: _history(v, rng, volume=1e3 if t == "I_A" else 1e6) for t, v in logs.items()}
+    late_dates = DATES[DATES >= "2017-01-02"]
+    histories["L_A"] = _history(_walk(rng, len(late_dates)), rng, dates=late_dates)
+    groups["L_A"] = "late"
+    universe = [UniverseMember(t, t, "XX", groups[t]) for t in [
+        "G_A", "G_B", "N_A", "N_B", "F_A", "F_B", "T_A", "T_B", "X", "Y1", "Y2", "Y3",
+        "R_A", "R_B", "I_A", "I_B", "L_A", "L_B"]]
+    return histories, universe
+
+
+def _snapshot(tmp_path: Path):  # type: ignore[no-untyped-def]
+    histories, universe = _synthetic_universe()
+    directory = tmp_path / "synthetic"
+    save_snapshot(build_snapshot(histories), directory, {"tickers": list(histories), "start": "2014-01-01", "end": None})
+    return load_snapshot(directory), universe
+
+
+def test_benjamini_hochberg_reference_example() -> None:
+    reject, adjusted = benjamini_hochberg([0.01, 0.04, 0.03, 0.005, 0.2, float("nan")], q=0.05)
+    assert reject.tolist() == [True, True, True, True, False, False]
+    np.testing.assert_allclose(adjusted[:5], [0.025, 0.05, 0.05, 0.025, 0.2])
+    assert math.isnan(adjusted[5])
+    reject, _ = benjamini_hochberg([0.04, 0.045, 0.049], q=0.05)                    # all < q, all rejected
+    assert reject.all()
+    reject, _ = benjamini_hochberg([0.03, 0.2, 0.4, 0.6, 0.8], q=0.05)              # 0.03 > 1/5·0.05
+    assert not reject.any()
+
+
+def test_ou_fit_recovers_ar1_parameters_and_counts_round_trips() -> None:
+    rng = np.random.default_rng(7)
+    phi, mu, sigma_eps = 0.9, 0.5, 0.01
+    x = np.empty(20_000)
+    x[0] = mu
+    for t in range(1, len(x)):
+        x[t] = mu + phi * (x[t - 1] - mu) + rng.normal(0, sigma_eps)
+    ou = fit_ou_ar1(pd.Series(x))
+    assert ou.phi == pytest.approx(phi, abs=0.01)
+    assert ou.mu == pytest.approx(mu, abs=0.005)
+    assert ou.sigma_eq == pytest.approx(sigma_eps / math.sqrt(1 - phi ** 2), rel=0.05)
+    assert ou.half_life == pytest.approx(math.log(2) / -math.log(phi), rel=0.1)
+    assert ou.expected_holding_steps(2.4, 0.5) == pytest.approx(ou.half_life * math.log2(4.8))
+    explosive = 1.01 ** np.arange(500.0) + rng.normal(0, 0.01, 500)
+    assert not fit_ou_ar1(pd.Series(explosive)).is_mean_reverting                  # φ > 1: no half-life
+
+    z = np.array([0.0, 2.5, 1.0, 0.4, 0.0, -2.6, -3.9, 0.0, 2.4, 0.5, 4.0, 0.0])
+    assert count_round_trips(z, 2.4, 0.5, 3.8) == 3                                # reversal, stop, reversal; 4.0 never entered
+
+
+def test_subwindow_betas_expose_structural_break() -> None:
+    rng = np.random.default_rng(3)
+    x = _walk(rng, 900)
+    y = np.concatenate([0.6 * x[:450], 1.2 * x[450:] - 0.6 * x[450]]) + rng.normal(0, 0.005, 900)
+    betas = subwindow_betas(y, x, 3)
+    assert betas[0] == pytest.approx(0.6, abs=0.05) and betas[-1] == pytest.approx(1.2, abs=0.05)
+    row = {"n_obs": 900, "eg_p_max": 0.001, "fdr_reject": True, "eg_p_bh": 0.002, "beta": 0.9,
+           "beta_sub": betas, "beta_max_rel_dev": max(abs(b / 0.9 - 1) for b in betas)}
+    assert _first_failure(row, SelectionRules())[0] == STAGE_STABILITY
+
+
+def test_scanner_funnel_on_synthetic_universe(tmp_path: Path) -> None:
+    snapshot, universe = _snapshot(tmp_path)
+    report = scan_window(snapshot, DEV_START, DEV_END, universe=universe)
+    pairs = report.pairs.set_index("pair")
+    uni = report.universe.set_index("ticker")
+
+    # stage 0: late listing and illiquid names never form pairs
+    assert not uni.at["L_A", "eligible"] and "Historie" in uni.at["L_A", "reason"]
+    assert not uni.at["I_A", "eligible"] and "Umsatz" in uni.at["I_A", "reason"]
+    assert not any(p.startswith(("L_", "I_")) for p in pairs.index)
+
+    # true positive with known β and half-life
+    good = pairs.loc["G_A/G_B"]
+    assert good["stage"] == SELECTED
+    assert good["beta"] == pytest.approx(0.8, abs=0.05)
+    assert 6 <= good["half_life_days"] <= 15
+    assert good["target_profit_bps"] >= 3 * good["cost_basis_bps"] and good["cost_basis_bps"] >= 8.0
+
+    # the VER.VI failure mode: significant "cointegration" of a long/long portfolio (β < 0)
+    assert pairs.loc["N_A/N_B", "stage"] == STAGE_BETA and pairs.loc["N_A/N_B", "beta"] < 0
+    assert pairs.loc["F_A/F_B", "stage"] == STAGE_HALF_LIFE                        # t½ ≈ 1 day < 3
+    assert pairs.loc["T_A/T_B", "stage"] == STAGE_COST                             # σ_eq too small for costs
+    assert pairs.loc["R_A/R_B", "stage"] != SELECTED                               # independent random walks
+
+    # concentration: X is part of three valid pairs, at most 2 pairs per ticker survive. (Y_i/Y_j pairs can
+    # fail stage 4: in sub-windows where the common factor barely moves, OLS β is attenuated.)
+    cluster = pairs[pairs["group"] == "cluster"]
+    assert set(cluster["stage"]) <= {SELECTED, STAGE_CONCENTRATION, STAGE_STABILITY}
+    assert set(cluster.loc[["X/Y1", "X/Y2", "X/Y3"], "stage"]) <= {SELECTED, STAGE_CONCENTRATION}
+    assert (cluster["stage"] == STAGE_CONCENTRATION).sum() >= 1
+    chosen = [t for p in report.selected for t in p.split("/")]
+    assert max(chosen.count(t) for t in set(chosen)) <= 2
+
+    funnel = report.funnel["verbleibend"].tolist()
+    assert funnel == sorted(funnel, reverse=True) and funnel[-1] == len(report.selected)
+    assert report.to_json_dict()["selected"] == report.selected
+
+
+def test_hurdle_only_cost_basis_is_the_8_bps_floor(tmp_path: Path) -> None:
+    snapshot, universe = _snapshot(tmp_path)
+    rules = SelectionRules(cost_basis="hurdle")
+    report = scan_window(snapshot, DEV_START, DEV_END, universe=universe, rules=rules)
+    tested = report.pairs.dropna(subset=["cost_basis_bps"])
+    assert (tested["cost_basis_bps"] == 8.0).all()
+
+
+def test_holdout_is_unreachable(tmp_path: Path) -> None:
+    snapshot, universe = _snapshot(tmp_path)
+    with pytest.raises(HoldoutAccessError):
+        scan_window(snapshot, DEV_START, DEV_END + pd.Timedelta(days=1), universe=universe)
+    assert main(["--snapshot", str(snapshot.directory), "--end", "2020-06-30"]) == 2
+    windows = inner_fold_windows()
+    assert [w[1] for w in windows] == [pd.Timestamp("2016-12-31"), pd.Timestamp("2017-12-31"),
+                                       pd.Timestamp("2018-12-31"), DEV_END]
+    assert all(end <= DEV_END for _, end in windows)
+
+
+def test_fold_stability_table_marks_selection_per_fold(tmp_path: Path) -> None:
+    snapshot, universe = _snapshot(tmp_path)
+    reports = [scan_window(snapshot, start, end, universe=universe) for start, end in inner_fold_windows()[-2:]]
+    table = fold_stability_table(reports)
+    assert "G_A/G_B" in table.index
+    assert list(table.columns) == ["2014-2018", "2014-2019"]
+    assert (table.loc["G_A/G_B"] == "✓").all()

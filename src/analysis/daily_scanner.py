@@ -1,0 +1,532 @@
+"""Seven-stage daily pair scanner on log prices (Phase D2, dev window only).
+
+Stage 0 (data eligibility, per ticker, inside the window only)
+    history from the window start, coverage ≥ 95 % of the universe calendar,
+    median traded value ≥ 10 m EUR, strictly positive prices; pairs need
+    ≥ 500 synchronous observations. Candidate pairs are formed within the
+    economic groups of the universe (default) in universe order (A/B fixed).
+Stage 1  Engle-Granger cointegration on log prices in both directions,
+         p = max(p_A|B, p_B|A) ≤ 0.05 (unadjusted).
+Stage 2  Benjamini-Hochberg FDR control over all tested pairs (q = 0.05):
+         rejects pairs that are only significant before the correction.
+Stage 3  OLS hedge ratio of ln A on ln B inside (0.5, 2.0) - rejects the
+         "long/long" pseudo-cointegration of opposing trends (β < 0).
+Stage 4  β stability: OLS β on 3 equal sub-windows, max |β_k/β - 1| ≤ 20 %.
+Stage 5  OU/AR(1) half-life of the residual s_t = ln A - β ln B - α between
+         3 and 40 trading days.
+Stage 6  Economic viability: target profit per trade
+         1e4·σ_eq·(Z_entry - Z_exit)/(1 + β) [bps of gross exposure] must be
+         ≥ 3 × cost basis, where the cost basis is max(8 bps hurdle, estimated
+         round-trip cost = Corwin-Schultz pair spread + commission + borrow fee).
+Stage 7  Concentration: at most 2 selected pairs per ticker (greedy by p).
+
+Nothing here reads data after ``DEV_END``: the window is validated and the
+matrices are sliced before any statistic is computed.
+
+Usage (research container)::
+
+    python3 -m src.analysis.daily_scanner                         # latest snapshot, 2014-2019
+    python3 -m src.analysis.daily_scanner --inner-folds           # 2014-2016/17/18 and full dev
+    python3 -m src.analysis.daily_scanner --snapshot data/daily/2026-09-26 --save
+"""
+
+from __future__ import annotations
+
+import argparse
+import itertools
+import json
+import logging
+import math
+import sys
+import warnings
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any, Final, Literal
+
+import numpy as np
+import pandas as pd
+from statsmodels.tsa.stattools import coint
+
+from src.config import CAPITAL_PER_LEG, COMMISSION_PER_TRADE, HARD_STOP_LOSS_Z, Z_ENTRY, Z_EXIT
+from src.data.daily_fetcher import DailySnapshot, SnapshotIntegrityError, latest_snapshot_dir, load_snapshot
+from src.data.daily_universe import (
+    DEV_END, DEV_START, EU_UTILITY_UNIVERSE, INNER_VALIDATION_YEARS, UniverseMember,
+)
+from src.features.microstructure import corwin_schultz_spread_series
+from src.features.ou_spread import OUParams, count_round_trips, fit_ou_ar1, ou_zscore
+
+logger = logging.getLogger(__name__)
+
+TRADING_DAYS_PER_YEAR: Final[float] = 252.0
+CALENDAR_QUORUM: Final[float] = 0.5
+LINE: Final[str] = "=" * 118
+
+STAGE_DATA: Final[str] = "0_daten"
+STAGE_EG: Final[str] = "1_engle_granger"
+STAGE_FDR: Final[str] = "2_fdr"
+STAGE_BETA: Final[str] = "3_beta_band"
+STAGE_STABILITY: Final[str] = "4_beta_stabilitaet"
+STAGE_HALF_LIFE: Final[str] = "5_halbwertszeit"
+STAGE_COST: Final[str] = "6_kosten"
+STAGE_CONCENTRATION: Final[str] = "7_konzentration"
+SELECTED: Final[str] = "ausgewählt"
+STAGE_ORDER: Final[tuple[str, ...]] = (
+    STAGE_DATA, STAGE_EG, STAGE_FDR, STAGE_BETA, STAGE_STABILITY, STAGE_HALF_LIFE, STAGE_COST, STAGE_CONCENTRATION,
+)
+
+
+class HoldoutAccessError(RuntimeError):
+    """Raised when a scan window reaches into the holdout period."""
+
+
+@dataclass(frozen=True, slots=True)
+class SelectionRules:
+    """Pre-registered selection thresholds (serialised into every report)."""
+
+    max_start_lag_days: int = 10
+    min_coverage: float = 0.95
+    min_median_traded_value_eur: float = 10e6
+    min_pair_observations: int = 500
+    fdr_q: float = 0.05
+    beta_min: float = 0.5
+    beta_max: float = 2.0
+    stability_subwindows: int = 3
+    max_beta_rel_dev: float = 0.20
+    half_life_min_days: float = 3.0
+    half_life_max_days: float = 40.0
+    z_entry: float = Z_ENTRY
+    z_exit: float = Z_EXIT
+    z_stop: float = HARD_STOP_LOSS_Z
+    cost_hurdle_bps: float = 8.0
+    profit_multiple: float = 3.0
+    cost_basis: Literal["max", "hurdle"] = "max"
+    borrow_fee_bps_pa: float = 50.0
+    commission_per_ticket_eur: float = COMMISSION_PER_TRADE
+    gross_exposure_eur: float = 4.0 * CAPITAL_PER_LEG   # simulator β-mode convention: N_A + N_B
+    max_pairs_per_ticker: int = 2
+    within_group_only: bool = True
+
+
+@dataclass(slots=True)
+class ScanReport:
+    """Result of one scan window."""
+
+    window: tuple[pd.Timestamp, pd.Timestamp]
+    snapshot_id: str
+    fingerprint: str
+    rules: SelectionRules
+    universe: pd.DataFrame
+    pairs: pd.DataFrame
+    funnel: pd.DataFrame
+    selected: list[str] = field(default_factory=list)
+
+    def to_json_dict(self) -> dict[str, Any]:
+        """JSON-serialisable representation (NaN → null)."""
+        def records(frame: pd.DataFrame) -> list[dict[str, Any]]:
+            return json.loads(frame.to_json(orient="records", date_format="iso"))
+        return {
+            "window": [str(self.window[0].date()), str(self.window[1].date())],
+            "snapshot_id": self.snapshot_id, "fingerprint": self.fingerprint, "rules": asdict(self.rules),
+            "selected": self.selected, "funnel": records(self.funnel),
+            "universe": records(self.universe), "pairs": records(self.pairs),
+        }
+
+
+# ---------------------------------------------------------------------------
+# Statistics
+# ---------------------------------------------------------------------------
+def benjamini_hochberg(p_values: Sequence[float], q: float) -> tuple[np.ndarray, np.ndarray]:
+    """Benjamini-Hochberg step-up procedure.
+
+    NaN p-values are not counted as tests (never rejected, adjusted = NaN).
+
+    Returns:
+        ``(reject mask, BH-adjusted p-values)`` aligned with the input.
+    """
+    p = np.asarray(p_values, dtype=float)
+    reject = np.zeros(len(p), dtype=bool)
+    adjusted = np.full(len(p), np.nan)
+    valid = np.flatnonzero(np.isfinite(p))
+    m = len(valid)
+    if m == 0:
+        return reject, adjusted
+    order = valid[np.argsort(p[valid], kind="mergesort")]
+    ranked = p[order]
+    ranks = np.arange(1, m + 1)
+    adjusted[order] = np.minimum(np.minimum.accumulate((ranked * m / ranks)[::-1])[::-1], 1.0)
+    below = np.flatnonzero(ranked <= ranks / m * q)
+    if len(below):
+        reject[order[: below[-1] + 1]] = True
+    return reject, adjusted
+
+
+def engle_granger_pvalue(y: np.ndarray, x: np.ndarray) -> float:
+    """Engle-Granger p-value of y on x (statsmodels ``coint``, constant, AIC lags); NaN on failure."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # CollinearityWarning / FutureWarning from statsmodels
+            return float(coint(y, x)[1])
+    except (ValueError, np.linalg.LinAlgError) as exc:
+        logger.warning("Engle-Granger fehlgeschlagen: %s", exc)
+        return float("nan")
+
+
+def ols_hedge(y: np.ndarray, x: np.ndarray) -> tuple[float, float]:
+    """OLS ``y = α + β·x``; returns ``(β, α)``."""
+    design = np.column_stack([np.ones_like(x), x])
+    (alpha, beta), *_ = np.linalg.lstsq(design, y, rcond=None)
+    return float(beta), float(alpha)
+
+
+def subwindow_betas(y: np.ndarray, x: np.ndarray, n_windows: int) -> list[float]:
+    """OLS β on ``n_windows`` equal consecutive chunks."""
+    return [ols_hedge(y[idx], x[idx])[0] for idx in np.array_split(np.arange(len(y)), n_windows)]
+
+
+# ---------------------------------------------------------------------------
+# Stage 0: data eligibility
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True, slots=True)
+class WindowData:
+    """Matrices of one scan window (already sliced, nothing after the window end)."""
+
+    close: pd.DataFrame        # adjusted close
+    high: pd.DataFrame
+    low: pd.DataFrame
+    live: pd.DataFrame
+    traded_value: pd.DataFrame
+    calendar: pd.DatetimeIndex
+    first_live: pd.Series      # first live date up to the window end
+
+
+def validate_window(start: pd.Timestamp, end: pd.Timestamp) -> None:
+    """Reject windows that are empty or reach into the holdout.
+
+    Raises:
+        HoldoutAccessError: if ``end`` > DEV_END.
+        ValueError: if ``start`` >= ``end``.
+    """
+    if end > DEV_END:
+        raise HoldoutAccessError(f"Fensterende {end.date()} liegt nach DEV_END {DEV_END.date()} (Holdout gesperrt).")
+    if start >= end:
+        raise ValueError(f"Leeres Fenster {start.date()} → {end.date()}.")
+
+
+def window_data(snapshot: DailySnapshot, tickers: Sequence[str], start: pd.Timestamp, end: pd.Timestamp) -> WindowData:
+    """Slice the snapshot to [start, end] for the given tickers (holdout never enters)."""
+    validate_window(start, end)
+    present = [t for t in tickers if t in snapshot.tickers]
+    live_all = snapshot.live().reindex(columns=present).fillna(False).astype(bool)
+    live_until_end = live_all.loc[live_all.index <= end]
+    first_live = live_until_end.apply(lambda col: col.index[col.to_numpy()][0] if col.any() else pd.NaT)
+
+    def cut(frame: pd.DataFrame) -> pd.DataFrame:
+        frame = frame.reindex(columns=present)
+        return frame.loc[(frame.index >= start) & (frame.index <= end)]
+
+    live = cut(live_all).astype(bool)
+    calendar = live.index[live.mean(axis=1) >= CALENDAR_QUORUM] if not live.empty else pd.DatetimeIndex([])
+    return WindowData(
+        close=cut(snapshot.wide("close")), high=cut(snapshot.wide("high")), low=cut(snapshot.wide("low")),
+        live=live, traded_value=cut(snapshot.traded_value()), calendar=calendar, first_live=first_live,
+    )
+
+
+def ticker_eligibility(data: WindowData, universe: Sequence[UniverseMember], start: pd.Timestamp,
+                       rules: SelectionRules) -> pd.DataFrame:
+    """Stage 0 per ticker; all statistics are computed inside the window."""
+    rows: list[dict[str, Any]] = []
+    for member in universe:
+        row: dict[str, Any] = {"ticker": member.ticker, "name": member.name, "group": member.group,
+                               "first_live": None, "coverage_%": np.nan, "median_value_m_eur": np.nan,
+                               "median_cs_bps": np.nan, "eligible": False, "reason": ""}
+        if member.ticker not in data.live.columns:
+            row["reason"] = "nicht im Snapshot (Download fehlgeschlagen)"
+            rows.append(row)
+            continue
+        live = data.live[member.ticker]
+        first = data.first_live.get(member.ticker, pd.NaT)
+        row["first_live"] = None if pd.isna(first) else str(pd.Timestamp(first).date())
+        coverage = float(live.reindex(data.calendar, fill_value=False).mean()) if len(data.calendar) else 0.0
+        value = data.traded_value[member.ticker][live]
+        prices = data.close[member.ticker][live]
+        spread = corwin_schultz_spread_series(data.high[member.ticker], data.low[member.ticker], live_mask=live)[live]
+        row["coverage_%"] = round(100 * coverage, 2)
+        row["median_value_m_eur"] = round(float(value.median()) / 1e6, 2) if not value.empty else np.nan
+        row["median_cs_bps"] = round(float(spread.median()) * 1e4, 2) if not spread.empty else np.nan
+        reasons: list[str] = []
+        if pd.isna(first) or pd.Timestamp(first) > start + pd.Timedelta(days=rules.max_start_lag_days):
+            reasons.append(f"Historie erst ab {row['first_live']}")
+        if coverage < rules.min_coverage:
+            reasons.append(f"Abdeckung {coverage:.1%} < {rules.min_coverage:.0%}")
+        median_value = float(value.median()) if not value.empty else 0.0
+        if not median_value >= rules.min_median_traded_value_eur:
+            reasons.append(f"Median-Umsatz < {rules.min_median_traded_value_eur / 1e6:.0f} Mio. EUR")
+        if (prices <= 0).any():
+            reasons.append("Preise ≤ 0")
+        row["eligible"] = not reasons
+        row["reason"] = "; ".join(reasons)
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+# ---------------------------------------------------------------------------
+# Stages 1-7
+# ---------------------------------------------------------------------------
+def candidate_pairs(eligible: Sequence[UniverseMember], within_group_only: bool) -> list[tuple[UniverseMember, UniverseMember]]:
+    """Pairs in universe order (A before B); optionally only within the same group."""
+    return [(a, b) for a, b in itertools.combinations(eligible, 2) if not within_group_only or a.group == b.group]
+
+
+def _pair_metrics(a: str, b: str, data: WindowData, spreads_bps: dict[str, float],
+                  rules: SelectionRules) -> dict[str, Any]:
+    """All statistics of one pair (computed for every pair so the report is complete)."""
+    both = data.live[a] & data.live[b]
+    la = np.log(data.close.loc[both, a].to_numpy(dtype=float))
+    lb = np.log(data.close.loc[both, b].to_numpy(dtype=float))
+    n_obs = len(la)
+    row: dict[str, Any] = {"n_obs": n_obs}
+    if n_obs < rules.min_pair_observations:
+        return row
+    p_ab, p_ba = engle_granger_pvalue(la, lb), engle_granger_pvalue(lb, la)
+    beta, alpha = ols_hedge(la, lb)
+    beta_rev, _ = ols_hedge(lb, la)
+    sub = subwindow_betas(la, lb, rules.stability_subwindows)
+    rel_dev = max(abs(bk / beta - 1.0) for bk in sub) if beta != 0 else float("nan")
+    residual = pd.Series(la - beta * lb - alpha, index=data.close.index[both])
+    row.update({
+        "eg_p_ab": p_ab, "eg_p_ba": p_ba, "eg_p_max": max(p_ab, p_ba) if not (math.isnan(p_ab) or math.isnan(p_ba)) else np.nan,
+        "beta": beta, "alpha": alpha, "beta_reverse": beta_rev, "beta_sub": [round(x, 4) for x in sub],
+        "beta_max_rel_dev": rel_dev,
+    })
+    try:
+        ou: OUParams | None = fit_ou_ar1(residual)
+    except ValueError as exc:
+        logger.warning("OU-Fit %s/%s fehlgeschlagen: %s", a, b, exc)
+        ou = None
+    row["phi"] = ou.phi if ou else np.nan
+    row["half_life_days"] = ou.half_life if ou else np.nan
+    row["sigma_eq"] = ou.sigma_eq if ou else np.nan
+    if ou is None or not ou.is_mean_reverting:
+        return row
+
+    spread_bps = (spreads_bps[a] + spreads_bps[b]) / 2.0
+    commission_bps = 2.0 * rules.commission_per_ticket_eur / rules.gross_exposure_eur * 1e4
+    hold_days = ou.expected_holding_steps(rules.z_entry, rules.z_exit) * 365.0 / TRADING_DAYS_PER_YEAR
+    borrow_bps = 0.5 * rules.borrow_fee_bps_pa * hold_days / 365.0
+    round_trip = spread_bps + commission_bps + borrow_bps
+    basis = max(rules.cost_hurdle_bps, round_trip) if rules.cost_basis == "max" else rules.cost_hurdle_bps
+    profit = 1e4 * ou.sigma_eq * (rules.z_entry - rules.z_exit) / (1.0 + abs(beta))
+    years = n_obs / TRADING_DAYS_PER_YEAR
+    trades = count_round_trips(ou_zscore(residual, ou).to_numpy(), rules.z_entry, rules.z_exit, rules.z_stop)
+    row.update({
+        "spread_bps": spread_bps, "commission_bps": commission_bps, "borrow_bps": borrow_bps,
+        "round_trip_bps": round_trip, "cost_basis_bps": basis, "target_profit_bps": profit,
+        "profit_cost_ratio": profit / basis if basis > 0 else np.nan,
+        "hold_days_expected": hold_days, "is_trades_per_year": trades / years if years > 0 else np.nan,
+    })
+    return row
+
+
+def _first_failure(row: dict[str, Any], rules: SelectionRules) -> tuple[str, str]:
+    """First failed stage 1-6 and its reason; ``("", "")`` if all pass."""
+    if row["n_obs"] < rules.min_pair_observations:
+        return STAGE_DATA, f"nur {row['n_obs']} synchrone Beobachtungen (< {rules.min_pair_observations})"
+    p_max = row.get("eg_p_max", np.nan)
+    if not math.isfinite(p_max):
+        return STAGE_EG, "Engle-Granger nicht berechenbar"
+    if p_max > rules.fdr_q:
+        return STAGE_EG, f"nicht kointegriert: p = max(p_A|B, p_B|A) = {p_max:.4f} > {rules.fdr_q}"
+    if not row["fdr_reject"]:
+        return STAGE_FDR, f"BH-adjustiertes p {row['eg_p_bh']:.4f} > q = {rules.fdr_q}"
+    beta = row["beta"]
+    if not rules.beta_min < beta < rules.beta_max:
+        return STAGE_BETA, f"β = {beta:.3f} ∉ ({rules.beta_min}, {rules.beta_max})"
+    if not row["beta_max_rel_dev"] <= rules.max_beta_rel_dev:
+        return STAGE_STABILITY, (f"β-Subfenster {row['beta_sub']} weichen bis {row['beta_max_rel_dev']:.0%} ab "
+                                 f"(> {rules.max_beta_rel_dev:.0%})")
+    hl = row.get("half_life_days", np.nan)
+    if not (math.isfinite(hl) and rules.half_life_min_days <= hl <= rules.half_life_max_days):
+        hl_text = f"{hl:.1f}" if math.isfinite(hl) else f"n/a (φ = {row.get('phi', np.nan):.3f})"
+        return STAGE_HALF_LIFE, f"t½ = {hl_text} Tage ∉ [{rules.half_life_min_days:.0f}, {rules.half_life_max_days:.0f}]"
+    profit, basis = row["target_profit_bps"], row["cost_basis_bps"]
+    if not profit >= rules.profit_multiple * basis:
+        return STAGE_COST, (f"Zielgewinn {profit:.1f} bps < {rules.profit_multiple:.0f} × Kostenbasis "
+                            f"{basis:.1f} bps")
+    return "", ""
+
+
+def scan_window(snapshot: DailySnapshot, start: pd.Timestamp, end: pd.Timestamp, *,
+                universe: Sequence[UniverseMember] = EU_UTILITY_UNIVERSE,
+                rules: SelectionRules | None = None) -> ScanReport:
+    """Run stages 0-7 on one window of the dev period.
+
+    Raises:
+        HoldoutAccessError: if the window reaches into the holdout.
+    """
+    rules = rules or SelectionRules()
+    start, end = pd.Timestamp(start), pd.Timestamp(end)
+    data = window_data(snapshot, [m.ticker for m in universe], start, end)
+    uni = ticker_eligibility(data, universe, start, rules)
+    eligible_set = set(uni.loc[uni["eligible"], "ticker"])
+    eligible = [m for m in universe if m.ticker in eligible_set]
+    spreads_bps = dict(zip(uni["ticker"], uni["median_cs_bps"]))
+
+    rows: list[dict[str, Any]] = []
+    for a, b in candidate_pairs(eligible, rules.within_group_only):
+        row = {"pair": f"{a.ticker}/{b.ticker}", "stock_a": a.ticker, "stock_b": b.ticker, "group": a.group}
+        row.update(_pair_metrics(a.ticker, b.ticker, data, spreads_bps, rules))
+        rows.append(row)
+    pairs = pd.DataFrame(rows)
+    if pairs.empty:
+        pairs = pd.DataFrame(columns=["pair", "stock_a", "stock_b", "group", "n_obs", "stage", "reason"])
+    else:
+        p_values = pairs["eg_p_max"] if "eg_p_max" in pairs else pd.Series(np.nan, index=pairs.index)
+        tested = pairs["n_obs"] >= rules.min_pair_observations
+        reject, adjusted = benjamini_hochberg(p_values.where(tested).to_numpy(dtype=float), rules.fdr_q)
+        pairs["eg_p_bh"], pairs["fdr_reject"] = adjusted, reject
+        verdicts = [_first_failure(r, rules) for r in pairs.to_dict("records")]
+        pairs["stage"] = [v[0] or SELECTED for v in verdicts]
+        pairs["reason"] = [v[1] for v in verdicts]
+        _apply_concentration(pairs, rules)
+    funnel = _funnel(len(pairs), pairs)
+    selected = pairs.loc[pairs["stage"] == SELECTED, "pair"].tolist() if not pairs.empty else []
+    return ScanReport(window=(start, end), snapshot_id=str(snapshot.manifest.get("snapshot_id", snapshot.directory.name)),
+                      fingerprint=snapshot.fingerprint, rules=rules, universe=uni, pairs=pairs, funnel=funnel,
+                      selected=selected)
+
+
+def _apply_concentration(pairs: pd.DataFrame, rules: SelectionRules) -> None:
+    """Stage 7 (in place): greedy by EG p-value, at most ``max_pairs_per_ticker`` pairs per ticker."""
+    passing = pairs[pairs["stage"] == SELECTED].sort_values(["eg_p_max", "pair"], kind="mergesort")
+    counts: dict[str, int] = {}
+    for idx, row in passing.iterrows():
+        a, b = row["stock_a"], row["stock_b"]
+        if counts.get(a, 0) >= rules.max_pairs_per_ticker or counts.get(b, 0) >= rules.max_pairs_per_ticker:
+            full = [t for t in (a, b) if counts.get(t, 0) >= rules.max_pairs_per_ticker]
+            pairs.at[idx, "stage"] = STAGE_CONCENTRATION
+            pairs.at[idx, "reason"] = f"bereits {rules.max_pairs_per_ticker} Paare mit {', '.join(full)}"
+            continue
+        counts[a] = counts.get(a, 0) + 1
+        counts[b] = counts.get(b, 0) + 1
+
+
+def _funnel(n_candidates: int, pairs: pd.DataFrame) -> pd.DataFrame:
+    """Remaining pairs after each stage."""
+    rows = [{"stufe": "Kandidaten (Paare zulässiger Titel)", "verbleibend": n_candidates, "abgelehnt": 0}]
+    remaining = n_candidates
+    for stage in STAGE_ORDER:
+        rejected = int((pairs["stage"] == stage).sum()) if not pairs.empty else 0
+        remaining -= rejected
+        rows.append({"stufe": stage, "verbleibend": remaining, "abgelehnt": rejected})
+    return pd.DataFrame(rows)
+
+
+# ---------------------------------------------------------------------------
+# Reporting / CLI
+# ---------------------------------------------------------------------------
+_PAIR_VIEW: Final[dict[str, str]] = {
+    "pair": "pair", "group": "group", "n_obs": "n", "beta": "β", "beta_max_rel_dev": "β_dev", "eg_p_max": "EG_p",
+    "eg_p_bh": "BH_p", "half_life_days": "t½_d", "sigma_eq": "σ_eq", "target_profit_bps": "gewinn_bps",
+    "cost_basis_bps": "kosten_bps", "profit_cost_ratio": "ratio", "is_trades_per_year": "IS_trades/J",
+}
+
+
+def _pair_table(frame: pd.DataFrame) -> pd.DataFrame:
+    view = frame[[c for c in _PAIR_VIEW if c in frame.columns]].rename(columns=_PAIR_VIEW).copy()
+    for column, digits in (("β", 3), ("β_dev", 3), ("EG_p", 4), ("BH_p", 4), ("t½_d", 1), ("σ_eq", 4),
+                           ("gewinn_bps", 1), ("kosten_bps", 1), ("ratio", 1), ("IS_trades/J", 2)):
+        if column in view:
+            view[column] = pd.to_numeric(view[column], errors="coerce").round(digits)
+    return view
+
+
+def print_report(report: ScanReport) -> None:
+    """Human-readable report of one scan window."""
+    start, end = report.window
+    rules = report.rules
+    print("\n" + LINE)
+    print(f"🔎 DAILY PAIR SCANNER | Snapshot {report.snapshot_id} ({report.fingerprint}) | Fenster {start.date()} → "
+          f"{end.date()} | Testraum: {'innerhalb der Gruppen' if rules.within_group_only else 'alle Paare'}")
+    print(LINE)
+    print("📋 Stufe 0 - Universum (Kennzahlen nur im Fenster)")
+    print(report.universe.to_string(index=False))
+    print("\n🧮 Selektionstrichter")
+    print(report.funnel.to_string(index=False))
+    pairs = report.pairs
+    selected = pairs[pairs["stage"] == SELECTED] if not pairs.empty else pairs
+    print(f"\n✅ Ausgewählte Paare ({len(selected)})")
+    print(_pair_table(selected).to_string(index=False) if not selected.empty else "  (keine)")
+    if not pairs.empty:
+        rejected = pairs[pairs["stage"] != SELECTED].copy()
+        rejected["_order"] = rejected["stage"].map({s: i for i, s in enumerate(STAGE_ORDER)})
+        rejected = rejected.sort_values(["_order", "pair"], kind="mergesort")
+        print(f"\n❌ Abgelehnte Paare ({len(rejected)}) - erste verletzte Stufe")
+        print(rejected[["pair", "group", "stage", "reason"]].to_string(index=False) if not rejected.empty else "  (keine)")
+        counts = pd.Series([t for p in selected["pair"] for t in p.split("/")], dtype=object).value_counts()
+        print("\n📦 Konzentration (ausgewählte Paare je Ticker): "
+              + (", ".join(f"{t}={n}" for t, n in counts.items()) if not counts.empty else "-"))
+    print(f"\nRegeln: {asdict(rules)}")
+    print(LINE)
+
+
+def inner_fold_windows() -> list[tuple[pd.Timestamp, pd.Timestamp]]:
+    """Train windows of the inner walk-forward (validation years 2017-2019) plus the full dev window."""
+    windows = [(DEV_START, pd.Timestamp(f"{year - 1}-12-31")) for year in INNER_VALIDATION_YEARS]
+    windows.append((DEV_START, DEV_END))
+    return windows
+
+
+def fold_stability_table(reports: Sequence[ScanReport]) -> pd.DataFrame:
+    """Pairs selected in at least one fold × fold windows → ✓ or the rejecting stage."""
+    selected = sorted({pair for report in reports for pair in report.selected})
+    table = pd.DataFrame(index=pd.Index(selected, name="pair"))
+    for report in reports:
+        label = f"{report.window[0].year}-{report.window[1].year}"
+        stages = report.pairs.set_index("pair")["stage"] if not report.pairs.empty else pd.Series(dtype=object)
+        table[label] = [("✓" if stages.get(p) == SELECTED else stages.get(p, "n/a")) for p in selected]
+    return table
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entry point."""
+    parser = argparse.ArgumentParser(description="7-stage daily pair scanner (dev window only).")
+    parser.add_argument("--snapshot", type=Path, default=None, help="Snapshot-Verzeichnis (Default: neuester)")
+    parser.add_argument("--start", default=str(DEV_START.date()))
+    parser.add_argument("--end", default=str(DEV_END.date()))
+    parser.add_argument("--inner-folds", action="store_true", help="Train-Fenster 2014-2016/17/18 und volles Dev")
+    parser.add_argument("--all-pairs", action="store_true", help="auch gruppenübergreifende Paare testen")
+    parser.add_argument("--hurdle-only", action="store_true", help="Kostenbasis = nur 8-bps-Hürde (ohne CS/Kommission/Leihe)")
+    parser.add_argument("--save", action="store_true", help="Report als JSON im Snapshot-Verzeichnis ablegen")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+    try:
+        snapshot = load_snapshot(args.snapshot or latest_snapshot_dir())
+    except SnapshotIntegrityError as exc:
+        logger.error("❌ %s", exc)
+        return 3
+    rules = SelectionRules(within_group_only=not args.all_pairs, cost_basis="hurdle" if args.hurdle_only else "max")
+    windows = inner_fold_windows() if args.inner_folds else [(pd.Timestamp(args.start), pd.Timestamp(args.end))]
+    reports: list[ScanReport] = []
+    for start, end in windows:
+        try:
+            report = scan_window(snapshot, start, end, rules=rules)
+        except (HoldoutAccessError, ValueError) as exc:
+            logger.error("🛑 %s", exc)
+            return 2
+        reports.append(report)
+        print_report(report)
+        if args.save:
+            path = snapshot.directory / f"scan_{start.date()}_{end.date()}.json"
+            path.write_text(json.dumps(report.to_json_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
+            logger.info("💾 Report gespeichert: %s", path)
+    if len(reports) > 1:
+        print("\n📊 STABILITÄT DER AUSWAHL ÜBER DIE FOLDS (✓ = ausgewählt, sonst erste verletzte Stufe)")
+        print(fold_stability_table(reports).to_string())
+        print(LINE)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

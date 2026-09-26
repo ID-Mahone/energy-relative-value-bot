@@ -17,3 +17,6 @@ __pycache__/
 
 venv/
 .venv/
+
+# Daily research snapshots (large, reproducible via src.data.daily_fetcher)
+data/daily/
