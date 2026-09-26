@@ -11,9 +11,9 @@ import pandas as pd
 import pytest
 
 from src.analysis.daily_scanner import (
-    SCANNER_SPEC_V2_RULES, SCANNER_SPEC_V2_VERSION, SCANNER_SPEC_VERSION, SELECTED, STAGE_BETA, STAGE_CONCENTRATION,
-    STAGE_DATA, STAGE_FDR, STAGE_HALF_LIFE, STAGE_STABILITY, ScanReport, SelectionRules, inner_fold_windows,
-    scan_window,
+    SCANNER_SPEC_V2_RULES, SCANNER_SPEC_V2_VERSION, SCANNER_SPEC_V3_RULES, SCANNER_SPEC_V3_VERSION,
+    SCANNER_SPEC_VERSION, SELECTED, STAGE_BETA, STAGE_CONCENTRATION, STAGE_DATA, STAGE_FDR, STAGE_HALF_LIFE,
+    STAGE_STABILITY, ScanReport, SelectionRules, inner_fold_windows, scan_window,
 )
 from src.analysis.scanner_diagnostics import (
     DIAGNOSTIC_VARIANTS, cross_fold_summary, main, near_miss_table, print_diagnostics, reevaluate, run_diagnostics,
@@ -135,17 +135,22 @@ def test_unlock_table_summary_and_grid() -> None:
     assert grid.at["q 0.30 + β-Stab. 40 %", "in_allen_folds"] == 3
 
 
-def test_spec_labels_and_v3_is_a_threshold_only_change_of_v2() -> None:
+def test_spec_labels_and_v3_v3_1_are_threshold_only_changes_of_v2() -> None:
     assert spec_label(SCANNER_SPEC_V2_RULES) == SCANNER_SPEC_V2_VERSION
-    assert spec_label(SelectionRules()) == SCANNER_SPEC_VERSION and "v3" in SCANNER_SPEC_VERSION
+    assert spec_label(SCANNER_SPEC_V3_RULES) == SCANNER_SPEC_V3_VERSION and "v3 " in SCANNER_SPEC_V3_VERSION
+    assert spec_label(SelectionRules()) == SCANNER_SPEC_VERSION and "v3.1" in SCANNER_SPEC_VERSION
     assert spec_label(replace(SCANNER_SPEC_V2_RULES, within_group_only=False)).startswith("abweichend")
-    # v3 differs from v2 only in thresholds, so the #7 statistics re-evaluate v3 exactly (no new scan needed)
+    # v3 and v3.1 differ from v2 only in thresholds, so the #7 statistics re-evaluate both exactly (no new scan)
     v3 = replace(SCANNER_SPEC_V2_RULES, fdr_q=0.35, max_beta_rel_dev=0.45)
-    assert v3 == SelectionRules()
+    v31 = replace(SCANNER_SPEC_V2_RULES, max_beta_rel_dev=0.45)
+    assert v3 == SCANNER_SPEC_V3_RULES and v31 == SelectionRules()
     report = _report(ROWS)
     assert "I/J" not in selected_pairs(report, RULES)                              # BH 0.40, β drift 45 %
     assert "E/F" in selected_pairs(report, v3) and "C/D" in selected_pairs(report, v3)
     assert "I/J" not in selected_pairs(report, v3)                                 # BH 0.40 > q 0.35
+    # v3.1 keeps the β-drift unlock of v3 (E/F, 34 %) and drops the pair only q 0.35 admits (C/D, BH 0.27)
+    assert selected_pairs(report, v3) == ["A/B", "C/D", "E/F"]
+    assert selected_pairs(report, v31) == ["A/B", "E/F"]
 
 
 def test_reevaluation_matches_full_scanner_runs(tmp_path: Path) -> None:

@@ -4,8 +4,10 @@ For the three inner walk-forward folds (train 2014 → 2016 / 2017 / 2018, tradi
 years 2017 / 2018 / 2019) the scanner with spec v2 (``SCANNER_SPEC_V2_RULES``:
 within-group, ``min_bonferroni``, q = 0.25, β stability 30 %) runs once per fold.
 v2 is the baseline of diagnostics #7 and of ``DIAGNOSTIC_VARIANTS``; the frozen
-spec is v3 since rule change #8 (derived from this output), but the default stays
-on v2 so that #7 remains reproducible. From the pair table this module derives,
+spec is v3 since rule change #8 (derived from this output) and v3.1 since #9 (v2
+with β stability 45 %, a threshold-only change of v2, so the #7 statistics
+re-evaluate it exactly), but the default stays on v2 so that #7 remains
+reproducible. From the pair table this module derives,
 without recomputing a single statistic:
 
 * for every pair and every failed stage the threshold that would admit it and the
@@ -49,9 +51,10 @@ from typing import Any, Final
 import pandas as pd
 
 from src.analysis.daily_scanner import (  # stage functions reused on purpose: identical verdict logic
-    SCANNER_SPEC_V2_RULES, SCANNER_SPEC_V2_VERSION, SCANNER_SPEC_VERSION, SELECTED, STAGE_BETA, STAGE_CONCENTRATION,
-    STAGE_COST, STAGE_DATA, STAGE_EG, STAGE_FDR, STAGE_HALF_LIFE, STAGE_STABILITY, HoldoutAccessError, ScanReport,
-    SelectionRules, _apply_concentration, _first_failure, inner_fold_windows, scan_window,
+    SCANNER_SPEC_V2_RULES, SCANNER_SPEC_V2_VERSION, SCANNER_SPEC_V3_RULES, SCANNER_SPEC_V3_VERSION,
+    SCANNER_SPEC_VERSION, SELECTED, STAGE_BETA, STAGE_CONCENTRATION, STAGE_COST, STAGE_DATA, STAGE_EG, STAGE_FDR,
+    STAGE_HALF_LIFE, STAGE_STABILITY, HoldoutAccessError, ScanReport, SelectionRules, _apply_concentration,
+    _first_failure, inner_fold_windows, scan_window,
 )
 from src.data.daily_fetcher import DailySnapshot, SnapshotIntegrityError, latest_snapshot_dir, load_snapshot
 from src.data.daily_universe import EU_UTILITY_UNIVERSE, UniverseMember
@@ -314,9 +317,11 @@ def cross_fold_summary(reports: Sequence[ScanReport], unlocks: Sequence[pd.DataF
 
 
 def spec_label(rules: SelectionRules) -> str:
-    """Version string of the scanner spec that ``rules`` equal (v3 frozen, v2 = baseline of #7), else a note."""
+    """Version string of the scanner spec that ``rules`` equal (v3.1 frozen, v3 = run 4, v2 = baseline of #7)."""
     if rules == SelectionRules():
         return SCANNER_SPEC_VERSION
+    if rules == SCANNER_SPEC_V3_RULES:
+        return SCANNER_SPEC_V3_VERSION
     if rules == SCANNER_SPEC_V2_RULES:
         return SCANNER_SPEC_V2_VERSION
     return f"abweichend von {SCANNER_SPEC_VERSION}"

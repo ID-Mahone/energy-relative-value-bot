@@ -1,13 +1,15 @@
 """Seven-stage daily pair scanner on log prices (Phase D2, dev window only).
 
-FROZEN MAIN SPECIFICATION v3 (``SCANNER_SPEC_VERSION``, 2026-09-27, rule change
-#8, for inner walk-forward run 4): within-group test space, Engle-Granger
-``min_bonferroni``, median traded value ≥ 2 m EUR, Benjamini-Hochberg q = 0.35,
+FROZEN MAIN SPECIFICATION v3.1 (``SCANNER_SPEC_VERSION``, 2026-09-27, rule
+change #9, for inner walk-forward run 5): within-group test space, Engle-Granger
+``min_bonferroni``, median traded value ≥ 2 m EUR, Benjamini-Hochberg q = 0.25,
 β ∈ (0.4, 2.2), β stability ±45 %. These are the defaults of
 :class:`SelectionRules`; CLI flags remain for documented dev diagnostics only and
-every report states the rules it used. v3 was chosen after looking at dev results
-(near-miss diagnostics #7, DOCUMENTATION.md §4d). Earlier specs are kept to
-reproduce their runs: v2 (#6; run 3 and diagnostics #7) = q 0.25, ±30 %
+every report states the rules it used. v3.1 = v3 with q back at 0.25, i.e. v2
+with β stability ±45 %. v3 and v3.1 were chosen after looking at dev results
+(near-miss diagnostics #7, inner WF run 4; DOCUMENTATION.md §4d). Earlier specs
+are kept to reproduce their runs: v3 (#8; run 4) = q 0.35, ±45 %
+(``SCANNER_SPEC_V3_RULES``); v2 (#6; run 3 and diagnostics #7) = q 0.25, ±30 %
 (``SCANNER_SPEC_V2_RULES``); v1 (#3; runs 1 and 2) = q 0.25, β ∈ (0.5, 2.0),
 ±20 % (``SCANNER_SPEC_V1_RULES``).
 
@@ -27,10 +29,10 @@ Stage 1  Engle-Granger cointegration on log prices in both directions.
          stage 2, because the BH-adjusted p is never below the raw p; stage 1
          only labels the pairs that fail before any correction.
 Stage 2  Benjamini-Hochberg FDR control over all tested pairs (frozen
-         q = 0.35, i.e. in expectation up to 35 % of the stage-2 survivors may
-         be false discoveries; v1/v2: 0.25; stages 3-6 and the holdout DSR
-         test are the further filters): rejects pairs that are only
-         significant before the correction.
+         q = 0.25, i.e. in expectation up to a quarter of the stage-2
+         survivors may be false discoveries; v3: 0.35, v1/v2: 0.25; stages 3-6
+         and the holdout DSR test are the further filters): rejects pairs that
+         are only significant before the correction.
 Stage 3  OLS hedge ratio (dependent on hedge leg, log prices) inside
          (0.4, 2.2) - rejects the "long/long" pseudo-cointegration of
          opposing trends (β < 0). v1: (0.5, 2.0).
@@ -47,6 +49,9 @@ Stage 6  Economic viability: target profit per trade
          1e4·σ_eq·(Z_entry - Z_exit)/(1 + β) [bps of gross exposure] must be
          ≥ 3 × cost basis, where the cost basis is max(8 bps hurdle, estimated
          round-trip cost = Corwin-Schultz pair spread + commission + borrow fee).
+         Z_entry is the live ``src.config.Z_ENTRY`` (2.4), not the daily
+         ``DAILY_Z_ENTRY`` (2.1 since #9): at a 2.1 entry the target profit is
+         (2.1 - 0.5)/(2.4 - 0.5) ≈ 84 % of the stage-6 figure.
 Stage 7  Concentration: at most 2 selected pairs per ticker (greedy by p).
 
 Nothing here reads data after ``DEV_END``: the window is validated and the
@@ -114,8 +119,10 @@ EG_MODE_LABELS: Final[dict[str, str]] = {
 }
 
 
-SCANNER_SPEC_VERSION: Final[str] = ("daily-scanner-v3 (frozen 2026-09-27 for inner WF run 4: within-group, "
-                                     "min_bonferroni, 2 m EUR, q=0.35, beta (0.4, 2.2), beta stability 45 %)")
+SCANNER_SPEC_VERSION: Final[str] = ("daily-scanner-v3.1 (frozen 2026-09-27 for inner WF run 5: within-group, "
+                                     "min_bonferroni, 2 m EUR, q=0.25, beta (0.4, 2.2), beta stability 45 %)")
+SCANNER_SPEC_V3_VERSION: Final[str] = ("daily-scanner-v3 (frozen 2026-09-27 for inner WF run 4: within-group, "
+                                        "min_bonferroni, 2 m EUR, q=0.35, beta (0.4, 2.2), beta stability 45 %)")
 SCANNER_SPEC_V2_VERSION: Final[str] = ("daily-scanner-v2 (frozen 2026-09-26 for inner WF run 3: within-group, "
                                         "min_bonferroni, 2 m EUR, q=0.25, beta (0.4, 2.2), beta stability 30 %)")
 
@@ -133,7 +140,7 @@ class SelectionRules:
     min_median_traded_value_eur: float = 2e6
     min_pair_observations: int = 500
     eg_pvalue_mode: EgMode = "min_bonferroni"
-    fdr_q: float = 0.35
+    fdr_q: float = 0.25
     beta_min: float = 0.4
     beta_max: float = 2.2
     stability_subwindows: int = 3
@@ -153,7 +160,9 @@ class SelectionRules:
     within_group_only: bool = True
 
 
-# Earlier specs, kept to reproduce their runs (every field not listed equals the v3 default).
+# Earlier specs, kept to reproduce their runs (every field not listed equals the v3.1 default).
+# v3 (frozen 2026-09-27, #8): inner WF run 4 - differs from v3.1 only in q.
+SCANNER_SPEC_V3_RULES: Final[SelectionRules] = SelectionRules(fdr_q=0.35)
 # v2 (frozen 2026-09-26, #6): inner WF run 3 (there with within_group_only=False) and near-miss diagnostics #7.
 SCANNER_SPEC_V2_RULES: Final[SelectionRules] = SelectionRules(fdr_q=0.25, max_beta_rel_dev=0.30)
 # v1 (frozen 2026-09-26 after G1-G3, #3): inner WF runs 1 (within-group) and 2 (cross-group).

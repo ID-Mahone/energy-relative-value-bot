@@ -130,8 +130,8 @@ def test_subwindow_betas_expose_structural_break() -> None:
     row = {"n_obs": 900, "eg_p": 0.001, "eg_p_ab": 0.001, "eg_p_ba": 0.002, "fdr_reject": True, "eg_p_bh": 0.002,
            "dependent": "Y", "hedge_leg": "X", "beta": 0.9,
            "beta_sub": betas, "beta_max_rel_dev": max(abs(b / 0.9 - 1) for b in betas)}
-    # spec v2 (±30 %) rejects the 0.6 → 1.2 break; v3 (±45 %, #8) admits it: the bound is relative to the
-    # full-window β, so sub-window betas a factor 2 apart deviate only ≈ 33 % from it.
+    # spec v2 (±30 %) rejects the 0.6 → 1.2 break; v3/v3.1 (±45 %, #8/#9) admit it: the bound is relative to
+    # the full-window β, so sub-window betas a factor 2 apart deviate only ≈ 33 % from it.
     assert _first_failure(row, SCANNER_SPEC_V2_RULES)[0] == STAGE_STABILITY
     assert row["beta_max_rel_dev"] < SelectionRules().max_beta_rel_dev
     assert _first_failure(row, SelectionRules())[0] != STAGE_STABILITY
@@ -211,34 +211,41 @@ def test_fold_stability_table_marks_selection_per_fold(tmp_path: Path) -> None:
 def test_frozen_main_specification() -> None:
     from dataclasses import asdict
 
-    from src.analysis.daily_scanner import SCANNER_SPEC_V1_RULES, SCANNER_SPEC_V2_VERSION, SCANNER_SPEC_VERSION
+    from src.analysis.daily_scanner import (
+        SCANNER_SPEC_V1_RULES, SCANNER_SPEC_V2_VERSION, SCANNER_SPEC_V3_RULES, SCANNER_SPEC_V3_VERSION,
+        SCANNER_SPEC_VERSION,
+    )
 
     rules = SelectionRules()
     assert rules.within_group_only
     assert rules.eg_pvalue_mode == "min_bonferroni"
     assert rules.min_median_traded_value_eur == 2_000_000.0
-    assert rules.fdr_q == 0.35                                                    # spec v3 (run 4, #8)
+    assert rules.fdr_q == 0.25                                                    # spec v3.1 (run 5, #9)
     assert (rules.beta_min, rules.beta_max, rules.max_beta_rel_dev) == (0.4, 2.2, 0.45)
-    assert "frozen" in SCANNER_SPEC_VERSION and "v3" in SCANNER_SPEC_VERSION and "q=0.35" in SCANNER_SPEC_VERSION
+    assert "frozen" in SCANNER_SPEC_VERSION and "v3.1" in SCANNER_SPEC_VERSION and "q=0.25" in SCANNER_SPEC_VERSION
+    assert "v3 " in SCANNER_SPEC_V3_VERSION and "q=0.35" in SCANNER_SPEC_V3_VERSION
     assert "v2" in SCANNER_SPEC_V2_VERSION and "q=0.25" in SCANNER_SPEC_V2_VERSION
-    v2 = asdict(SCANNER_SPEC_V2_RULES)                                            # run 3, diagnostics #7
+    v3 = asdict(SCANNER_SPEC_V3_RULES)                                            # run 4: only q differs
+    assert (v3["fdr_q"], v3["beta_min"], v3["beta_max"], v3["max_beta_rel_dev"]) == (0.35, 0.4, 2.2, 0.45)
+    assert {k for k, v in asdict(rules).items() if v3[k] != v} == {"fdr_q"}
+    v2 = asdict(SCANNER_SPEC_V2_RULES)                                            # run 3, diagnostics #7: stage 4
     assert (v2["fdr_q"], v2["beta_min"], v2["beta_max"], v2["max_beta_rel_dev"]) == (0.25, 0.4, 2.2, 0.30)
-    assert {k for k, v in asdict(rules).items() if v2[k] != v} == {"fdr_q", "max_beta_rel_dev"}
-    v1 = asdict(SCANNER_SPEC_V1_RULES)                                            # runs 1/2: q and stages 3/4
+    assert {k for k, v in asdict(rules).items() if v2[k] != v} == {"max_beta_rel_dev"}
+    v1 = asdict(SCANNER_SPEC_V1_RULES)                                            # runs 1/2: stages 3/4
     assert (v1["fdr_q"], v1["beta_min"], v1["beta_max"], v1["max_beta_rel_dev"]) == (0.25, 0.5, 2.0, 0.20)
-    assert {k for k, v in asdict(rules).items() if v1[k] != v} == {"fdr_q", "beta_min", "beta_max", "max_beta_rel_dev"}
+    assert {k for k, v in asdict(rules).items() if v1[k] != v} == {"beta_min", "beta_max", "max_beta_rel_dev"}
 
 
-def test_spec_thresholds_v1_v2_v3() -> None:
-    """Stage 3: β ∈ (0.4, 2.2) since v2 (v1: (0.5, 2.0)); stage 4: ±45 % (v3), ±30 % (v2), ±20 % (v1);
-    stage 1: raw p ≤ q = 0.35 (v3) vs. 0.25 (v1/v2)."""
-    from src.analysis.daily_scanner import SCANNER_SPEC_V1_RULES
+def test_spec_thresholds_v1_to_v3_1() -> None:
+    """Stage 3: β ∈ (0.4, 2.2) since v2 (v1: (0.5, 2.0)); stage 4: ±45 % (v3/v3.1), ±30 % (v2), ±20 % (v1);
+    stage 1: raw p ≤ q = 0.25 (v3.1, v1/v2) vs. 0.35 (v3)."""
+    from src.analysis.daily_scanner import SCANNER_SPEC_V1_RULES, SCANNER_SPEC_V3_RULES
 
     base = {"n_obs": 900, "eg_p": 0.001, "eg_p_ab": 0.001, "eg_p_ba": 0.002, "fdr_reject": True, "eg_p_bh": 0.002,
             "dependent": "A", "hedge_leg": "B", "beta": 0.9, "beta_sub": [0.9, 0.9, 0.9], "beta_max_rel_dev": 0.0,
             "half_life_days": 12.0, "phi": 0.94, "target_profit_bps": 250.0, "cost_basis_bps": 25.0}
-    v3, v2, v1 = SelectionRules(), SCANNER_SPEC_V2_RULES, SCANNER_SPEC_V1_RULES
-    for rules in (v3, v2):
+    v31, v3, v2, v1 = SelectionRules(), SCANNER_SPEC_V3_RULES, SCANNER_SPEC_V2_RULES, SCANNER_SPEC_V1_RULES
+    for rules in (v31, v3, v2):
         assert _first_failure(base, rules)[0] == ""
         for beta in (0.45, 2.1):
             assert _first_failure({**base, "beta": beta}, rules)[0] == ""
@@ -249,11 +256,14 @@ def test_spec_thresholds_v1_v2_v3() -> None:
     assert _first_failure({**base, "beta_max_rel_dev": 0.25}, v2)[0] == ""
     assert _first_failure({**base, "beta_max_rel_dev": 0.25}, v1)[0] == STAGE_STABILITY
     assert _first_failure({**base, "beta_max_rel_dev": 0.31}, v2)[0] == STAGE_STABILITY
-    for dev in (0.31, 0.35, 0.42, 0.45):                                            # drift 35-42 % (diagnostics #7)
-        assert _first_failure({**base, "beta_max_rel_dev": dev}, v3)[0] == ""
-    assert _first_failure({**base, "beta_max_rel_dev": 0.451}, v3)[0] == STAGE_STABILITY
+    for rules in (v31, v3):                                                         # β stability ±45 % kept in v3.1
+        for dev in (0.31, 0.35, 0.42, 0.45):                                        # drift 35-42 % (diagnostics #7)
+            assert _first_failure({**base, "beta_max_rel_dev": dev}, rules)[0] == ""
+        assert _first_failure({**base, "beta_max_rel_dev": 0.451}, rules)[0] == STAGE_STABILITY
     assert _first_failure({**base, "eg_p": 0.30}, v3)[0] == ""                      # BH verdict stored in the row
-    assert _first_failure({**base, "eg_p": 0.30}, v2)[0] == STAGE_EG
+    for rules in (v31, v2):                                                         # q back at 0.25 (#9)
+        assert _first_failure({**base, "eg_p": 0.30}, rules)[0] == STAGE_EG
+    assert _first_failure({**base, "eg_p": 0.25}, v31)[0] == ""                     # p ≤ q passes at the boundary
     assert _first_failure({**base, "eg_p": 0.36}, v3)[0] == STAGE_EG
 
 
@@ -325,10 +335,10 @@ def test_fdr_q_cli_and_variant_named_reports(tmp_path: Path) -> None:
     assert json.loads(saved[0].read_text(encoding="utf-8"))["rules"]["fdr_q"] == 0.10
     report = json.loads(saved[0].read_text(encoding="utf-8"))
     assert report["frozen_spec"] is False                                         # q=0.10 deviates from the freeze
-    assert main(["--snapshot", str(snapshot.directory), "--save"]) == 0            # frozen defaults (spec v3)
-    frozen = json.loads((snapshot.directory / "scan_2014-01-01_2019-12-31_within_min_bonferroni_q0.35.json")
+    assert main(["--snapshot", str(snapshot.directory), "--save"]) == 0            # frozen defaults (spec v3.1)
+    frozen = json.loads((snapshot.directory / "scan_2014-01-01_2019-12-31_within_min_bonferroni_q0.25.json")
                         .read_text(encoding="utf-8"))
-    assert frozen["frozen_spec"] is True and frozen["rules"]["fdr_q"] == 0.35
-    assert frozen["rules"]["max_beta_rel_dev"] == 0.45 and "v3" in frozen["spec_version"]
+    assert frozen["frozen_spec"] is True and frozen["rules"]["fdr_q"] == 0.25
+    assert frozen["rules"]["max_beta_rel_dev"] == 0.45 and "v3.1" in frozen["spec_version"]
     with pytest.raises(SystemExit):
         main(["--snapshot", str(snapshot.directory), "--fdr-q", "1.5"])
