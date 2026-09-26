@@ -14,14 +14,18 @@ Signal (causal, evaluated at the close of bar t)
     ou: z_t = (s_t - μ) / σ_eq with frozen OU parameters from the train fit
 
 Rules (shared with the live engine via :mod:`src.strategies.pair_rules`)
-    entry   z ≤ -2.4 → BUY_PAIR (long dependent / short hedge)
-            z ≥ +2.4 → SELL_PAIR (short dependent / long hedge)
+    entry   z ≤ -2.0 → BUY_PAIR (long dependent / short hedge)
+            z ≥ +2.0 → SELL_PAIR (short dependent / long hedge)
             no entry at |z| ≥ 3.8 (would be stopped at once) and, after an
-            exit, only once |z| has been back inside ±2.4 ("re-arm")
+            exit, only once |z| has been back inside ±2.0 ("re-arm")
+            The daily entry ``DAILY_Z_ENTRY`` = 2.0 is deliberately lower than
+            the hourly live engine's ``src.config.Z_ENTRY`` = 2.4 (unchanged):
+            inner walk-forward run 1 at ±2.4 failed G4/G5 on cash drag
+            (6 trades in 2017-2019). Exit 0.5 and stop 3.8 are shared with live.
     exit    REVERSAL   |z| back to 0.5 on the entry side
             HARD_STOP  |z| ≥ 3.8 against the position
             TIME_STOP  bars held ≥ ⌈2·t½⌉ (under OU, E|z| after 2·t½ is
-                       |z_entry|/4 ≈ 0.6, i.e. close to the exit level)
+                       |z_entry|/4 = 0.5, i.e. the exit level)
     Exits are evaluated in the frozen entry frame by default,
     z_exit = (s_t - mean_entry) / std_entry, so a rolling mean that follows the
     price cannot fake a reversion (mean-drift trap of trials #3/#4).
@@ -55,7 +59,7 @@ from typing import TYPE_CHECKING, Any, Final, Literal
 import numpy as np
 import pandas as pd
 
-from src.config import COMMISSION_PER_TRADE, HARD_STOP_LOSS_Z, Z_ENTRY, Z_EXIT
+from src.config import COMMISSION_PER_TRADE, HARD_STOP_LOSS_Z, Z_EXIT
 from src.features.microstructure import corwin_schultz_spread_series
 from src.features.ou_spread import OUParams
 from src.strategies.pair_rules import Direction, ExitReason, ExitRuleParams, entry_direction, evaluate_exit
@@ -70,6 +74,10 @@ MIN_ROLLING_HALF_LIVES: Final[float] = 5.0
 ORDERS_PER_SIDE: Final[int] = 2          # one order per leg at entry and again at exit
 CALENDAR_DAYS_PER_YEAR: Final[float] = 365.0
 _STD_EPSILON: Final[float] = 1e-12
+
+# Entry threshold of the daily research path (inner walk-forward run 2, 26.09.2026). Lowered from the
+# hourly live value src.config.Z_ENTRY = 2.4, which stays unchanged for the live engine.
+DAILY_Z_ENTRY: Final[float] = 2.0
 
 # Per-bar event labels of the signal log
 EVENT_ENTRY_SIGNAL: Final[str] = "ENTRY_SIGNAL"
@@ -87,7 +95,7 @@ PRICE_COLUMNS: Final[tuple[str, ...]] = ("close_dep", "close_hedge", "high_dep",
 class EngineConfig:
     """Signal, sizing and cost parameters of the daily engine."""
 
-    z_entry: float = Z_ENTRY
+    z_entry: float = DAILY_Z_ENTRY
     z_exit: float = Z_EXIT
     z_stop: float = HARD_STOP_LOSS_Z
     zscore_mode: ZScoreMode = "rolling"

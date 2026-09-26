@@ -9,9 +9,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from src.config import Z_ENTRY as LIVE_Z_ENTRY
 from src.features.ou_spread import OUParams
 from src.signals.zscore_engine import (
-    EngineConfig, PairModel, borrow_cost_eur, max_hold_bars, pair_frame_from_snapshot, rolling_window_bars,
+    DAILY_Z_ENTRY, EngineConfig, PairModel, borrow_cost_eur, max_hold_bars, pair_frame_from_snapshot, rolling_window_bars,
     simulate_pair, size_position, zscore_frame,
 )
 from src.strategies.pair_rules import Direction
@@ -78,8 +79,19 @@ def test_short_side_and_no_entry_beyond_the_stop() -> None:
     assert sim.signals["event"].iloc[1] == ""
 
 
+def test_daily_entry_threshold_is_two_sigma() -> None:
+    """Daily path enters at |z| ≥ 2.0 (inner WF run 2); the hourly live threshold in src.config stays 2.4."""
+    config = EngineConfig()
+    assert DAILY_Z_ENTRY == 2.0 and (config.z_entry, config.z_exit, config.z_stop) == (2.0, 0.5, 3.8)
+    assert LIVE_Z_ENTRY == 2.4                                                        # live engine untouched
+    _, sim = _run([0, 0, 0, -2.2, -1.5, -0.4, 0, 0])                                 # 2.0 ≤ |z| < 2.4 → entered
+    assert len(sim.trades) == 1 and sim.trades.iloc[0]["z_entry"] == pytest.approx(-2.2)
+    _, sim = _run([0, 0, 0, 1.9, 1.5, 0.4, 0, 0])                                    # inside ±2.0 → no entry
+    assert sim.trades.empty
+
+
 def test_stop_loss_and_re_arm_after_exit() -> None:
-    z = [0, 0, 0, -2.6, -3.0, -3.9, -3.0, -2.0, -2.6, -1.0, -0.2, 0, 0]
+    z = [0, 0, 0, -2.6, -3.0, -3.9, -3.0, -1.5, -2.6, -1.0, -0.2, 0, 0]              # bar 7 inside ±2.0
     frame, sim = _run(z)
     first, second = sim.trades.iloc[0], sim.trades.iloc[1]
     assert first["reason"] == "HARD_STOP"

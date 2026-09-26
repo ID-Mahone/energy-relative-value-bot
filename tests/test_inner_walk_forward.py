@@ -10,11 +10,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from src.analysis.daily_scanner import SelectionRules
 from src.backtest.inner_walk_forward import (
     GateThresholds, evaluate_gates, main, print_report, run_inner_walk_forward, to_json_dict, trade_funnel,
 )
 from src.data.daily_fetcher import build_snapshot, load_snapshot, save_snapshot
 from src.data.daily_universe import DEV_END, UniverseMember
+from src.portfolio.portfolio_engine import PortfolioConfig
+from src.signals.zscore_engine import EngineConfig
 
 DATES = pd.bdate_range("2014-01-01", "2019-12-31")
 
@@ -57,6 +60,9 @@ def test_inner_walk_forward_end_to_end(tmp_path: Path) -> None:
     assert [f.year for f in result.folds] == [2017, 2018, 2019]
     assert [f.train_window[1] for f in result.folds] == [pd.Timestamp(f"{y}-12-31") for y in (2016, 2017, 2018)]
     assert all(len(f.models) >= 1 for f in result.folds)
+    # run-2 defaults: cross-group test space (C(8, 2) = 28 candidates instead of 4) and entry ±2.0
+    assert all(not f.scan.rules.within_group_only and len(f.scan.pairs) == math.comb(8, 2) for f in result.folds)
+    assert result.portfolio.config.engine.z_entry == 2.0 and result.rules.within_group_only is False
     trades = result.portfolio.trades
     assert not trades.empty
     assert pd.to_datetime(trades["exit_date"]).max() <= DEV_END                       # holdout never touched
@@ -73,8 +79,20 @@ def test_inner_walk_forward_end_to_end(tmp_path: Path) -> None:
     assert result.passed == all(g.passed for g in result.gates if g.binding)
     funnel = trade_funnel(result).set_index("Stufe")["Anzahl"]
     assert funnel["Ausgeführte Trades"] == len(trades)
-    json.dumps(to_json_dict(result))                                                   # serialisable
+    report = to_json_dict(result)
+    json.dumps(report)                                                                 # serialisable
+    assert report["engine"]["z_entry"] == 2.0 and report["scanner_deviations"] == {"within_group_only": False}
     print_report(result)
+
+
+def test_run_one_specification_is_reproducible(tmp_path: Path) -> None:
+    """Explicit overrides restore run 1: frozen within-group scanner v1 and entry ±2.4."""
+    snapshot, universe = _snapshot(tmp_path)
+    run1 = run_inner_walk_forward(snapshot, universe=universe, rules=SelectionRules(),
+                                  portfolio=PortfolioConfig(engine=EngineConfig(z_entry=2.4)), include_is_reference=False)
+    assert all(f.scan.rules.within_group_only and len(f.scan.pairs) == 4 for f in run1.folds)
+    assert run1.portfolio.config.engine.z_entry == 2.4
+    assert to_json_dict(run1)["scanner_deviations"] == {}
 
 
 def test_validation_years_in_the_holdout_are_refused(tmp_path: Path) -> None:
@@ -104,3 +122,4 @@ def test_cli_saves_report_and_signals_failed_gates(tmp_path: Path) -> None:
     assert code == 1
     report = json.loads((snapshot.directory / "inner_wf_2017-2019.json").read_text(encoding="utf-8"))
     assert report["passed"] is False and report["metrics"]["n_trades"] == 0
+    assert report["engine"]["z_entry"] == 2.0 and report["scanner_rules"]["within_group_only"] is False
