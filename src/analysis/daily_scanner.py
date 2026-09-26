@@ -1,5 +1,11 @@
 """Seven-stage daily pair scanner on log prices (Phase D2, dev window only).
 
+FROZEN MAIN SPECIFICATION (``SCANNER_SPEC_VERSION``, 2026-09-26, after the dev
+evaluation G1-G3): within-group test space, Engle-Granger ``min_bonferroni``,
+median traded value ≥ 2 m EUR, Benjamini-Hochberg q = 0.25. These are the
+defaults of :class:`SelectionRules`; CLI flags remain for documented dev
+diagnostics only and every report states the rules it used.
+
 Stage 0 (data eligibility, per ticker, inside the window only)
     history from the window start, coverage ≥ 95 % of the universe calendar,
     median traded value ≥ 2 m EUR, strictly positive prices; pairs need
@@ -7,16 +13,17 @@ Stage 0 (data eligibility, per ticker, inside the window only)
     economic groups of the universe (default) or across groups
     (``--allow-cross-group``); the pair id keeps the universe order A/B.
 Stage 1  Engle-Granger cointegration on log prices in both directions.
-         Default (rule change 2026-09-26): p = min(p_A|B, p_B|A) and the
-         regression direction with the smaller p defines the hedge
-         (dependent ~ hedge leg). Alternatives: ``min_bonferroni``
-         (p = min(1, 2·min p), a valid level-α test over both directions)
-         and ``max`` (both directions must reject, fixed order A|B).
+         Frozen spec: ``min_bonferroni`` - p = min(1, 2·min(p_A|B, p_B|A)),
+         a valid level-α test over both directions; the regression direction
+         with the smaller p defines the hedge (dependent ~ hedge leg).
+         Diagnostics: ``min`` (anti-conservative best of two tests) and
+         ``max`` (both directions must reject, fixed order A|B).
          Pass if p ≤ 0.05 (unadjusted).
-Stage 2  Benjamini-Hochberg FDR control over all tested pairs (q = 0.05):
-         rejects pairs that are only significant before the correction.
-         Note: with ``min`` the p-values are not uniform under H0 (best of
-         two tests), so BH is anti-conservative - see ``min_bonferroni``.
+Stage 2  Benjamini-Hochberg FDR control over all tested pairs (frozen
+         q = 0.25, i.e. up to a quarter of the stage-2 survivors may be false
+         discoveries; stages 3-6 and the holdout DSR test are the further
+         filters): rejects pairs that are only significant before the
+         correction.
 Stage 3  OLS hedge ratio (dependent on hedge leg, log prices) inside
          (0.5, 2.0) - rejects the "long/long" pseudo-cointegration of
          opposing trends (β < 0).
@@ -34,9 +41,9 @@ matrices are sliced before any statistic is computed.
 
 Usage (research container)::
 
-    python3 -m src.analysis.daily_scanner                         # latest snapshot, 2014-2019
+    python3 -m src.analysis.daily_scanner                         # frozen spec, latest snapshot, 2014-2019
     python3 -m src.analysis.daily_scanner --inner-folds           # 2014-2016/17/18 and full dev
-    python3 -m src.analysis.daily_scanner --inner-folds --allow-cross-group --eg-pvalue min-bonferroni
+    python3 -m src.analysis.daily_scanner --inner-folds --allow-cross-group --eg-pvalue min --fdr-q 0.05  # diagnostics
     python3 -m src.analysis.daily_scanner --snapshot data/daily/2026-09-26 --save
 """
 
@@ -94,6 +101,9 @@ EG_MODE_LABELS: Final[dict[str, str]] = {
 }
 
 
+SCANNER_SPEC_VERSION: Final[str] = "daily-scanner-v1 (frozen 2026-09-26: within-group, min_bonferroni, 2 m EUR, q=0.25)"
+
+
 class HoldoutAccessError(RuntimeError):
     """Raised when a scan window reaches into the holdout period."""
 
@@ -106,8 +116,8 @@ class SelectionRules:
     min_coverage: float = 0.95
     min_median_traded_value_eur: float = 2e6
     min_pair_observations: int = 500
-    eg_pvalue_mode: EgMode = "min"
-    fdr_q: float = 0.05
+    eg_pvalue_mode: EgMode = "min_bonferroni"
+    fdr_q: float = 0.25
     beta_min: float = 0.5
     beta_max: float = 2.0
     stability_subwindows: int = 3
@@ -147,6 +157,7 @@ class ScanReport:
         return {
             "window": [str(self.window[0].date()), str(self.window[1].date())],
             "snapshot_id": self.snapshot_id, "fingerprint": self.fingerprint, "rules": asdict(self.rules),
+            "spec_version": SCANNER_SPEC_VERSION, "frozen_spec": self.rules == SelectionRules(),
             "selected": self.selected, "funnel": records(self.funnel),
             "universe": records(self.universe), "pairs": records(self.pairs),
         }
@@ -512,6 +523,8 @@ def print_report(report: ScanReport) -> None:
     print("\n" + LINE)
     print(f"🔎 DAILY PAIR SCANNER | Snapshot {report.snapshot_id} ({report.fingerprint}) | Fenster {start.date()} → "
           f"{end.date()} | Testraum: {'innerhalb der Gruppen' if rules.within_group_only else 'gruppenübergreifend'}")
+    frozen = rules == SelectionRules()
+    print(f"Spezifikation: {SCANNER_SPEC_VERSION if frozen else 'ABWEICHEND von der eingefrorenen Spezifikation (Diagnose)'}")
     print(f"EG-p: {EG_MODE_LABELS[rules.eg_pvalue_mode]} | BH q = {rules.fdr_q} | "
           f"Liquidität ≥ {rules.min_median_traded_value_eur / 1e6:.1f} Mio. EUR")
     print(LINE)
@@ -609,10 +622,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--inner-folds", action="store_true", help="Train-Fenster 2014-2016/17/18 und volles Dev")
     parser.add_argument("--allow-cross-group", "--all-pairs", dest="allow_cross_group", action="store_true",
                         help="auch gruppenübergreifende Paare testen (Default: nur innerhalb der Gruppen)")
-    parser.add_argument("--eg-pvalue", choices=("min", "min-bonferroni", "max"), default="min",
-                        help="Kombination beider EG-Richtungen (Default: min; min-bonferroni = 2·min, valide)")
+    parser.add_argument("--eg-pvalue", choices=("min", "min-bonferroni", "max"),
+                        default=SelectionRules().eg_pvalue_mode.replace("_", "-"),
+                        help="Kombination beider EG-Richtungen (eingefroren: min-bonferroni = 2·min, valide)")
     parser.add_argument("--fdr-q", type=_fdr_q, default=SelectionRules().fdr_q,
-                        help="Benjamini-Hochberg-Niveau q für Stufe 2 (Default 0.05, pre-registriert)")
+                        help="Benjamini-Hochberg-Niveau q für Stufe 2 (eingefroren: 0.25)")
     parser.add_argument("--hurdle-only", action="store_true", help="Kostenbasis = nur 8-bps-Hürde (ohne CS/Kommission/Leihe)")
     parser.add_argument("--save", action="store_true", help="Report als JSON im Snapshot-Verzeichnis ablegen")
     args = parser.parse_args(argv)

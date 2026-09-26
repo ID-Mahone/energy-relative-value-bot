@@ -34,7 +34,8 @@ src/
 ├── data/                          # DAILY research path (Phase D1)
 │   ├── daily_universe.py          # 25 EUR utilities (3 groups), DEV/HOLDOUT windows
 │   └── daily_fetcher.py           # yfinance 1d → split detection, exact total-return adjustment, Parquet + manifest
-├── analysis/daily_scanner.py      # 7-stage pair scanner on log prices (Phase D2, dev window only)
+├── analysis/daily_scanner.py      # 7-stage pair scanner on log prices (Phase D2, dev window only, frozen spec v1)
+├── signals/zscore_engine.py       # Phase D3: daily z-score signals, β-neutral sizing, costs, t+1 fills
 └── features/ou_spread.py          # AR(1)/OU fit, native OU z-score, round-trip counter
 app.py                             # Dashboard (DuckDB ledger, trial registry, CSS analytics)
 ```
@@ -110,9 +111,24 @@ docker compose --profile research run --rm bot-research python3 -m src.analysis.
 - FDR diagnostics: for every pair rejected at stage 2 the report shows the verdict of stages 3-6 without the
   FDR stage; pairs blocked only by stage 2 are listed with their BH-adjusted p (= smallest q that would admit
   them), plus a cross-fold table.
+- **Frozen main specification (SCANNER_SPEC_VERSION, 2026-09-26):** within-group test space, EG
+  `min_bonferroni`, median traded value ≥ 2 m EUR, BH q = 0.25. These are the `SelectionRules` defaults;
+  reports state whether a run used the frozen spec (`frozen_spec` in the JSON).
 - Rule change 2026-09-26 (after 0 pairs on real data, dev window only): liquidity 10 → 2 m EUR, EG max → min.
   `min` is anti-conservative (best of two correlated tests: ≈ 8 % instead of 5 % false positives under H0 in
   simulation); `min-bonferroni` (2·min p, ≈ 4 %) is the valid variant of "take the better direction".
+
+### 4b. Daily signal engine (Phase D3, `src/signals/zscore_engine.py`)
+- Spread s_t = ln P_dep − β·ln P_hedge − α with the frozen train model (`PairModel`, e.g. from a scanner row).
+- z-score: dynamic rolling window W = max(20, ⌈10·t½⌉) (k must be > 5) or native OU z (`zscore_mode="ou"`).
+- Rules via `src/strategies/pair_rules.py` (same as live): entry |z| ≥ 2.4 (not at |z| ≥ 3.8), REVERSAL at
+  |z| ≤ 0.5, HARD_STOP at 3.8, TIME_STOP after ⌈2·t½⌉ bars; exits in the frozen entry frame by default;
+  re-entry only after |z| was back inside ±2.4.
+- Execution: signal at close t → fill at close t+1; costs from the close before the fill; END_OF_DATA
+  liquidation at the last close.
+- Sizing: gross 10 000 EUR, β-neutral N_dep = G/(1+β), N_hedge = β·G/(1+β) (optional whole shares).
+- Costs per round trip: half Corwin-Schultz spread per leg at entry and exit (21-bar median, causal),
+  2.50 EUR per order × 4 orders, borrow 50 bps p.a. on the short leg (calendar days / 365).
 
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.

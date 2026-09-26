@@ -150,7 +150,7 @@ def test_scanner_funnel_on_synthetic_universe(tmp_path: Path) -> None:
     assert good["stage"] == SELECTED
     # hedge direction = regression with the smaller EG p-value; β is reported in that direction
     assert good["orientation"] == ("A|B" if good["eg_p_ab"] <= good["eg_p_ba"] else "B|A")
-    assert good["eg_p"] == pytest.approx(min(good["eg_p_ab"], good["eg_p_ba"]))
+    assert good["eg_p"] == pytest.approx(min(1.0, 2.0 * min(good["eg_p_ab"], good["eg_p_ba"])))  # min_bonferroni
     implied_a_on_b = good["beta"] if good["dependent"] == "G_A" else 1.0 / good["beta"]
     assert implied_a_on_b == pytest.approx(0.8, abs=0.06)
     assert 6 <= good["half_life_days"] <= 15
@@ -204,10 +204,15 @@ def test_fold_stability_table_marks_selection_per_fold(tmp_path: Path) -> None:
     assert (table.loc["G_A/G_B"] == "✓").all()
 
 
-def test_default_rules_after_rule_change_2026_09_26() -> None:
+def test_frozen_main_specification() -> None:
+    from src.analysis.daily_scanner import SCANNER_SPEC_VERSION
+
     rules = SelectionRules()
-    assert rules.min_median_traded_value_eur == 2e6
-    assert rules.eg_pvalue_mode == "min" and rules.within_group_only
+    assert rules.within_group_only
+    assert rules.eg_pvalue_mode == "min_bonferroni"
+    assert rules.min_median_traded_value_eur == 2_000_000.0
+    assert rules.fdr_q == 0.25
+    assert "frozen" in SCANNER_SPEC_VERSION
 
 
 def test_eg_direction_aggregation_modes() -> None:
@@ -276,6 +281,11 @@ def test_fdr_q_cli_and_variant_named_reports(tmp_path: Path) -> None:
     saved = list(snapshot.directory.glob("scan_2014-01-01_2019-12-31_within_min_bonferroni_q0.1.json"))
     assert len(saved) == 1
     assert json.loads(saved[0].read_text(encoding="utf-8"))["rules"]["fdr_q"] == 0.10
-    assert SelectionRules().fdr_q == 0.05                                          # pre-registered default unchanged
+    report = json.loads(saved[0].read_text(encoding="utf-8"))
+    assert report["frozen_spec"] is False                                         # q=0.10 deviates from the freeze
+    assert main(["--snapshot", str(snapshot.directory), "--save"]) == 0            # frozen defaults
+    frozen = json.loads((snapshot.directory / "scan_2014-01-01_2019-12-31_within_min_bonferroni_q0.25.json")
+                        .read_text(encoding="utf-8"))
+    assert frozen["frozen_spec"] is True and frozen["rules"]["fdr_q"] == 0.25
     with pytest.raises(SystemExit):
         main(["--snapshot", str(snapshot.directory), "--fdr-q", "1.5"])
