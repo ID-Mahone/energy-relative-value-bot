@@ -45,7 +45,9 @@ from src.features.half_life import estimate_ou_half_life
 from src.features.microstructure import (
     corwin_schultz_spread_series, pair_spread_series, smooth_spread_frame,
 )
-from src.features.pair_signals import frozen_zscore, ols_log_spread, ratio_zscore, ratio_zscore_components
+from src.features.pair_signals import (
+    frozen_zscore, log_spread, ols_log_spread, ratio_zscore, ratio_zscore_components, rolling_zscore_components,
+)
 from src.features.polars_spark_spread import PolarsSparkSpreadEngine
 from src.strategies.pair_rules import (
     ExitReason, ExitRuleParams, entry_direction, evaluate_exit, rank_entry_candidates,
@@ -54,8 +56,8 @@ from src.strategies.pair_rules import (
 logger = logging.getLogger(__name__)
 
 __all__ = [
-    "MarketData", "build_matrices_for_fixed_pairs", "build_pair_matrices", "build_ratio_moment_matrices",
-    "build_tradable_matrix",
+    "MarketData", "beta_leg_notionals", "build_beta_spread_matrices", "build_matrices_for_fixed_pairs",
+    "build_pair_matrices", "build_ratio_moment_matrices", "build_tradable_matrix",
     "compute_utility_vectorized_weather_zscores", "corwin_schultz_spread_series",
     "fetch_historical_weather_archive", "load_market_and_feature_data", "print_backtest_report",
     "run_comparative_backtest", "simulate_trades",
@@ -380,6 +382,68 @@ def build_ratio_moment_matrices(
     return _frame(mean_cols), _frame(std_cols)
 
 
+class BetaSpreadMatrices(TypedDict):
+    """Signal and leg matrices of the β-weighted log-spread model (columns = pair ids)."""
+
+    z: pd.DataFrame
+    spread: pd.DataFrame
+    mean: pd.DataFrame
+    std: pd.DataFrame
+    leg_a: pd.DataFrame
+    leg_b: pd.DataFrame
+
+
+def build_beta_spread_matrices(
+    df_close: pd.DataFrame,
+    pairs: Sequence[tuple[str, str]],
+    betas: Mapping[str, float],
+    *,
+    min_observations: int = 24,
+) -> BetaSpreadMatrices:
+    """Rolling z-score of s_t = ln(A) - β·ln(B) with β fixed per pair (estimated on TRAIN).
+
+    The spread (not the ratio) is the traded signal series; ``leg_a``/``leg_b``
+    carry the leg prices for the exact β-weighted two-leg PnL.
+    """
+    cols: dict[str, dict[str, pd.Series]] = {k: {} for k in ("z", "spread", "mean", "std", "leg_a", "leg_b")}
+    for stock_a, stock_b in pairs:
+        pair_id = f"{stock_a}/{stock_b}"
+        if stock_a not in df_close.columns or stock_b not in df_close.columns or pair_id not in betas:
+            continue
+        s1, s2 = df_close[stock_a].dropna(), df_close[stock_b].dropna()
+        common_idx = s1.index.intersection(s2.index)
+        if len(common_idx) < min_observations:
+            continue
+        spread = log_spread(s1.loc[common_idx], s2.loc[common_idx], float(betas[pair_id]))
+        z, mean, std = rolling_zscore_components(spread)
+        for key, value in (("z", z), ("spread", spread), ("mean", mean), ("std", std),
+                           ("leg_a", s1.loc[common_idx]), ("leg_b", s2.loc[common_idx])):
+            cols[key][pair_id] = value
+
+    def _frame(series: dict[str, pd.Series]) -> pd.DataFrame:
+        return pd.DataFrame(series, index=df_close.index) if series else pd.DataFrame(index=df_close.index)
+
+    return BetaSpreadMatrices(
+        z=_frame(cols["z"]), spread=_frame(cols["spread"]), mean=_frame(cols["mean"]),
+        std=_frame(cols["std"]), leg_a=_frame(cols["leg_a"]), leg_b=_frame(cols["leg_b"]),
+    )
+
+
+def beta_leg_notionals(beta: float, notional_per_leg: float) -> tuple[float, float]:
+    """Leg notionals (N_A, N_B) of a β-weighted pair position.
+
+    N_A = 2N/(1+β), N_B = β·2N/(1+β): gross exposure 2N as in the ratio model
+    (β = 1 → N_A = N_B = N), and the position's log return ≈ N_A·Δs_t.
+
+    Raises:
+        ValueError: if β <= 0 (both legs would point the same way - no spread trade).
+    """
+    if not math.isfinite(beta) or beta <= 0:
+        raise ValueError(f"Hedge ratio must be positive and finite, got {beta}.")
+    gross = 2.0 * notional_per_leg
+    return gross / (1.0 + beta), beta * gross / (1.0 + beta)
+
+
 def build_tradable_matrix(df_live: pd.DataFrame, pair_meta: Mapping[str, Mapping[str, Any]],
                           pairs: Sequence[str]) -> pd.DataFrame:
     """Boolean matrix (bars x pairs): True where both legs printed a real bar."""
@@ -434,6 +498,9 @@ def simulate_trades(
     ratio_mean_matrix: pd.DataFrame | None = None,
     ratio_std_matrix: pd.DataFrame | None = None,
     exit_z_reference: ExitZReference = "rolling",
+    hedge_betas: Mapping[str, float] | None = None,
+    leg_a_matrix: pd.DataFrame | None = None,
+    leg_b_matrix: pd.DataFrame | None = None,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Event-driven multi-pair portfolio simulation.
 
@@ -465,6 +532,12 @@ def simulate_trades(
             HARD_STOP / DECAY_STOP on the rolling z-score; ``"frozen"`` on
             Z_frozen(t) = (R_t - μ_entry) / σ_entry, which only converges if the
             ratio itself reverts (requires both moment matrices).
+        hedge_betas / leg_a_matrix / leg_b_matrix: β-weighted spread model.
+            ``ratio_matrix`` then holds the signal series s_t = ln A - β ln B
+            (and ``z_matrix`` its z-score); PnL is the exact two-leg PnL
+            s·[N_A·(A_t/A_0 - 1) - N_B·(B_t/B_0 - 1)] with
+            (N_A, N_B) = :func:`beta_leg_notionals`. Costs use the unchanged
+            pair-spread formula (gross exposure is identical to the ratio model).
 
     Returns:
         ``(trades, stats)``.
@@ -478,7 +551,14 @@ def simulate_trades(
     frozen_exits = exit_z_reference == "frozen"
     if frozen_exits and (ratio_mean_matrix is None or ratio_std_matrix is None):
         raise ValueError("exit_z_reference='frozen' requires ratio_mean_matrix and ratio_std_matrix.")
+    beta_mode = hedge_betas is not None
+    if beta_mode and (leg_a_matrix is None or leg_b_matrix is None):
+        raise ValueError("hedge_betas requires leg_a_matrix and leg_b_matrix.")
     pairs = list(valid_pairs)
+    if beta_mode:
+        missing_betas = [p for p in pairs if p not in hedge_betas]  # type: ignore[operator]
+        if missing_betas:
+            raise ValueError(f"No hedge ratio for pairs: {missing_betas}")
     ts_index = pd.DatetimeIndex(timestamps)
     ts_ns = ts_index.as_unit("ns").asi8  # pandas >= 2 may store us/ms resolution
     n_bars = len(ts_index)
@@ -490,6 +570,10 @@ def simulate_trades(
                 if ratio_mean_matrix is not None else None)
     std_arr = (ratio_std_matrix.reindex(index=ts_index, columns=pairs).to_numpy(dtype=float)
                if ratio_std_matrix is not None else None)
+    leg_a_arr = leg_a_matrix.reindex(index=ts_index, columns=pairs).to_numpy(dtype=float) if beta_mode else None  # type: ignore[union-attr]
+    leg_b_arr = leg_b_matrix.reindex(index=ts_index, columns=pairs).to_numpy(dtype=float) if beta_mode else None  # type: ignore[union-attr]
+    leg_notionals = ({p: beta_leg_notionals(float(hedge_betas[p]), capital_per_leg * 2) for p in pairs}  # type: ignore[index]
+                     if beta_mode else {})
     guard_source = spread_matrix.reindex(columns=pairs)
     if spread_smooth_hours is not None and spread_smooth_hours > 1:
         guard_source = smooth_spread_frame(
@@ -534,12 +618,18 @@ def simulate_trades(
     def _close(pair_id: str, row: int, z_now: float, ratio_now: float, reason: ExitReason) -> None:
         pos = open_positions.pop(pair_id)
         j = pair_pos[pair_id]
-        entry_ratio = pos["entry_ratio"]
-        if pos["action"] == "BUY_PAIR":
-            rel_return = (ratio_now - entry_ratio) / entry_ratio
+        if beta_mode:
+            n_a, n_b = leg_notionals[pair_id]
+            leg_pnl = (n_a * (leg_a_arr[row, j] / pos["entry_price_a"] - 1.0)  # type: ignore[index]
+                       - n_b * (leg_b_arr[row, j] / pos["entry_price_b"] - 1.0))  # type: ignore[index]
+            gross_pnl = leg_pnl if pos["action"] == "BUY_PAIR" else -leg_pnl
         else:
-            rel_return = (entry_ratio - ratio_now) / entry_ratio
-        gross_pnl = rel_return * notional
+            entry_ratio = pos["entry_ratio"]
+            if pos["action"] == "BUY_PAIR":
+                rel_return = (ratio_now - entry_ratio) / entry_ratio
+            else:
+                rel_return = (entry_ratio - ratio_now) / entry_ratio
+            gross_pnl = rel_return * notional
         exit_spread = cost_arr[row, j]
         if math.isnan(exit_spread):
             exit_spread = fallback
@@ -555,6 +645,7 @@ def simulate_trades(
             "entry_z": pos["entry_z"], "exit_z": z_now, "reason": reason.value,
             "entry_spread": pos["entry_spread"], "exit_spread": exit_spread,
             "exit_z_frozen": exit_z_frozen,
+            "hedge_beta": float(hedge_betas[pair_id]) if beta_mode else float("nan"),  # type: ignore[index]
         })
 
     for i in range(n_bars):
@@ -591,6 +682,8 @@ def simulate_trades(
                 continue
             if frozen_exits and (math.isnan(mean_arr[i, j]) or math.isnan(std_arr[i, j])):  # type: ignore[index]
                 continue  # no entry-time frame available (warm-up)
+            if beta_mode and (math.isnan(leg_a_arr[i, j]) or math.isnan(leg_b_arr[i, j])):  # type: ignore[index]
+                continue
             if block_entries_beyond_hard_stop and abs(z) >= hard_stop_loss_z:
                 counters["hard_stop_risk_by_pair"][pair_id] += 1
                 continue
@@ -639,6 +732,8 @@ def simulate_trades(
                 "entry_ratio": ratio_arr[i, j], "entry_spread": entry_spread, "entry_z": z,
                 "entry_mu": float(mean_arr[i, j]) if mean_arr is not None else float("nan"),
                 "entry_sd": float(std_arr[i, j]) if std_arr is not None else float("nan"),
+                "entry_price_a": float(leg_a_arr[i, j]) if leg_a_arr is not None else float("nan"),
+                "entry_price_b": float(leg_b_arr[i, j]) if leg_b_arr is not None else float("nan"),
             }
             counters["entered_counts"][pair_id] += 1
 
@@ -664,6 +759,7 @@ def simulate_trades(
         **counters,
         "open_at_end": open_at_end, "end_of_data_closed": end_of_data_closed,
         "exit_z_reference": exit_z_reference,
+        "spread_model": "beta" if beta_mode else "ratio",
     }
     return df_executed, stats
 

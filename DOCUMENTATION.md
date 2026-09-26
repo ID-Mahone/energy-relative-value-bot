@@ -13,7 +13,7 @@ src/
 ├── main.py                        # APScheduler daemon (hh:05 XETRA hours, 18:00 health)
 ├── strategies/pair_rules.py       # Entry direction, exit precedence, |Z| ranking  ← used by live AND backtest
 ├── features/
-│   ├── pair_signals.py            # Ratio z-score, OLS log spread
+│   ├── pair_signals.py            # Ratio z-score, β-weighted log spread ln A − β·ln B, OLS log spread
 │   ├── half_life.py               # OU half-life (only implementation)
 │   ├── microstructure.py          # Corwin-Schultz (live bars only) + spread smoothing S̄_W
 │   ├── polars_spark_spread.py     # Clean Spark Spread + z-score (Polars)
@@ -24,7 +24,7 @@ src/
 │   ├── multi_region_weather.py / gas_fetcher.py
 ├── execution/hourly_job.py        # Live cycle: exits → |Z|-ranked entries → atomic DuckDB commit
 ├── research/
-│   ├── compare_subsystems.py      # Loaders, pair matrices, simulate_trades()
+│   ├── compare_subsystems.py      # Loaders, pair matrices (ratio + β-spread), simulate_trades()
 │   ├── performance.py             # MtM business-day returns, Sharpe, moments, drawdown
 │   ├── dsr_calculator.py          # Deflated Sharpe Ratio + fail-closed trial registry
 │   ├── walk_forward_holding_cap.py# Trial #2 reproduction
@@ -54,14 +54,24 @@ Veto chain (live = backtest order): portfolio cap → spread guard (S̄_W vs. th
 1. Chronological 60/40 split + embargo = max holding period (López de Prado 2018).
 2. Pair selection, half-life and all parameters calibrated on TRAIN only.
 3. Exactly one OOS evaluation per hypothesis, auto-registered via `register_trial()`.
+   A full run requires `--confirm-trial` (otherwise exit code 6, nothing is simulated or registered).
 4. DSR (Bailey & López de Prado 2014) on mark-to-market business-day returns.
+5. IS selection: neighbourhood-averaged Sharpe, **rounded to 6 decimals** before ranking, ties → lower
+   complexity (`rank_grid()`); trial #4 selected an inactive decay stop over "off" by one ulp.
+
+Spread model (`--spread-model`): `ratio` = A/B (implicit β = 1, trials #1–#4); `beta` = s_t = ln A − β_IS·ln B
+with β_IS from the TRAIN log-OLS (frozen). In `beta` mode z-score, frozen exit frame, half-life/cap and the
+leg weights N_A = 2N/(1+β), N_B = β·2N/(1+β) (gross exposure unchanged) all refer to s_t; PnL and MtM are the
+exact two-leg PnL. Live (`hourly_job`) still trades the ratio - a validated β trial needs a live port first.
 
 ```bash
-# In-sample diagnostics only (full grid, exit-frame x cap attribution, time-stop decomposition).
-# Never simulates OOS, never writes the trial log:
+# In-sample diagnostics only (full grid, spread specification ratio vs. β-spread, IS head-to-head,
+# exit-frame x cap attribution, time-stop decomposition). Never simulates OOS, never writes the trial log:
 docker compose --profile research run --rm bot-research python3 -m src.research.walk_forward_decay_stop --is-only
-# Trial #4 (frozen exits + wall-clock cap 2.5·t½; one registered OOS evaluation):
-docker compose --profile research run --rm bot-research python3 -m src.research.walk_forward_decay_stop
+# same, with the IS grid calibrated on the β-weighted log spread:
+docker compose --profile research run --rm bot-research python3 -m src.research.walk_forward_decay_stop --is-only --spread-model beta
+# Registered OOS trial (one evaluation, increments N in data/dsr_trial_log.json):
+docker compose --profile research run --rm bot-research python3 -m src.research.walk_forward_decay_stop --confirm-trial [--spread-model beta]
 # live-parity CSS (needs ENTSOE_API_KEY):
 docker compose --profile research run --rm bot-research python3 -m src.research.walk_forward_decay_stop --css-source entsoe
 docker compose --profile research run --rm bot-research python3 -m pytest -q
@@ -73,6 +83,10 @@ docker compose --profile research run --rm bot-research python3 -m pytest -q
   Corwin-Schultz spread always carried one forward-filled leg (root cause of the 100 % spread vetoes).
 - Weather veto backtest uses realised weather as a perfect 48h forecast (look-ahead) → use Open-Meteo Previous-Runs API.
 - Default CSS in research is the legacy equity proxy (comparability with trials #1/#2); `--css-source entsoe` gives live parity.
+- β-mismatch (trials #1–#4): pairs are selected by Engle-Granger on price levels and t½ is measured on the
+  log-OLS residual, but the traded series is A/B (β = 1). ln(A/B) = s_t + (β−1)·ln B carries an I(1) term
+  whenever β ≠ 1. The `--is-only` spread-specification table quantifies it per pair (β_IS, EG_p_log,
+  ADF_p_ratio vs. ADF_p_βspread, t½ of both, drift/σ_s).
 - OU half-life is measured in bars; since script v3 the holding cap converts it to wall-clock hours
   (H = 2.5 · t½_bars · mean h/bar). Trials #2/#3 used the bars value as hours (cap ≈ 0.7–1.4 t½).
 

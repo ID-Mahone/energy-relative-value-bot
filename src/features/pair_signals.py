@@ -15,6 +15,33 @@ from src.config import ZSCORE_MIN_PERIODS, ZSCORE_WINDOW_BARS
 _STD_EPSILON: float = 1e-8
 
 
+def rolling_zscore_components(
+    series: pd.Series,
+    window: int = ZSCORE_WINDOW_BARS,
+    min_periods: int = ZSCORE_MIN_PERIODS,
+) -> tuple[pd.Series, pd.Series, pd.Series]:
+    """Causal rolling z-score of any signal series plus its rolling moments.
+
+    Returns:
+        ``(zscore, rolling_mean, rolling_std)``; z is 0.0 during warm-up.
+    """
+    rolling_mean = series.rolling(window, min_periods=min_periods).mean()
+    rolling_std = series.rolling(window, min_periods=min_periods).std()
+    zscore = ((series - rolling_mean) / (rolling_std + _STD_EPSILON)).fillna(0.0)
+    return zscore, rolling_mean, rolling_std
+
+
+def log_spread(price_a: pd.Series, price_b: pd.Series, beta: float, alpha: float = 0.0) -> pd.Series:
+    """β-weighted log spread s_t = ln(A_t) - β·ln(B_t) - α.
+
+    With β estimated by OLS of ln(A) on ln(B) this is the cointegrating
+    residual; the unweighted ratio A/B corresponds to the special case β = 1.
+    If β ≠ 1, ln(A/B) = s_t + (β - 1)·ln(B_t) + α carries the I(1) component
+    (β - 1)·ln(B_t) and therefore drifts.
+    """
+    return np.log(price_a.astype(float)) - beta * np.log(price_b.astype(float)) - alpha
+
+
 def ratio_zscore_components(
     price_a: pd.Series,
     price_b: pd.Series,
@@ -27,9 +54,7 @@ def ratio_zscore_components(
         ``(ratio, zscore, rolling_mean, rolling_std)``; mean/std are NaN during warm-up.
     """
     ratio = price_a / price_b
-    rolling_mean = ratio.rolling(window, min_periods=min_periods).mean()
-    rolling_std = ratio.rolling(window, min_periods=min_periods).std()
-    zscore = ((ratio - rolling_mean) / (rolling_std + _STD_EPSILON)).fillna(0.0)
+    zscore, rolling_mean, rolling_std = rolling_zscore_components(ratio, window, min_periods)
     return ratio, zscore, rolling_mean, rolling_std
 
 

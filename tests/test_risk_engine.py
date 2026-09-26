@@ -11,7 +11,9 @@ import pandas as pd
 import pytest
 
 from src.features.half_life import estimate_ou_half_life
-from src.features.pair_signals import frozen_zscore, ratio_zscore_components
+from src.features.pair_signals import (
+    frozen_zscore, log_spread, ols_log_spread, ratio_zscore_components, rolling_zscore_components,
+)
 from src.features.microstructure import corwin_schultz_spread_series, smooth_spread_series
 from src.research.dsr_calculator import (
     TrialLogError, calculate_dsr, expected_max_sharpe, legacy_dsr_zscore, load_trial_log, register_trial,
@@ -272,3 +274,140 @@ def test_decay_grid_is_expressed_in_half_life_multiples() -> None:
     assert len(split.train_index) == 600
     assert split.test_index[0] - index[600] >= pd.Timedelta(hours=100)
     assert split.embargo_index[-1] < split.test_index[0]
+
+
+# --- tie-break & β-weighted spread model (trial #5 preparation) ----------------------
+def test_rank_grid_breaks_float_noise_ties_by_complexity() -> None:
+    """Trial #4 bug: an ulp-larger neighbourhood mean ranked an inactive decay stop above 'off'."""
+    from src.research.walk_forward_decay_stop import rank_grid
+
+    noisy = float(np.mean([0.1, 0.2, 0.3, 0.4, 0.5, 0.6]))   # 0.35000000000000003
+    grid = pd.DataFrame({
+        "label": ["decay 1.5t½ γ0.85", "off", "worse", "ineligible"],
+        "robust_score": [noisy, 0.35, 0.10, -np.inf],
+        "complexity": [1, 0, 0, 0],
+    })
+    unrounded = grid.sort_values(["robust_score", "complexity"], ascending=[False, True], kind="mergesort")
+    assert noisy > 0.35 and unrounded["label"].iloc[0] == "decay 1.5t½ γ0.85"   # the old behaviour
+    ranked = rank_grid(grid)
+    assert ranked["label"].tolist() == ["off", "decay 1.5t½ γ0.85", "worse", "ineligible"]
+    assert grid["robust_score"].iloc[0] == noisy                                 # input not mutated
+
+
+def test_beta_leg_notionals_keep_gross_exposure() -> None:
+    from src.research.compare_subsystems import beta_leg_notionals
+
+    assert beta_leg_notionals(1.0, 5000.0) == (5000.0, 5000.0)     # β = 1 ≙ legacy ratio exposure
+    n_a, n_b = beta_leg_notionals(0.6, 5000.0)
+    assert n_a + n_b == pytest.approx(10_000.0) and n_b / n_a == pytest.approx(0.6)
+    for bad in (0.0, -0.5, float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            beta_leg_notionals(bad, 5000.0)
+
+
+def _cointegrated_legs(n: int = 3000, beta: float = 0.6, phi: float = 0.97, seed: int = 11):
+    """ln A = 0.5 + β·ln B + s,  ln B random walk,  s AR(1) with coefficient φ."""
+    rng = np.random.default_rng(seed)
+    idx = pd.date_range("2026-01-05", periods=n, freq="h", tz="UTC")
+    log_b = np.log(20.0) + np.cumsum(rng.normal(0.0, 0.004, n))
+    s = np.zeros(n)
+    for t in range(1, n):
+        s[t] = phi * s[t - 1] + rng.normal(0.0, 0.002)
+    a = pd.Series(np.exp(0.5 + beta * log_b + s), index=idx)
+    b = pd.Series(np.exp(log_b), index=idx)
+    return a, b, s
+
+
+def test_log_spread_is_the_cointegrating_residual_while_the_ratio_drifts() -> None:
+    beta, phi = 0.6, 0.97
+    a, b, s = _cointegrated_legs(beta=beta, phi=phi)
+    np.testing.assert_allclose(log_spread(a, b, beta, alpha=0.5).to_numpy(), s, atol=1e-10)
+    _, beta_hat, _ = ols_log_spread(a, b)
+    assert beta_hat == pytest.approx(beta, abs=0.1)
+
+    true_half_life = math.log(2.0) / -math.log(phi)                 # ≈ 22.8 bars
+    hl_spread = estimate_ou_half_life(log_spread(a, b, beta))
+    hl_ratio = estimate_ou_half_life(a / b)                         # β = 1 imposed
+    assert hl_spread == pytest.approx(true_half_life, rel=0.3)
+    assert not math.isfinite(hl_ratio) or hl_ratio > 3.0 * hl_spread
+    # ln(A/B) = s + (β-1)·ln B + α: the I(1) part dominates the traded ratio
+    drift = (beta - 1.0) * np.log(b)
+    assert float(drift.std()) > float(pd.Series(s).std())
+
+
+def test_build_beta_spread_matrices_matches_rolling_zscore_of_log_spread() -> None:
+    from src.research.compare_subsystems import build_beta_spread_matrices
+
+    a, b, _ = _cointegrated_legs(n=600)
+    df_close = pd.DataFrame({"A": a, "B": b, "C": b * 1.1})
+    mats = build_beta_spread_matrices(df_close, [("A", "B"), ("A", "C")], {"A/B": 0.6})
+    assert list(mats["z"].columns) == ["A/B"]                       # pair without β is skipped
+    z, mean, std = rolling_zscore_components(log_spread(a, b, 0.6))
+    pd.testing.assert_series_equal(mats["z"]["A/B"], z, check_names=False, check_freq=False)
+    pd.testing.assert_series_equal(mats["mean"]["A/B"], mean, check_names=False, check_freq=False)
+    pd.testing.assert_series_equal(mats["std"]["A/B"], std, check_names=False, check_freq=False)
+    pd.testing.assert_series_equal(mats["leg_a"]["A/B"], a, check_names=False, check_freq=False)
+    pd.testing.assert_series_equal(mats["leg_b"]["A/B"], b, check_names=False, check_freq=False)
+
+
+def _beta_trade_inputs(n: int = 120):
+    idx = pd.date_range("2026-01-05 08:00", periods=n, freq="h", tz="UTC")
+    t = np.arange(n)
+    leg_a = pd.DataFrame({"A/B": 20.0 * (1.0 + 0.0004 * t)}, index=idx)      # A rallies ...
+    leg_b = pd.DataFrame({"A/B": 10.0 * (1.0 - 0.0002 * t)}, index=idx)      # ... B falls → BUY_PAIR wins
+    z_values = [-2.5] + list(np.linspace(-2.3, 0.0, n - 1))                  # z < -Z_entry → BUY_PAIR
+    signal = pd.DataFrame({"A/B": np.log(leg_a["A/B"]) - 0.6 * np.log(leg_b["A/B"])}, index=idx)
+    z = pd.DataFrame({"A/B": z_values}, index=idx)
+    spread = pd.DataFrame({"A/B": [0.0005] * n}, index=idx)
+    meta = {"A/B": {"stock_a": "A", "stock_b": "B"}}
+    return idx, z, signal, spread, meta, ["A/B"], leg_a, leg_b
+
+
+def test_beta_mode_books_exact_two_leg_pnl_and_mtm_sums_to_net() -> None:
+    from src.research.compare_subsystems import beta_leg_notionals
+
+    idx, z, signal, spread, meta, pairs, leg_a, leg_b = _beta_trade_inputs()
+    trades, stats = _simulate(idx, z, signal, spread, meta, pairs, max_holding_period_hours=1000,
+                              hedge_betas={"A/B": 0.6}, leg_a_matrix=leg_a, leg_b_matrix=leg_b)
+    assert len(trades) == 1 and stats["spread_model"] == "beta"
+    trade = trades.iloc[0]
+    assert trade["action"] == "BUY_PAIR" and trade["hedge_beta"] == pytest.approx(0.6)
+    exit_pos = idx.get_loc(trade["exit_time"])
+    n_a, n_b = beta_leg_notionals(0.6, 2 * 2500.0)
+    expected = (n_a * (leg_a["A/B"].iloc[exit_pos] / leg_a["A/B"].iloc[0] - 1.0)
+                - n_b * (leg_b["A/B"].iloc[exit_pos] / leg_b["A/B"].iloc[0] - 1.0))
+    assert trade["gross_pnl"] == pytest.approx(expected, rel=1e-12)
+    assert trade["gross_pnl"] > 0
+
+    returns = daily_mtm_returns(trades, signal, idx[0], idx[-1], capital_per_leg=2500.0,
+                                commission_per_trade=2.5, capital_base=10_000.0,
+                                leg_a_matrix=leg_a, leg_b_matrix=leg_b)
+    assert returns.sum() * 10_000.0 == pytest.approx(trades["pnl"].sum(), abs=0.01)
+    with pytest.raises(ValueError):                                  # β trades need the leg prices
+        daily_mtm_returns(trades, signal, idx[0], idx[-1], capital_per_leg=2500.0,
+                          commission_per_trade=2.5, capital_base=10_000.0)
+
+
+def test_beta_one_reproduces_the_ratio_model_to_first_order() -> None:
+    idx, z, _, spread, meta, pairs, leg_a, leg_b = _beta_trade_inputs()
+    ratio = leg_a / leg_b
+    legacy, legacy_stats = _simulate(idx, z, ratio, spread, meta, pairs, max_holding_period_hours=1000)
+    beta_one, _ = _simulate(idx, z, ratio, spread, meta, pairs, max_holding_period_hours=1000,
+                            hedge_betas={"A/B": 1.0}, leg_a_matrix=leg_a, leg_b_matrix=leg_b)
+    assert legacy_stats["spread_model"] == "ratio" and math.isnan(legacy["hedge_beta"].iloc[0])
+    assert legacy["exit_time"].iloc[0] == beta_one["exit_time"].iloc[0]
+    # ratio: 2N·(R_t/R_0 - 1); β = 1 legs: 2N·(A_t/A_0 - B_t/B_0) - identical up to second order
+    assert beta_one["gross_pnl"].iloc[0] == pytest.approx(legacy["gross_pnl"].iloc[0], rel=0.05)
+    assert beta_one["pnl"].iloc[0] - beta_one["gross_pnl"].iloc[0] == pytest.approx(
+        legacy["pnl"].iloc[0] - legacy["gross_pnl"].iloc[0])        # identical cost model
+
+
+def test_beta_mode_validates_inputs() -> None:
+    idx, z, signal, spread, meta, pairs, leg_a, leg_b = _beta_trade_inputs(n=10)
+    with pytest.raises(ValueError):
+        _simulate(idx, z, signal, spread, meta, pairs, hedge_betas={"A/B": 0.6})
+    with pytest.raises(ValueError):
+        _simulate(idx, z, signal, spread, meta, pairs, hedge_betas={}, leg_a_matrix=leg_a, leg_b_matrix=leg_b)
+    with pytest.raises(ValueError):
+        _simulate(idx, z, signal, spread, meta, pairs, hedge_betas={"A/B": -0.2},
+                  leg_a_matrix=leg_a, leg_b_matrix=leg_b)

@@ -128,6 +128,8 @@ def daily_mtm_returns(
     capital_per_leg: float,
     commission_per_trade: float,
     capital_base: float = CAPITAL_BASE,
+    leg_a_matrix: pd.DataFrame | None = None,
+    leg_b_matrix: pd.DataFrame | None = None,
 ) -> pd.Series:
     """Mark-to-market daily returns on a business-day grid (UTC dates).
 
@@ -137,6 +139,11 @@ def daily_mtm_returns(
     ``entry_spread · 2C + commission`` on the entry day and
     ``exit_spread · 2C + commission`` on the exit day, so that the sum over
     all days equals the trade's net PnL.
+
+    β-weighted trades (finite ``hedge_beta`` column) are valued on the leg
+    prices instead: V(t) = s · [N_A·(A_t/A_0 - 1) - N_B·(B_t/B_0 - 1)] with
+    N_A = 2N/(1+β), N_B = β·2N/(1+β), N = 2·capital_per_leg (requires the leg
+    matrices).
 
     Returns:
         Series indexed by tz-naive business dates, values = PnL / capital_base.
@@ -154,7 +161,17 @@ def daily_mtm_returns(
         if path.empty:
             continue
         sign = 1.0 if trade.action == BUY_PAIR else -1.0
-        value = sign * (path / float(path.iloc[0]) - 1.0) * notional
+        beta = float(getattr(trade, "hedge_beta", float("nan")))
+        if math.isfinite(beta):
+            if leg_a_matrix is None or leg_b_matrix is None:
+                raise ValueError("β-weighted trades require leg_a_matrix and leg_b_matrix for MtM valuation.")
+            window = slice(pd.Timestamp(trade.entry_time), pd.Timestamp(trade.exit_time))
+            leg_a = leg_a_matrix[trade.pair].loc[window].reindex(path.index)
+            leg_b = leg_b_matrix[trade.pair].loc[window].reindex(path.index)
+            n_a, n_b = 2.0 * notional / (1.0 + beta), beta * 2.0 * notional / (1.0 + beta)
+            value = sign * (n_a * (leg_a / float(leg_a.iloc[0]) - 1.0) - n_b * (leg_b / float(leg_b.iloc[0]) - 1.0))
+        else:
+            value = sign * (path / float(path.iloc[0]) - 1.0) * notional
         value.index = _utc_naive_index(value.index)
         eod_value = value.groupby(value.index.normalize()).last()
         daily_change = eod_value.diff()
