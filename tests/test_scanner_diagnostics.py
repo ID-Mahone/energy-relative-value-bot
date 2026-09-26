@@ -11,17 +11,18 @@ import pandas as pd
 import pytest
 
 from src.analysis.daily_scanner import (
-    SELECTED, STAGE_BETA, STAGE_CONCENTRATION, STAGE_DATA, STAGE_FDR, STAGE_HALF_LIFE, STAGE_STABILITY, ScanReport,
-    SelectionRules, inner_fold_windows, scan_window,
+    SCANNER_SPEC_V2_RULES, SCANNER_SPEC_V2_VERSION, SCANNER_SPEC_VERSION, SELECTED, STAGE_BETA, STAGE_CONCENTRATION,
+    STAGE_DATA, STAGE_FDR, STAGE_HALF_LIFE, STAGE_STABILITY, ScanReport, SelectionRules, inner_fold_windows,
+    scan_window,
 )
 from src.analysis.scanner_diagnostics import (
     DIAGNOSTIC_VARIANTS, cross_fold_summary, main, near_miss_table, print_diagnostics, reevaluate, run_diagnostics,
-    selected_pairs, stage_gaps, to_json_dict, unlock_table, variant_grid,
+    selected_pairs, spec_label, stage_gaps, to_json_dict, unlock_table, variant_grid,
 )
 from src.data.daily_universe import DEV_START
 from test_daily_scanner import _snapshot as scanner_snapshot
 
-RULES = SelectionRules()          # spec v2: q 0.25, β (0.4, 2.2), β stability 30 %, t½ [3, 40], multiple 3
+RULES = SCANNER_SPEC_V2_RULES     # baseline of #7: q 0.25, β (0.4, 2.2), β stability 30 %, t½ [3, 40], multiple 3
 
 
 def _row(pair: str, **overrides: Any) -> dict[str, Any]:
@@ -134,6 +135,19 @@ def test_unlock_table_summary_and_grid() -> None:
     assert grid.at["q 0.30 + β-Stab. 40 %", "in_allen_folds"] == 3
 
 
+def test_spec_labels_and_v3_is_a_threshold_only_change_of_v2() -> None:
+    assert spec_label(SCANNER_SPEC_V2_RULES) == SCANNER_SPEC_V2_VERSION
+    assert spec_label(SelectionRules()) == SCANNER_SPEC_VERSION and "v3" in SCANNER_SPEC_VERSION
+    assert spec_label(replace(SCANNER_SPEC_V2_RULES, within_group_only=False)).startswith("abweichend")
+    # v3 differs from v2 only in thresholds, so the #7 statistics re-evaluate v3 exactly (no new scan needed)
+    v3 = replace(SCANNER_SPEC_V2_RULES, fdr_q=0.35, max_beta_rel_dev=0.45)
+    assert v3 == SelectionRules()
+    report = _report(ROWS)
+    assert "I/J" not in selected_pairs(report, RULES)                              # BH 0.40, β drift 45 %
+    assert "E/F" in selected_pairs(report, v3) and "C/D" in selected_pairs(report, v3)
+    assert "I/J" not in selected_pairs(report, v3)                                 # BH 0.40 > q 0.35
+
+
 def test_reevaluation_matches_full_scanner_runs(tmp_path: Path) -> None:
     snapshot, universe = scanner_snapshot(tmp_path)
     start, end = inner_fold_windows()[0]
@@ -158,7 +172,7 @@ def test_run_diagnostics_end_to_end(tmp_path: Path) -> None:
     assert result.verification == []                                               # grid = full scanner runs
     assert [f.year for f in result.folds] == [2017, 2018, 2019]
     assert [f.report.window[1] for f in result.folds] == [w[1] for w in inner_fold_windows()[:3]]
-    assert result.rules == SelectionRules() and result.rules.within_group_only
+    assert result.rules == SCANNER_SPEC_V2_RULES and result.rules.within_group_only   # #7 stays reproducible
     for fold in result.folds:
         assert len(fold.near_misses) <= 3 and fold.selected == sorted(fold.report.selected)
         assert not set(fold.near_misses["pair"]) & set(fold.selected)
@@ -175,6 +189,7 @@ def test_cli_saves_json_and_handles_an_empty_universe(tmp_path: Path) -> None:
                        .read_text(encoding="utf-8"))
     assert [f["year"] for f in saved["folds"]] == [2017, 2018, 2019]
     assert all(f["near_misses"] == [] and f["selected"] == [] for f in saved["folds"])
-    assert "v2" in saved["spec_version"] and saved["rules"]["fdr_q"] == 0.25
+    assert saved["spec_version"] == SCANNER_SPEC_V2_VERSION and saved["rules"]["fdr_q"] == 0.25
+    assert saved["rules"]["max_beta_rel_dev"] == 0.30
     with pytest.raises(SystemExit):
         main(["--snapshot", str(snapshot.directory), "--top", "0"])

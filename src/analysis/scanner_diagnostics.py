@@ -1,9 +1,12 @@
 """Near-miss diagnostics of the daily pair scanner (dev window only, never a trial).
 
 For the three inner walk-forward folds (train 2014 → 2016 / 2017 / 2018, trading
-years 2017 / 2018 / 2019) the frozen scanner (``SelectionRules()``: spec v2,
-within-group, ``min_bonferroni``, q = 0.25) runs once per fold. From its pair
-table this module derives, without recomputing a single statistic:
+years 2017 / 2018 / 2019) the scanner with spec v2 (``SCANNER_SPEC_V2_RULES``:
+within-group, ``min_bonferroni``, q = 0.25, β stability 30 %) runs once per fold.
+v2 is the baseline of diagnostics #7 and of ``DIAGNOSTIC_VARIANTS``; the frozen
+spec is v3 since rule change #8 (derived from this output), but the default stays
+on v2 so that #7 remains reproducible. From the pair table this module derives,
+without recomputing a single statistic:
 
 * for every pair and every failed stage the threshold that would admit it and the
   relative distance to the current threshold (all stages are checked, not only
@@ -46,9 +49,9 @@ from typing import Any, Final
 import pandas as pd
 
 from src.analysis.daily_scanner import (  # stage functions reused on purpose: identical verdict logic
-    SCANNER_SPEC_VERSION, SELECTED, STAGE_BETA, STAGE_CONCENTRATION, STAGE_COST, STAGE_DATA, STAGE_EG, STAGE_FDR,
-    STAGE_HALF_LIFE, STAGE_STABILITY, HoldoutAccessError, ScanReport, SelectionRules, _apply_concentration,
-    _first_failure, inner_fold_windows, scan_window,
+    SCANNER_SPEC_V2_RULES, SCANNER_SPEC_V2_VERSION, SCANNER_SPEC_VERSION, SELECTED, STAGE_BETA, STAGE_CONCENTRATION,
+    STAGE_COST, STAGE_DATA, STAGE_EG, STAGE_FDR, STAGE_HALF_LIFE, STAGE_STABILITY, HoldoutAccessError, ScanReport,
+    SelectionRules, _apply_concentration, _first_failure, inner_fold_windows, scan_window,
 )
 from src.data.daily_fetcher import DailySnapshot, SnapshotIntegrityError, latest_snapshot_dir, load_snapshot
 from src.data.daily_universe import EU_UTILITY_UNIVERSE, UniverseMember
@@ -70,7 +73,7 @@ RELAXABLE_PARAMETERS: Final[tuple[str, ...]] = (
     "profit_multiple",
 )
 LOWER_IS_LOOSER: Final[frozenset[str]] = frozenset({"half_life_min_days", "beta_min", "profit_multiple"})
-# Pre-defined before any real-data run (26.09.2026); extend only with a protocol entry.
+# Pre-defined before any real-data run (26.09.2026), relative to the v2 baseline; extend only with a protocol entry.
 DIAGNOSTIC_VARIANTS: Final[dict[str, dict[str, float]]] = {
     "v2 (Basis)": {},
     "q 0.30": {"fdr_q": 0.30},
@@ -310,6 +313,15 @@ def cross_fold_summary(reports: Sequence[ScanReport], unlocks: Sequence[pd.DataF
     return pd.DataFrame(rows)
 
 
+def spec_label(rules: SelectionRules) -> str:
+    """Version string of the scanner spec that ``rules`` equal (v3 frozen, v2 = baseline of #7), else a note."""
+    if rules == SelectionRules():
+        return SCANNER_SPEC_VERSION
+    if rules == SCANNER_SPEC_V2_RULES:
+        return SCANNER_SPEC_V2_VERSION
+    return f"abweichend von {SCANNER_SPEC_VERSION}"
+
+
 def variant_rules(base: SelectionRules, changes: Mapping[str, float]) -> SelectionRules:
     """``base`` with the threshold ``changes`` of one grid variant."""
     return replace(base, **dict(changes))
@@ -389,12 +401,12 @@ def verify_grid(snapshot: DailySnapshot, diagnostics: ScannerDiagnostics,
 def run_diagnostics(snapshot: DailySnapshot, *, universe: Sequence[UniverseMember] = EU_UTILITY_UNIVERSE,
                     rules: SelectionRules | None = None, top: int = 5, targets: Sequence[int] = (3, 4, 5),
                     verify: bool = False) -> ScannerDiagnostics:
-    """Scan the three inner train windows with ``rules`` (default: frozen spec v2, within-group) and diagnose.
+    """Scan the three inner train windows with ``rules`` (default: spec v2 = baseline of #7) and diagnose.
 
     Raises:
         HoldoutAccessError: if a fold window reaches into the holdout (cannot happen for the inner folds).
     """
-    rules = rules or SelectionRules()
+    rules = rules or SCANNER_SPEC_V2_RULES
     reports = [scan_window(snapshot, start, end, universe=universe, rules=rules) for start, end in inner_fold_windows()[:3]]
     result = diagnose(reports, top=top, targets=targets)
     if verify:
@@ -426,7 +438,7 @@ def print_diagnostics(result: ScannerDiagnostics) -> None:
     """Human-readable report."""
     rules = result.rules
     print("\n" + LINE)
-    print(f"🩺 SCANNER-DIAGNOSE (innere Folds) | {SCANNER_SPEC_VERSION}")
+    print(f"🩺 SCANNER-DIAGNOSE (innere Folds) | {spec_label(rules)}")
     print(f"Testraum: {'innerhalb der Gruppen' if rules.within_group_only else 'gruppenübergreifend'} | EG "
           f"{rules.eg_pvalue_mode} | q = {rules.fdr_q} | β ∈ ({rules.beta_min}, {rules.beta_max}) | β-Stab. "
           f"≤ {rules.max_beta_rel_dev:.0%} | t½ ∈ [{rules.half_life_min_days:g}, {rules.half_life_max_days:g}] d")
@@ -461,7 +473,7 @@ def _records(frame: pd.DataFrame) -> list[dict[str, Any]]:
 def to_json_dict(result: ScannerDiagnostics) -> dict[str, Any]:
     """JSON-serialisable diagnostics (NaN → null)."""
     return {
-        "spec_version": SCANNER_SPEC_VERSION, "rules": asdict(result.rules), "targets": list(result.targets),
+        "spec_version": spec_label(result.rules), "rules": asdict(result.rules), "targets": list(result.targets),
         "variants": DIAGNOSTIC_VARIANTS,
         "folds": [{"year": f.year, "train_window": [str(f.report.window[0].date()), str(f.report.window[1].date())],
                    "selected": f.selected, "near_misses": _records(f.near_misses), "unlock": _records(f.unlock)}
@@ -478,7 +490,7 @@ def _positive_int(value: str) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entry point (frozen spec v2, within-group, three inner folds)."""
+    """CLI entry point (spec v2 = baseline of diagnostics #7, within-group, three inner folds)."""
     parser = argparse.ArgumentParser(description="Near-miss diagnostics of the daily scanner (dev window only).")
     parser.add_argument("--snapshot", type=Path, default=None, help="Snapshot-Verzeichnis (Default: neuester)")
     parser.add_argument("--top", type=_positive_int, default=5, help="Knapp gescheiterte Paare je Fold (Default 5)")

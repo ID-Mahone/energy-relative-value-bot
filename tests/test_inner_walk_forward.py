@@ -12,7 +12,8 @@ import pytest
 
 from src.analysis.daily_scanner import SCANNER_SPEC_V1_RULES, SelectionRules
 from src.backtest.inner_walk_forward import (
-    GateThresholds, evaluate_gates, main, print_report, run_inner_walk_forward, to_json_dict, trade_funnel,
+    INNER_WF_RULES, INNER_WF_RUN3_RULES, GateThresholds, evaluate_gates, main, print_report, run_inner_walk_forward,
+    to_json_dict, trade_funnel,
 )
 from src.data.daily_fetcher import build_snapshot, load_snapshot, save_snapshot
 from src.data.daily_universe import DEV_END, UniverseMember
@@ -60,11 +61,12 @@ def test_inner_walk_forward_end_to_end(tmp_path: Path) -> None:
     assert [f.year for f in result.folds] == [2017, 2018, 2019]
     assert [f.train_window[1] for f in result.folds] == [pd.Timestamp(f"{y}-12-31") for y in (2016, 2017, 2018)]
     assert all(len(f.models) >= 1 for f in result.folds)
-    # run-3 defaults: scanner spec v2 with cross-group test space (C(8, 2) = 28 candidates instead of 4),
-    # entry ±2.4 and a capital base of 20 000 EUR
-    assert all(not f.scan.rules.within_group_only and len(f.scan.pairs) == math.comb(8, 2) for f in result.folds)
-    assert result.rules == SelectionRules(within_group_only=False)
-    assert (result.rules.beta_min, result.rules.beta_max, result.rules.max_beta_rel_dev) == (0.4, 2.2, 0.30)
+    # run-4 defaults: frozen scanner spec v3 with the within-group test space (4 candidates instead of
+    # C(8, 2) = 28 cross-group), entry ±2.4 and a capital base of 20 000 EUR
+    assert all(f.scan.rules.within_group_only and len(f.scan.pairs) == 4 for f in result.folds)
+    assert result.rules == SelectionRules() == INNER_WF_RULES
+    rules = result.rules
+    assert (rules.fdr_q, rules.beta_min, rules.beta_max, rules.max_beta_rel_dev) == (0.35, 0.4, 2.2, 0.45)
     assert result.portfolio.config.engine.z_entry == 2.4
     assert result.portfolio.config.initial_capital_eur == 20_000.0
     trades = result.portfolio.trades
@@ -85,7 +87,8 @@ def test_inner_walk_forward_end_to_end(tmp_path: Path) -> None:
     assert funnel["Ausgeführte Trades"] == len(trades)
     report = to_json_dict(result)
     json.dumps(report)                                                                 # serialisable
-    assert report["engine"]["z_entry"] == 2.4 and report["scanner_deviations"] == {"within_group_only": False}
+    assert report["engine"]["z_entry"] == 2.4 and report["scanner_deviations"] == {}   # frozen spec v3 as is
+    assert "v3" in report["scanner_spec"]
     assert report["portfolio"]["initial_capital_eur"] == 20_000.0
     print_report(result)
 
@@ -98,7 +101,18 @@ def test_run_one_specification_is_reproducible(tmp_path: Path) -> None:
         portfolio=PortfolioConfig(initial_capital_eur=30_000.0, engine=EngineConfig(z_entry=2.4)))
     assert all(f.scan.rules.within_group_only and len(f.scan.pairs) == 4 for f in run1.folds)
     assert run1.portfolio.config.engine.z_entry == 2.4 and run1.portfolio.config.initial_capital_eur == 30_000.0
-    assert to_json_dict(run1)["scanner_deviations"] == {"beta_min": 0.5, "beta_max": 2.0, "max_beta_rel_dev": 0.20}
+    assert to_json_dict(run1)["scanner_deviations"] == {"fdr_q": 0.25, "beta_min": 0.5, "beta_max": 2.0,
+                                                        "max_beta_rel_dev": 0.20}
+
+
+def test_run_three_specification_is_reproducible(tmp_path: Path) -> None:
+    """``INNER_WF_RUN3_RULES`` restores run 3: scanner spec v2, cross-group test space (C(8, 2) = 28 candidates)."""
+    snapshot, universe = _snapshot(tmp_path)
+    run3 = run_inner_walk_forward(snapshot, universe=universe, rules=INNER_WF_RUN3_RULES, include_is_reference=False)
+    assert all(not f.scan.rules.within_group_only and len(f.scan.pairs) == math.comb(8, 2) for f in run3.folds)
+    assert run3.portfolio.config.engine.z_entry == 2.4 and run3.portfolio.config.initial_capital_eur == 20_000.0
+    assert to_json_dict(run3)["scanner_deviations"] == {"fdr_q": 0.25, "max_beta_rel_dev": 0.30,
+                                                        "within_group_only": False}
 
 
 def test_validation_years_in_the_holdout_are_refused(tmp_path: Path) -> None:
@@ -128,5 +142,6 @@ def test_cli_saves_report_and_signals_failed_gates(tmp_path: Path) -> None:
     assert code == 1
     report = json.loads((snapshot.directory / "inner_wf_2017-2019.json").read_text(encoding="utf-8"))
     assert report["passed"] is False and report["metrics"]["n_trades"] == 0
-    assert report["engine"]["z_entry"] == 2.4 and report["scanner_rules"]["within_group_only"] is False
+    assert report["engine"]["z_entry"] == 2.4 and report["scanner_rules"]["within_group_only"] is True
+    assert report["scanner_rules"]["fdr_q"] == 0.35 and report["scanner_rules"]["max_beta_rel_dev"] == 0.45
     assert report["scanner_rules"]["beta_min"] == 0.4 and report["portfolio"]["initial_capital_eur"] == 20_000.0

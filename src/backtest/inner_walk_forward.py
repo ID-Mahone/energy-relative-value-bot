@@ -4,8 +4,8 @@ Protocol
 --------
 For each validation year Y ∈ {2017, 2018, 2019}:
   1. Refit at the end of Y-1: the frozen scanner (``SCANNER_SPEC_VERSION``,
-     spec v2 since run 3) with cross-group pairs in the test space
-     (``INNER_WF_RULES``, ``within_group_only=False``, since run 2) runs on
+     spec v3 since run 4) with the within-group test space (``INNER_WF_RULES``
+     = ``SelectionRules()``; runs 2/3 were cross-group) runs on
      2014-01-01 → (Y-1)-12-31 and selects the pairs with their train-window
      β, α and OU half-life.
   2. Trading year Y: the z-score engine (entry ±2.4 / exit ±0.5 / stop ±3.8,
@@ -32,8 +32,12 @@ Runs (dev window only, no holdout contact; protocol in DOCUMENTATION.md §4d)
            Ø net +88 EUR/trade, MaxDD -1.72 %, Sharpe 0.48 → G4 ❌, G5 ❌ (cash drag)
     run 2  scanner v1 cross-group, entry ±2.0, capital 30 000: 11 trades, Ø net +30 EUR/trade,
            costs 32.1 % of gross, 1 pair per fold (RED.MC/ENG.MC) → G5 ❌
-    run 3  scanner v2 cross-group (β (0.4, 2.2), stability 30 %), entry ±2.4, capital 20 000
-           - current defaults. Runs 1/2 are reproducible via explicit ``rules`` / ``portfolio``.
+    run 3  scanner v2 cross-group (β (0.4, 2.2), stability 30 %), entry ±2.4, capital 20 000:
+           β relaxation without effect, stage 2 (BH over m = 153 pairs) blocks
+    run 4  scanner v3 within-group (q 0.35, β (0.4, 2.2), stability 45 %), entry ±2.4, capital 20 000
+           - current defaults (rule change #8, derived from the near-miss diagnostics #7). Runs 1-3 are
+           reproducible via explicit ``rules`` / ``portfolio`` (``SCANNER_SPEC_V1_RULES``,
+           ``INNER_WF_RUN3_RULES``).
 
 Usage (research container)::
 
@@ -48,13 +52,15 @@ import logging
 import math
 import sys
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Final
 
 import pandas as pd
 
-from src.analysis.daily_scanner import SCANNER_SPEC_VERSION, SELECTED, ScanReport, SelectionRules, scan_window
+from src.analysis.daily_scanner import (
+    SCANNER_SPEC_V2_RULES, SCANNER_SPEC_VERSION, SELECTED, ScanReport, SelectionRules, scan_window,
+)
 from src.data.daily_fetcher import DailySnapshot, SnapshotIntegrityError, latest_snapshot_dir, load_snapshot
 from src.data.daily_universe import (
     DEV_END, DEV_START, EU_UTILITY_UNIVERSE, HOLDOUT_START, INNER_VALIDATION_YEARS, UniverseMember,
@@ -71,9 +77,11 @@ logger = logging.getLogger(__name__)
 
 LINE: Final[str] = "=" * 118
 
-# Run-3 defaults (26.09.2026): frozen scanner spec v2 except for the test space (cross-group pairs, since
-# run 2), the daily engine at entry ±2.4 (``DAILY_Z_ENTRY``) and a capital base of 20 000 EUR.
-INNER_WF_RULES: Final[SelectionRules] = SelectionRules(within_group_only=False)
+# Run-4 defaults (27.09.2026, rule change #8): frozen scanner spec v3 as is (within-group test space,
+# q = 0.35, β ∈ (0.4, 2.2), β stability 45 %), the daily engine at entry ±2.4 (``DAILY_Z_ENTRY``) and a
+# capital base of 20 000 EUR. Run 3 (spec v2, cross-group) stays reproducible via ``INNER_WF_RUN3_RULES``.
+INNER_WF_RULES: Final[SelectionRules] = SelectionRules()
+INNER_WF_RUN3_RULES: Final[SelectionRules] = replace(SCANNER_SPEC_V2_RULES, within_group_only=False)
 INNER_WF_ENGINE: Final[EngineConfig] = EngineConfig(z_entry=DAILY_Z_ENTRY)
 INNER_WF_CAPITAL_EUR: Final[float] = DEFAULT_CAPITAL_BASE_EUR
 
@@ -290,9 +298,10 @@ def run_inner_walk_forward(
 ) -> InnerWalkForwardResult:
     """Annual refit (end of Y-1) and portfolio trading in Y for every validation year.
 
-    Defaults are the run-3 specification: ``INNER_WF_RULES`` (spec v2, cross-group pairs) and a portfolio
-    with ``INNER_WF_ENGINE`` (entry ±2.4) on ``INNER_WF_CAPITAL_EUR`` (20 000 EUR). Pass ``rules`` /
-    ``portfolio`` explicitly to reproduce runs 1/2 (``SCANNER_SPEC_V1_RULES``, 30 000 EUR).
+    Defaults are the run-4 specification: ``INNER_WF_RULES`` (frozen spec v3, within-group pairs) and a
+    portfolio with ``INNER_WF_ENGINE`` (entry ±2.4) on ``INNER_WF_CAPITAL_EUR`` (20 000 EUR). Pass ``rules`` /
+    ``portfolio`` explicitly to reproduce runs 1/2 (``SCANNER_SPEC_V1_RULES``, 30 000 EUR) or run 3
+    (``INNER_WF_RUN3_RULES``).
 
     Raises:
         ValueError: if a validation year reaches into the holdout.
@@ -449,7 +458,7 @@ def to_json_dict(result: InnerWalkForwardResult) -> dict[str, Any]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entry point (run-3 defaults: ``INNER_WF_RULES``, ``INNER_WF_ENGINE``, ``INNER_WF_CAPITAL_EUR``)."""
+    """CLI entry point (run-4 defaults: ``INNER_WF_RULES``, ``INNER_WF_ENGINE``, ``INNER_WF_CAPITAL_EUR``)."""
     parser = argparse.ArgumentParser(description="Inner walk-forward 2017-2019 (dev window only).")
     parser.add_argument("--snapshot", type=Path, default=None, help="Snapshot-Verzeichnis (Default: neuester)")
     parser.add_argument("--capital", type=float, default=INNER_WF_CAPITAL_EUR,

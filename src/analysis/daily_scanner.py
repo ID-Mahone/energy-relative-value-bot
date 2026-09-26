@@ -1,12 +1,15 @@
 """Seven-stage daily pair scanner on log prices (Phase D2, dev window only).
 
-FROZEN MAIN SPECIFICATION v2 (``SCANNER_SPEC_VERSION``, 2026-09-26, for inner
-walk-forward run 3): within-group test space, Engle-Granger ``min_bonferroni``,
-median traded value ≥ 2 m EUR, Benjamini-Hochberg q = 0.25, β ∈ (0.4, 2.2),
-β stability ±30 %. These are the defaults of :class:`SelectionRules`; CLI flags
-remain for documented dev diagnostics only and every report states the rules it
-used. v1 (after the dev evaluation G1-G3; runs 1 and 2) differed only in
-stages 3/4: β ∈ (0.5, 2.0), ±20 % - kept as ``SCANNER_SPEC_V1_RULES``.
+FROZEN MAIN SPECIFICATION v3 (``SCANNER_SPEC_VERSION``, 2026-09-27, rule change
+#8, for inner walk-forward run 4): within-group test space, Engle-Granger
+``min_bonferroni``, median traded value ≥ 2 m EUR, Benjamini-Hochberg q = 0.35,
+β ∈ (0.4, 2.2), β stability ±45 %. These are the defaults of
+:class:`SelectionRules`; CLI flags remain for documented dev diagnostics only and
+every report states the rules it used. v3 was chosen after looking at dev results
+(near-miss diagnostics #7, DOCUMENTATION.md §4d). Earlier specs are kept to
+reproduce their runs: v2 (#6; run 3 and diagnostics #7) = q 0.25, ±30 %
+(``SCANNER_SPEC_V2_RULES``); v1 (#3; runs 1 and 2) = q 0.25, β ∈ (0.5, 2.0),
+±20 % (``SCANNER_SPEC_V1_RULES``).
 
 Stage 0 (data eligibility, per ticker, inside the window only)
     history from the window start, coverage ≥ 95 % of the universe calendar,
@@ -24,16 +27,20 @@ Stage 1  Engle-Granger cointegration on log prices in both directions.
          stage 2, because the BH-adjusted p is never below the raw p; stage 1
          only labels the pairs that fail before any correction.
 Stage 2  Benjamini-Hochberg FDR control over all tested pairs (frozen
-         q = 0.25, i.e. up to a quarter of the stage-2 survivors may be false
-         discoveries; stages 3-6 and the holdout DSR test are the further
-         filters): rejects pairs that are only significant before the
-         correction.
+         q = 0.35, i.e. in expectation up to 35 % of the stage-2 survivors may
+         be false discoveries; v1/v2: 0.25; stages 3-6 and the holdout DSR
+         test are the further filters): rejects pairs that are only
+         significant before the correction.
 Stage 3  OLS hedge ratio (dependent on hedge leg, log prices) inside
          (0.4, 2.2) - rejects the "long/long" pseudo-cointegration of
          opposing trends (β < 0). v1: (0.5, 2.0).
-Stage 4  β stability: OLS β on 3 equal sub-windows, max |β_k/β - 1| ≤ 30 %
-         (v1: 20 %; OLS β is attenuated in quiet sub-windows, so the tighter
-         rule also rejected truly cointegrated pairs).
+Stage 4  β stability: OLS β on 3 equal sub-windows, max |β_k/β - 1| ≤ 45 %
+         (v2: 30 %, v1: 20 %; OLS β is attenuated in quiet sub-windows, so the
+         tighter rules also rejected truly cointegrated pairs). The bound is
+         relative to the full-window β: ±45 % admits sub-window betas up to a
+         factor 1.45/0.55 ≈ 2.6 apart - a deliberate allowance for regime drift
+         (regulatory phases 2014-2018, diagnostics #7), not evidence of a
+         constant hedge ratio.
 Stage 5  OU/AR(1) half-life of the residual s_t = ln A - β ln B - α between
          3 and 40 trading days.
 Stage 6  Economic viability: target profit per trade
@@ -107,8 +114,10 @@ EG_MODE_LABELS: Final[dict[str, str]] = {
 }
 
 
-SCANNER_SPEC_VERSION: Final[str] = ("daily-scanner-v2 (frozen 2026-09-26 for inner WF run 3: within-group, "
-                                     "min_bonferroni, 2 m EUR, q=0.25, beta (0.4, 2.2), beta stability 30 %)")
+SCANNER_SPEC_VERSION: Final[str] = ("daily-scanner-v3 (frozen 2026-09-27 for inner WF run 4: within-group, "
+                                     "min_bonferroni, 2 m EUR, q=0.35, beta (0.4, 2.2), beta stability 45 %)")
+SCANNER_SPEC_V2_VERSION: Final[str] = ("daily-scanner-v2 (frozen 2026-09-26 for inner WF run 3: within-group, "
+                                        "min_bonferroni, 2 m EUR, q=0.25, beta (0.4, 2.2), beta stability 30 %)")
 
 
 class HoldoutAccessError(RuntimeError):
@@ -124,11 +133,11 @@ class SelectionRules:
     min_median_traded_value_eur: float = 2e6
     min_pair_observations: int = 500
     eg_pvalue_mode: EgMode = "min_bonferroni"
-    fdr_q: float = 0.25
+    fdr_q: float = 0.35
     beta_min: float = 0.4
     beta_max: float = 2.2
     stability_subwindows: int = 3
-    max_beta_rel_dev: float = 0.30
+    max_beta_rel_dev: float = 0.45
     half_life_min_days: float = 3.0
     half_life_max_days: float = 40.0
     z_entry: float = Z_ENTRY
@@ -144,8 +153,12 @@ class SelectionRules:
     within_group_only: bool = True
 
 
-# Spec v1 (frozen 2026-09-26 after G1-G3; inner WF runs 1 and 2), kept to reproduce those runs.
-SCANNER_SPEC_V1_RULES: Final[SelectionRules] = SelectionRules(beta_min=0.5, beta_max=2.0, max_beta_rel_dev=0.20)
+# Earlier specs, kept to reproduce their runs (every field not listed equals the v3 default).
+# v2 (frozen 2026-09-26, #6): inner WF run 3 (there with within_group_only=False) and near-miss diagnostics #7.
+SCANNER_SPEC_V2_RULES: Final[SelectionRules] = SelectionRules(fdr_q=0.25, max_beta_rel_dev=0.30)
+# v1 (frozen 2026-09-26 after G1-G3, #3): inner WF runs 1 (within-group) and 2 (cross-group).
+SCANNER_SPEC_V1_RULES: Final[SelectionRules] = SelectionRules(fdr_q=0.25, beta_min=0.5, beta_max=2.0,
+                                                              max_beta_rel_dev=0.20)
 
 
 @dataclass(slots=True)
@@ -637,7 +650,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         default=SelectionRules().eg_pvalue_mode.replace("_", "-"),
                         help="Kombination beider EG-Richtungen (eingefroren: min-bonferroni = 2·min, valide)")
     parser.add_argument("--fdr-q", type=_fdr_q, default=SelectionRules().fdr_q,
-                        help="Benjamini-Hochberg-Niveau q für Stufe 2 (eingefroren: 0.25)")
+                        help=f"Benjamini-Hochberg-Niveau q für Stufe 2 (eingefroren: {SelectionRules().fdr_q:g})")
     parser.add_argument("--hurdle-only", action="store_true", help="Kostenbasis = nur 8-bps-Hürde (ohne CS/Kommission/Leihe)")
     parser.add_argument("--save", action="store_true", help="Report als JSON im Snapshot-Verzeichnis ablegen")
     args = parser.parse_args(argv)
