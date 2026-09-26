@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 
 from src.features.half_life import estimate_ou_half_life
+from src.features.pair_signals import frozen_zscore, ratio_zscore_components
 from src.features.microstructure import corwin_schultz_spread_series, smooth_spread_series
 from src.research.dsr_calculator import (
     TrialLogError, calculate_dsr, expected_max_sharpe, legacy_dsr_zscore, load_trial_log, register_trial,
@@ -200,3 +201,74 @@ def test_mtm_returns_sum_to_net_pnl() -> None:
                                 commission_per_trade=2.5, capital_base=10_000.0)
     assert returns.sum() * 10_000.0 == pytest.approx(trades["pnl"].sum(), abs=0.01)
     assert (returns != 0).sum() > 1  # PnL is spread over several days, not booked at exit only
+
+
+# --- frozen exit frame (trial #4) --------------------------------------------------
+def test_frozen_zscore_equals_rolling_zscore_at_entry() -> None:
+    rng = np.random.default_rng(3)
+    idx = pd.date_range("2026-01-05", periods=400, freq="h", tz="UTC")
+    a = pd.Series(np.exp(np.cumsum(rng.normal(0, 0.002, 400))) * 20, index=idx)
+    b = pd.Series(np.exp(np.cumsum(rng.normal(0, 0.002, 400))) * 10, index=idx)
+    ratio, z, mean, std = ratio_zscore_components(a, b)
+    for t in (100, 250, 399):
+        assert frozen_zscore(ratio.iloc[t], mean.iloc[t], std.iloc[t]) == pytest.approx(z.iloc[t], rel=1e-12)
+
+
+def test_mean_drift_trap_is_closed_by_the_frozen_frame() -> None:
+    """Ratio keeps drifting against a SELL position while the rolling mean catches up.
+
+    Rolling frame: z decays 3.0 · 0.9^t → fake REVERSAL at a loss.
+    Frozen frame : Z_frozen = (R_t - μ_entry)/σ_entry grows → HARD_STOP at 3.8.
+    """
+    from src.research.compare_subsystems import simulate_trades
+
+    n, pair = 120, "A/B"
+    idx = pd.date_range("2026-01-05", periods=n, freq="h", tz="UTC")
+    t = np.arange(n)
+    ratio = 1.03 + 0.0001 * t                     # keeps rising: a SELL_PAIR loses
+    mean = ratio - 0.03 * 0.9 ** t                # rolling mean chases the price
+    std = np.full(n, 0.01)
+    z = (ratio - mean) / (std + 1e-8)             # = 3.0 · 0.9^t
+
+    def frame(values: np.ndarray) -> pd.DataFrame:
+        return pd.DataFrame({pair: values}, index=idx)
+
+    common = dict(z_entry=2.4, z_exit=0.5, hard_stop_loss_z=3.8, max_holding_period_hours=1000,
+                  max_concurrent_pairs=3, max_allowed_spread_bps=0.0008, fundamental_veto_z=1.5,
+                  capital_per_leg=2500.0, commission_per_trade=2.5,
+                  ratio_mean_matrix=frame(mean), ratio_std_matrix=frame(std))
+    inputs = (idx, frame(z), frame(ratio), frame(np.full(n, 0.0005)), {pair: {"stock_a": "A", "stock_b": "B"}},
+              [pair], pd.DataFrame(), pd.DataFrame(), False)
+
+    rolling, _ = simulate_trades(*inputs, exit_z_reference="rolling", **common)
+    first = rolling.iloc[0]
+    assert first["reason"] == "REVERSAL" and first["gross_pnl"] < 0      # fake convergence
+    assert abs(first["exit_z"]) <= 0.5 and first["exit_z_frozen"] > 3.0
+
+    frozen, _ = simulate_trades(*inputs, exit_z_reference="frozen", **common)
+    first = frozen.iloc[0]
+    assert first["reason"] == "HARD_STOP"
+    assert first["exit_z_frozen"] >= 3.8
+    expected_bar = next(i for i in range(n) if frozen_zscore(ratio[i], mean[0], std[0]) >= 3.8)
+    assert first["holding_hours"] == pytest.approx(float(expected_bar))
+
+    with pytest.raises(ValueError):
+        simulate_trades(*inputs, exit_z_reference="frozen",
+                        **{k: v for k, v in common.items() if k not in ("ratio_mean_matrix", "ratio_std_matrix")})
+
+
+def test_decay_grid_is_expressed_in_half_life_multiples() -> None:
+    from src.research.walk_forward_decay_stop import build_grid, purged_split
+
+    grid = build_grid(half_life_wall_hours=270.6, holding_cap_hours=677.0)
+    decay_hours = sorted({c.decay_hours for c in grid if c.decay_hours is not None})
+    assert decay_hours == [135.0, 271.0, 406.0, 541.0]
+    assert all(h < 677.0 for h in decay_hours)
+    short_cap = build_grid(half_life_wall_hours=270.6, holding_cap_hours=195.0)
+    assert {c.decay_multiple for c in short_cap} == {None, 0.5}   # T_decay ≥ cap can never fire
+
+    index = pd.date_range("2026-01-05", periods=1000, freq="h", tz="UTC")
+    split = purged_split(index, 0.6, embargo_hours=100)
+    assert len(split.train_index) == 600
+    assert split.test_index[0] - index[600] >= pd.Timedelta(hours=100)
+    assert split.embargo_index[-1] < split.test_index[0]

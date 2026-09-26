@@ -45,7 +45,7 @@ from src.features.half_life import estimate_ou_half_life
 from src.features.microstructure import (
     corwin_schultz_spread_series, pair_spread_series, smooth_spread_frame,
 )
-from src.features.pair_signals import ols_log_spread, ratio_zscore
+from src.features.pair_signals import frozen_zscore, ols_log_spread, ratio_zscore, ratio_zscore_components
 from src.features.polars_spark_spread import PolarsSparkSpreadEngine
 from src.strategies.pair_rules import (
     ExitReason, ExitRuleParams, entry_direction, evaluate_exit, rank_entry_candidates,
@@ -54,7 +54,8 @@ from src.strategies.pair_rules import (
 logger = logging.getLogger(__name__)
 
 __all__ = [
-    "MarketData", "build_matrices_for_fixed_pairs", "build_pair_matrices", "build_tradable_matrix",
+    "MarketData", "build_matrices_for_fixed_pairs", "build_pair_matrices", "build_ratio_moment_matrices",
+    "build_tradable_matrix",
     "compute_utility_vectorized_weather_zscores", "corwin_schultz_spread_series",
     "fetch_historical_weather_archive", "load_market_and_feature_data", "print_backtest_report",
     "run_comparative_backtest", "simulate_trades",
@@ -63,6 +64,7 @@ __all__ = [
 OPEN_METEO_ARCHIVE_URL: str = "https://archive-api.open-meteo.com/v1/archive"
 YF_HISTORY_PERIOD: str = "729d"
 CssSource = Literal["proxy", "entsoe"]
+ExitZReference = Literal["rolling", "frozen"]
 
 # Backward-compatible aliases (former private helpers of this module)
 _extract_ohlc_field = extract_ohlc_field
@@ -345,6 +347,39 @@ def build_matrices_for_fixed_pairs(
     return _frame(z_cols), _frame(ratio_cols), _frame(spread_cols)
 
 
+def build_ratio_moment_matrices(
+    df_close: pd.DataFrame,
+    pairs: Sequence[tuple[str, str]],
+    *,
+    min_observations: int = 24,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Rolling mean and std of each pair ratio (the moments behind the z-score).
+
+    Needed to evaluate exits in the frozen entry frame
+    Z_frozen(t) = (R_t - μ_entry) / σ_entry.
+
+    Returns:
+        ``(mean_matrix, std_matrix)`` with the same columns as
+        :func:`build_matrices_for_fixed_pairs`.
+    """
+    mean_cols: dict[str, pd.Series] = {}
+    std_cols: dict[str, pd.Series] = {}
+    for stock_a, stock_b in pairs:
+        if stock_a not in df_close.columns or stock_b not in df_close.columns:
+            continue
+        s1, s2 = df_close[stock_a].dropna(), df_close[stock_b].dropna()
+        common_idx = s1.index.intersection(s2.index)
+        if len(common_idx) < min_observations:
+            continue
+        _ratio, _z, mean, std = ratio_zscore_components(s1.loc[common_idx], s2.loc[common_idx])
+        mean_cols[f"{stock_a}/{stock_b}"], std_cols[f"{stock_a}/{stock_b}"] = mean, std
+
+    def _frame(cols: dict[str, pd.Series]) -> pd.DataFrame:
+        return pd.DataFrame(cols, index=df_close.index) if cols else pd.DataFrame(index=df_close.index)
+
+    return _frame(mean_cols), _frame(std_cols)
+
+
 def build_tradable_matrix(df_live: pd.DataFrame, pair_meta: Mapping[str, Mapping[str, Any]],
                           pairs: Sequence[str]) -> pd.DataFrame:
     """Boolean matrix (bars x pairs): True where both legs printed a real bar."""
@@ -396,6 +431,9 @@ def simulate_trades(
     block_entries_beyond_hard_stop: bool = False,
     block_same_bar_reentry: bool = False,
     weather_veto_delta_z: float = WEATHER_VETO_DELTA_Z,
+    ratio_mean_matrix: pd.DataFrame | None = None,
+    ratio_std_matrix: pd.DataFrame | None = None,
+    exit_z_reference: ExitZReference = "rolling",
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Event-driven multi-pair portfolio simulation.
 
@@ -420,6 +458,13 @@ def simulate_trades(
             bar t (live behaviour: one decision per pair and cycle).
         weather_veto_delta_z: weather veto threshold (legacy 1.8).
         max_allowed_spread_bps: scalar (decimal fraction) or per-pair mapping.
+        ratio_mean_matrix / ratio_std_matrix: rolling moments of the ratio
+            (see :func:`build_ratio_moment_matrices`). If given, every trade
+            record carries ``exit_z_frozen`` for diagnostics.
+        exit_z_reference: ``"rolling"`` (legacy) evaluates REVERSAL /
+            HARD_STOP / DECAY_STOP on the rolling z-score; ``"frozen"`` on
+            Z_frozen(t) = (R_t - μ_entry) / σ_entry, which only converges if the
+            ratio itself reverts (requires both moment matrices).
 
     Returns:
         ``(trades, stats)``.
@@ -428,6 +473,11 @@ def simulate_trades(
         z_exit=z_exit, hard_stop_z=hard_stop_loss_z, max_holding_hours=max_holding_period_hours,
         decay_hours=t_decay, decay_gamma=z_decay_factor,
     )
+    if exit_z_reference not in ("rolling", "frozen"):
+        raise ValueError(f"exit_z_reference must be 'rolling' or 'frozen', got {exit_z_reference!r}")
+    frozen_exits = exit_z_reference == "frozen"
+    if frozen_exits and (ratio_mean_matrix is None or ratio_std_matrix is None):
+        raise ValueError("exit_z_reference='frozen' requires ratio_mean_matrix and ratio_std_matrix.")
     pairs = list(valid_pairs)
     ts_index = pd.DatetimeIndex(timestamps)
     ts_ns = ts_index.as_unit("ns").asi8  # pandas >= 2 may store us/ms resolution
@@ -436,6 +486,10 @@ def simulate_trades(
 
     z_arr = z_matrix.reindex(index=ts_index, columns=pairs).to_numpy(dtype=float)
     ratio_arr = ratio_matrix.reindex(index=ts_index, columns=pairs).to_numpy(dtype=float)
+    mean_arr = (ratio_mean_matrix.reindex(index=ts_index, columns=pairs).to_numpy(dtype=float)
+                if ratio_mean_matrix is not None else None)
+    std_arr = (ratio_std_matrix.reindex(index=ts_index, columns=pairs).to_numpy(dtype=float)
+               if ratio_std_matrix is not None else None)
     guard_source = spread_matrix.reindex(columns=pairs)
     if spread_smooth_hours is not None and spread_smooth_hours > 1:
         guard_source = smooth_spread_frame(
@@ -491,6 +545,8 @@ def simulate_trades(
             exit_spread = fallback
         total_spread_cost = (pos["entry_spread"] + exit_spread) * notional
         net_pnl = gross_pnl - total_spread_cost - (commission_per_trade * 2)
+        exit_z_frozen = (frozen_zscore(ratio_now, pos["entry_mu"], pos["entry_sd"])
+                         if not math.isnan(pos["entry_mu"]) and not math.isnan(pos["entry_sd"]) else float("nan"))
         trade_records.append({
             "entry_time": pos["entry_time"], "exit_time": ts_index[row], "pair": pair_id,
             "action": pos["action"], "gross_pnl": round(gross_pnl, 2),
@@ -498,6 +554,7 @@ def simulate_trades(
             "holding_hours": (ts_ns[row] - pos["entry_ns"]) / 1e9 / 3600.0,
             "entry_z": pos["entry_z"], "exit_z": z_now, "reason": reason.value,
             "entry_spread": pos["entry_spread"], "exit_spread": exit_spread,
+            "exit_z_frozen": exit_z_frozen,
         })
 
     for i in range(n_bars):
@@ -512,7 +569,9 @@ def simulate_trades(
                 continue
             pos = open_positions[pair_id]
             holding_hours = (ts_ns[i] - pos["entry_ns"]) / 1e9 / 3600.0
-            reason = evaluate_exit(pos["action"], current_z, pos["entry_z"], holding_hours, exit_params)
+            eval_z = (frozen_zscore(current_ratio, pos["entry_mu"], pos["entry_sd"])
+                      if frozen_exits else current_z)
+            reason = evaluate_exit(pos["action"], eval_z, pos["entry_z"], holding_hours, exit_params)
             if reason is not None:
                 _close(pair_id, i, current_z, current_ratio, reason)
                 closed_this_bar.add(pair_id)
@@ -530,6 +589,8 @@ def simulate_trades(
             z = z_arr[i, j]
             if math.isnan(z) or abs(z) < z_entry:
                 continue
+            if frozen_exits and (math.isnan(mean_arr[i, j]) or math.isnan(std_arr[i, j])):  # type: ignore[index]
+                continue  # no entry-time frame available (warm-up)
             if block_entries_beyond_hard_stop and abs(z) >= hard_stop_loss_z:
                 counters["hard_stop_risk_by_pair"][pair_id] += 1
                 continue
@@ -576,6 +637,8 @@ def simulate_trades(
             open_positions[pair_id] = {
                 "action": direction.value, "entry_time": ts_index[i], "entry_ns": ts_ns[i],
                 "entry_ratio": ratio_arr[i, j], "entry_spread": entry_spread, "entry_z": z,
+                "entry_mu": float(mean_arr[i, j]) if mean_arr is not None else float("nan"),
+                "entry_sd": float(std_arr[i, j]) if std_arr is not None else float("nan"),
             }
             counters["entered_counts"][pair_id] += 1
 
@@ -600,6 +663,7 @@ def simulate_trades(
         "spread_vetoed": spread_vetoed, "css_vetoed": css_vetoed, "weather_vetoed": weather_vetoed,
         **counters,
         "open_at_end": open_at_end, "end_of_data_closed": end_of_data_closed,
+        "exit_z_reference": exit_z_reference,
     }
     return df_executed, stats
 
@@ -650,10 +714,14 @@ def print_backtest_report(
         print(trades.groupby("reason")[["gross_pnl", "pnl"]].agg(["count", "mean", "sum"]).round(2).to_string())
         print("\nPnL by Pair (gross = VOR Spread/Commission, pnl = NETTO):")
         print(trades.groupby("pair")[["gross_pnl", "pnl"]].agg(["count", "mean", "sum"]).round(2).to_string())
-        print("\nAvg. |Entry Z| vs |Exit Z| by Reason:")
+        print("\nAvg. |Entry Z| vs |Exit Z| by Reason (rolling; frozen = im Entry-Frame μ/σ):")
         trades["abs_entry_z"] = trades["entry_z"].abs()
         trades["abs_exit_z"] = trades["exit_z"].abs()
-        print(trades.groupby("reason")[["abs_entry_z", "abs_exit_z"]].mean().round(2).to_string())
+        z_cols = ["abs_entry_z", "abs_exit_z"]
+        if "exit_z_frozen" in trades.columns and trades["exit_z_frozen"].notna().any():
+            trades["abs_exit_z_frozen"] = trades["exit_z_frozen"].abs()
+            z_cols.append("abs_exit_z_frozen")
+        print(trades.groupby("reason")[z_cols].mean().round(2).to_string())
 
     print("\nCandidacy Breakdown by Pair:")
     rows = []

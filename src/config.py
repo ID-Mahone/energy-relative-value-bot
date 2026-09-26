@@ -60,6 +60,12 @@ MIN_PAIR_OBSERVATIONS: Final[int] = 168
 DECAY_STOP_HOURS: Final[float | None] = None
 DECAY_STOP_GAMMA: Final[float | None] = None
 
+# Frame in which REVERSAL / HARD_STOP / DECAY_STOP are evaluated:
+#   "rolling": rolling z-score (legacy; converges when the rolling mean drifts)
+#   "frozen" : Z_frozen(t) = (R_t - μ_entry) / σ_entry  (trial #4 hypothesis)
+# Switch to "frozen" only after an OOS/DSR pass.
+EXIT_Z_REFERENCE: Final[str] = "rolling"
+
 # ---------------------------------------------------------------------------
 # Risk & portfolio limits
 # ---------------------------------------------------------------------------

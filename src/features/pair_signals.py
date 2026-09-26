@@ -15,6 +15,24 @@ from src.config import ZSCORE_MIN_PERIODS, ZSCORE_WINDOW_BARS
 _STD_EPSILON: float = 1e-8
 
 
+def ratio_zscore_components(
+    price_a: pd.Series,
+    price_b: pd.Series,
+    window: int = ZSCORE_WINDOW_BARS,
+    min_periods: int = ZSCORE_MIN_PERIODS,
+) -> tuple[pd.Series, pd.Series, pd.Series, pd.Series]:
+    """Ratio A/B, rolling z-score and the rolling moments it is built from.
+
+    Returns:
+        ``(ratio, zscore, rolling_mean, rolling_std)``; mean/std are NaN during warm-up.
+    """
+    ratio = price_a / price_b
+    rolling_mean = ratio.rolling(window, min_periods=min_periods).mean()
+    rolling_std = ratio.rolling(window, min_periods=min_periods).std()
+    zscore = ((ratio - rolling_mean) / (rolling_std + _STD_EPSILON)).fillna(0.0)
+    return ratio, zscore, rolling_mean, rolling_std
+
+
 def ratio_zscore(
     price_a: pd.Series,
     price_b: pd.Series,
@@ -29,11 +47,19 @@ def ratio_zscore(
     Returns:
         ``(ratio, zscore)`` aligned to the common index of the inputs.
     """
-    ratio = price_a / price_b
-    rolling_mean = ratio.rolling(window, min_periods=min_periods).mean()
-    rolling_std = ratio.rolling(window, min_periods=min_periods).std()
-    zscore = ((ratio - rolling_mean) / (rolling_std + _STD_EPSILON)).fillna(0.0)
+    ratio, zscore, _mean, _std = ratio_zscore_components(price_a, price_b, window, min_periods)
     return ratio, zscore
+
+
+def frozen_zscore(ratio: float, entry_mean: float, entry_std: float) -> float:
+    """Z-score measured in the entry-time frame (μ_entry, σ_entry frozen).
+
+    Z_frozen(t) = (R_t - μ_entry) / (σ_entry + ε). Unlike the rolling z-score it
+    cannot converge through drift of the rolling mean ("mean-drift trap"):
+    it only returns towards 0 if the *price ratio itself* reverts. At the entry
+    bar Z_frozen equals the rolling z-score by construction.
+    """
+    return (ratio - entry_mean) / (entry_std + _STD_EPSILON)
 
 
 def ols_log_spread(price_a: pd.Series, price_b: pd.Series) -> tuple[pd.Series, float, float]:

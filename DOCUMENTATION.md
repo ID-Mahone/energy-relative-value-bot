@@ -43,6 +43,11 @@ app.py                             # Dashboard (DuckDB ledger, trial registry, C
 | DECAY_STOP | holding ≥ T_decay **and** \|Z(t)\| ≥ γ·\|Z_entry\| (disabled until OOS/DSR-validated) |
 | TIME_STOP | holding ≥ `MAX_HOLDING_PERIOD_HOURS` |
 
+Exit frame (`EXIT_Z_REFERENCE`): `rolling` (live default) evaluates REVERSAL / HARD_STOP / DECAY_STOP on the
+rolling z-score; `frozen` on Z_frozen(t) = (R_t − μ_entry)/σ_entry with the entry-time moments persisted in
+DuckDB (`entry_ratio_mean`, `entry_ratio_std`). The frozen frame cannot "converge" through drift of the rolling
+mean (mean-drift trap), but it also makes the 3.8σ hard stop a price stop at (3.8 − |Z_entry|)·σ_entry.
+
 Veto chain (live = backtest order): portfolio cap → spread guard (S̄_W vs. threshold) → CSS → weather.
 
 ## 4. Research Protocol
@@ -52,6 +57,10 @@ Veto chain (live = backtest order): portfolio cap → spread guard (S̄_W vs. th
 4. DSR (Bailey & López de Prado 2014) on mark-to-market business-day returns.
 
 ```bash
+# In-sample diagnostics only (full grid, exit-frame x cap attribution, time-stop decomposition).
+# Never simulates OOS, never writes the trial log:
+docker compose --profile research run --rm bot-research python3 -m src.research.walk_forward_decay_stop --is-only
+# Trial #4 (frozen exits + wall-clock cap 2.5·t½; one registered OOS evaluation):
 docker compose --profile research run --rm bot-research python3 -m src.research.walk_forward_decay_stop
 # live-parity CSS (needs ENTSOE_API_KEY):
 docker compose --profile research run --rm bot-research python3 -m src.research.walk_forward_decay_stop --css-source entsoe
@@ -64,7 +73,8 @@ docker compose --profile research run --rm bot-research python3 -m pytest -q
   Corwin-Schultz spread always carried one forward-filled leg (root cause of the 100 % spread vetoes).
 - Weather veto backtest uses realised weather as a perfect 48h forecast (look-ahead) → use Open-Meteo Previous-Runs API.
 - Default CSS in research is the legacy equity proxy (comparability with trials #1/#2); `--css-source entsoe` gives live parity.
-- OU half-life is measured in bars of the union grid (~1.9 wall-clock h/bar); the holding-cap derivation keeps the legacy unit.
+- OU half-life is measured in bars; since script v3 the holding cap converts it to wall-clock hours
+  (H = 2.5 · t½_bars · mean h/bar). Trials #2/#3 used the bars value as hours (cap ≈ 0.7–1.4 t½).
 
 ## 6. Operations
 ```bash

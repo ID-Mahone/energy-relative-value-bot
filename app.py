@@ -16,7 +16,7 @@ import streamlit as st
 import yfinance as yf
 
 from src.config import (
-    DECAY_STOP_GAMMA, DECAY_STOP_HOURS, DUCKDB_PATH, HARD_STOP_LOSS_Z, MAX_ALLOWED_SPREAD_BPS,
+    DECAY_STOP_GAMMA, DECAY_STOP_HOURS, DUCKDB_PATH, EXIT_Z_REFERENCE, HARD_STOP_LOSS_Z, MAX_ALLOWED_SPREAD_BPS,
     MAX_CONCURRENT_PAIRS, MAX_HOLDING_PERIOD_HOURS, SPREAD_GUARD_THRESHOLDS, SPREAD_SMOOTHING_WINDOW_BARS,
     Z_ENTRY, Z_EXIT,
 )
@@ -153,6 +153,7 @@ guard_text = ("per Paar (IS-kalibriert)" if SPREAD_GUARD_THRESHOLDS
 st.sidebar.info(
     f"**Z-Entry / Exit / Hard Stop:** ±{Z_ENTRY}σ / ±{Z_EXIT}σ / ±{HARD_STOP_LOSS_Z}σ\n\n"
     f"**Time Stop:** {MAX_HOLDING_PERIOD_HOURS:.0f}h\n\n**Decay Stop:** {decay_text}\n\n"
+    f"**Exit-Z-Referenz:** {EXIT_Z_REFERENCE}\n\n"
     f"**Spread Guard:** {guard_text}, W={SPREAD_SMOOTHING_WINDOW_BARS}\n\n"
     f"**Max Concurrent:** {MAX_CONCURRENT_PAIRS} Pairs"
 )

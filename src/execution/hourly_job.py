@@ -31,7 +31,7 @@ import requests
 from statsmodels.tsa.stattools import coint
 
 from src.config import (
-    COINT_THRESHOLD, DECAY_STOP_GAMMA, DECAY_STOP_HOURS, DUCKDB_PATH, EU_GAS_TICKER,
+    COINT_THRESHOLD, DECAY_STOP_GAMMA, DECAY_STOP_HOURS, DUCKDB_PATH, EU_GAS_TICKER, EXIT_Z_REFERENCE,
     FUNDAMENTAL_VETO_Z, HARD_STOP_LOSS_Z, LIVE_PAIR_WHITELIST, MAX_ALLOWED_SPREAD_BPS,
     MAX_CONCURRENT_PAIRS, MAX_HOLDING_PERIOD_HOURS, MIN_PAIR_OBSERVATIONS, SPREAD_GUARD_THRESHOLDS,
     SPREAD_SMOOTHING_WINDOW_BARS, TOP_EU_TICKERS, WEATHER_VETO_DELTA_Z, Z_ENTRY, Z_EXIT,
@@ -39,7 +39,7 @@ from src.config import (
 from src.data_fetchers.cached_entsoe import CachedEntsoeFetcher, EntsoeFetchError
 from src.data_fetchers.market_data import HourlyOHLC, MarketDataError, download_hourly_ohlc
 from src.features.microstructure import latest_smoothed_pair_spread
-from src.features.pair_signals import ratio_zscore
+from src.features.pair_signals import frozen_zscore, ratio_zscore_components
 from src.features.polars_spark_spread import PolarsSparkSpreadEngine
 from src.features.weather_veto import WeatherForecastVetoEngine
 from src.notifications.alert_service import AlertService
@@ -79,6 +79,13 @@ class PairSnapshot:
     price_b: float
     spread: float
     tradable: bool
+    ratio_mean: float = float("nan")
+    ratio_std: float = float("nan")
+
+    @property
+    def ratio(self) -> float:
+        """Current price ratio A/B."""
+        return self.price_a / self.price_b
 
 
 # ---------------------------------------------------------------------------
@@ -100,6 +107,24 @@ def _ensure_schema(conn: duckdb.DuckDBPyConnection) -> None:
             exit_price_a DOUBLE, exit_price_b DOUBLE, exit_reason VARCHAR, pnl_proxy DOUBLE
         )
     """)
+    _migrate_open_positions(conn)
+
+
+# Columns added after the initial schema: (name, SQL type).
+_POSITION_MIGRATIONS: tuple[tuple[str, str], ...] = (
+    ("entry_ratio_mean", "DOUBLE"),   # μ_entry for the frozen exit frame
+    ("entry_ratio_std", "DOUBLE"),    # σ_entry for the frozen exit frame
+)
+
+
+def _migrate_open_positions(conn: duckdb.DuckDBPyConnection) -> None:
+    """Idempotently add columns introduced after the first deployment."""
+    cursor = conn.execute("SELECT * FROM open_positions LIMIT 0")
+    existing = {str(col[0]) for col in cursor.description}
+    for name, sql_type in _POSITION_MIGRATIONS:
+        if name not in existing:
+            conn.execute(f"ALTER TABLE open_positions ADD COLUMN {name} {sql_type}")
+            logger.info("🛠️ DuckDB migration: added open_positions.%s", name)
 
 
 def _load_open_positions(conn: duckdb.DuckDBPyConnection) -> dict[str, dict[str, Any]]:
@@ -109,7 +134,7 @@ def _load_open_positions(conn: duckdb.DuckDBPyConnection) -> dict[str, dict[str,
         StateReconciliationError: on any DuckDB error.
     """
     columns = ["pair", "stock_a", "stock_b", "direction", "entry_timestamp",
-               "entry_z_score", "entry_price_a", "entry_price_b"]
+               "entry_z_score", "entry_price_a", "entry_price_b", "entry_ratio_mean", "entry_ratio_std"]
     try:
         rows = conn.execute(f"SELECT {', '.join(columns)} FROM open_positions WHERE status = 'OPEN'").fetchall()
     except duckdb.Error as exc:
@@ -121,11 +146,14 @@ def _open_position(conn: duckdb.DuckDBPyConnection, snap: PairSnapshot, directio
     conn.execute(
         """
         INSERT INTO open_positions (pair, stock_a, stock_b, direction, entry_timestamp,
-                                    entry_z_score, entry_price_a, entry_price_b, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'OPEN')
+                                    entry_z_score, entry_price_a, entry_price_b, status,
+                                    entry_ratio_mean, entry_ratio_std)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?)
         """,
         [snap.pair_id, snap.stock_a, snap.stock_b, direction.value, timestamp_str,
-         snap.z, snap.price_a, snap.price_b],
+         snap.z, snap.price_a, snap.price_b,
+         snap.ratio_mean if math.isfinite(snap.ratio_mean) else None,
+         snap.ratio_std if math.isfinite(snap.ratio_std) else None],
     )
 
 
@@ -203,7 +231,7 @@ def build_pair_snapshots(ohlc: HourlyOHLC) -> dict[str, PairSnapshot]:
         except (ValueError, np.linalg.LinAlgError) as exc:
             logger.warning("Cointegration test failed for %s/%s: %s", stock_a, stock_b, exc)
             p_val = 1.0
-        _, z_series = ratio_zscore(s1, s2)
+        _, z_series, mean_series, std_series = ratio_zscore_components(s1, s2)
         spread = latest_smoothed_pair_spread(
             ohlc.high[stock_a].loc[common_idx], ohlc.low[stock_a].loc[common_idx],
             ohlc.high[stock_b].loc[common_idx], ohlc.low[stock_b].loc[common_idx],
@@ -216,8 +244,24 @@ def build_pair_snapshots(ohlc: HourlyOHLC) -> dict[str, PairSnapshot]:
             p_value=float(p_val) if math.isfinite(p_val) else 1.0, z=float(z_series.iloc[-1]),
             price_a=float(s1.iloc[-1]), price_b=float(s2.iloc[-1]), spread=spread,
             tradable=bool(ohlc.live[stock_a].iloc[-1] and ohlc.live[stock_b].iloc[-1]),
+            ratio_mean=float(mean_series.iloc[-1]), ratio_std=float(std_series.iloc[-1]),
         )
     return snapshots
+
+
+def exit_zscore(position: dict[str, Any], snap: PairSnapshot) -> float:
+    """Z-score used for exit rules, per ``EXIT_Z_REFERENCE``.
+
+    In the frozen frame the persisted entry moments are used; positions opened
+    before the migration (no μ/σ stored) fall back to the rolling z-score.
+    """
+    if EXIT_Z_REFERENCE != "frozen":
+        return snap.z
+    mean, std = position.get("entry_ratio_mean"), position.get("entry_ratio_std")
+    if mean is None or std is None or not (math.isfinite(mean) and math.isfinite(std)):
+        logger.warning("⚠️ %s: no entry moments stored - exit evaluated on rolling z.", snap.pair_id)
+        return snap.z
+    return frozen_zscore(snap.ratio, float(mean), float(std))
 
 
 def spread_threshold(pair_id: str) -> float:
@@ -266,14 +310,15 @@ def process_cycle(
         if not snap.tradable:
             records.append(_record(timestamp_str, snap, "HOLDING_OPEN", False, "Stale bar - no exit evaluation"))
             continue
-        reason = evaluate_exit(position["direction"], snap.z, position["entry_z_score"], holding_hours, exit_params)
+        eval_z = exit_zscore(position, snap)
+        reason = evaluate_exit(position["direction"], eval_z, position["entry_z_score"], holding_hours, exit_params)
         if reason is None:
             decay = (f" | decay {exit_params.decay_hours:.0f}h/γ={exit_params.decay_gamma:.2f}"
                      if exit_params.decay_enabled else "")
             records.append(_record(
                 timestamp_str, snap, "HOLDING_OPEN", False,
                 f"Open {position['direction']} ({holding_hours:.1f}h/{MAX_HOLDING_PERIOD_HOURS:.0f}h{decay}) | "
-                f"Entry Z={position['entry_z_score']:.2f}",
+                f"Entry Z={position['entry_z_score']:.2f} | Exit-Z[{EXIT_Z_REFERENCE}]={eval_z:.2f}",
             ))
             continue
         pnl_proxy = _close_position(conn, position, snap, reason, timestamp_str)
@@ -329,6 +374,7 @@ def process_cycle(
             "pair": pair_id, "stock_a": snap.stock_a, "stock_b": snap.stock_b,
             "direction": direction.value, "entry_timestamp": timestamp_str, "entry_z_score": z,
             "entry_price_a": snap.price_a, "entry_price_b": snap.price_b,
+            "entry_ratio_mean": snap.ratio_mean, "entry_ratio_std": snap.ratio_std,
         }
         records.append(_record(timestamp_str, snap, direction.value, False, "NONE"))
     return records
