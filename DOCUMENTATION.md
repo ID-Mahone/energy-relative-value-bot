@@ -1175,12 +1175,36 @@ checked (9 mutations, each fails the suite). Full suite 349 passed.
 
 
 ### 4i. Frontier 1 - intraday post-auction impulse 13:00-17:30 CET (branch `feature/fundamental-power-signals`)
-**Status (2026-09-27): specification frozen, not yet run on real equity returns.** Exploratory dev measurement, **not a
+**Status (2026-09-27): run once on real data - no post-auction impulse, all four variants FAIL (report
+`docs/INTRADAY_IMPULSE_RESULTS.md`, JSON `data/fundamental/intraday_summary.json`).** Exploratory dev measurement, **not a
 DSR trial** (`data/dsr_trial_log.json` untouched): the 730-day Yahoo 1h window (2024-09-30 → 2026-09-25) lies inside the
 consumed holdout of the EUR sleeve (§4d), so this is dev work; Sharpe, PSR and DSR (N = 6) are informational only. Blind
 protocol as in §4g/§4h: `intraday_auction_impulse.SPEC` (`intraday-v1-2026-09-27`, SHA-256 `cfe622f339e8…`, pinned in
-`test_specification_is_frozen`) is committed before the first run on real returns; the only runs so far used synthetic
+`test_specification_is_frozen`) committed in `9abe9bd` before the first run on real returns; before that only synthetic
 prices on the real bar timestamps (`--plumbing`; 30 seeds: pooled E1→A t mean 0.09, sd 0.83, 0 of 30 with |t| > 1.96).
+
+Result of the single real run (code `9abe9bd`, 3 165 ticker signal days 2024-09-30 → 2026-09-24, 1 503 events = 795 spikes
++ 708 drops on 387 signal days, 300 tests):
+- Primary E1 (13:00 open) → Exit A (official close), signed: **−1.4 bps per trade** (date mean −0.04 bps, t −0.01, 95 % CI
+  [−6.1, +6.1] bps; hit rate 48 %). Spikes +4.0 bps (t 0.86), drops −7.5 bps (wrong sign); hourly-MTU −3.3 / 15-min-MTU
+  +0.4 bps. Net at the primary cost −46.4 bps (t −14.5); without any spread (commission only) still −11.4 bps (t −3.2).
+  The CI excludes every effect that could pay the round trip - falsified, not underpowered.
+- Path E1 → 14:00 / 15:00 / 16:00 / 17:30: −1.8 / −2.0 / −0.7 / −1.4 bps (market-model excess alike); publication hour
+  12:00 → 13:00 −1.9 bps (t −1.47, no reaction missed by the 13:00 entry); placebo 09:00 → 12:00 −8.9 bps (t −1.17);
+  event vs. non-event days all |t| ≤ 1.0. E2 → A +0.5 bps, Exit B (T+1 open) −3.7 / −1.8 bps gross, −61 / −59 bps net.
+- 0 of 14 per-ticker tests BH-significant (smallest p_BH 0.20); the only nominal hits, IBE.MC / ELE.MC drops −13.9 / −14.9
+  bps (t −2.3 / −2.2), have the wrong sign. Thresholds ±10 % / ±30 %: −1.7 / −1.9 bps gross. Largest estimates in trade
+  direction: 15-min era spikes E2 → A +15.7 bps (t 2.23), E2 → B +20.5 bps (t 2.03) - 2 of 300 cells, drops of the same
+  period wrong-signed, both below the cost.
+- Strategy view (informational): Sharpe −10.2 at the primary cost (−3.4 at EDGE cost), PSR = DSR (N = 6) = 0.000.
+- Execution finding: EDGE on the 1h bars gives 2.4-4.6 bps spread for the liquid names (VER.VI 13.4 bps), far below the
+  30-40 bps reference - irrelevant for this verdict (net negative even at zero spread), but the cost model of any
+  future intraday stage (§4e stage-6 hurdle) should be calibrated on quote data, not on bar estimators.
+- Verdict: Frontier 1 (post-auction impulse) is rejected as an exploratory dev measurement; no rule, veto or trial, no
+  recalibration on this material. Reading: the day-ahead print is largely predictable before 12:00 (forwards, weather,
+  gas) and a single delivery day is ≈ 1/365 of a hedged generator's annual output - consistent with §4g (day-0 reaction
+  ≤ 0.07 %). Numbers re-computed with independent code (all 1 503 trades identical to < 1e-8 bps); the official daily
+  bars equal the daily snapshot `data/daily/2026-09-27` to 0.000 bps.
 Not the pair branch of §4e: single-name directional trades on the 8 core generators (RWE, IBE, ENGI, ENEL, EDP, FORTUM,
 ELE, VER - all `integrated` in `power_zone_mapping`).
 
@@ -1265,6 +1289,10 @@ vintage, no checksum, aligned instead of positional copy) each fail the suite. F
   residence / intermediary, not the issuer - ELI.BR untaxed for this book); the hourly live engine prices no FTT.
 - Mixed EUR/US book (#12, deactivated in #13): Sharpe annualised with 252 periods on a union calendar of ≈ 260 days (≈ −1.5 %); FX-hedged
   without hedge cost (≲ 5 EUR per round trip); up to 4.5 h slot overlap when a US exit frees a slot for an EUR entry.
+- Intraday (§4i): publication time is the SDAC deadline 13:00, not a measurement (results usually ≈ 12:42-12:57;
+  decoupling days publish later - the E2 variant covers ≈ 1 h of delay); Yahoo 1h bars only (730 days, no 2022 crisis,
+  no quotes, VER.VI hh:55 stamps, EDP.LS without its first hour, closing auction missing in 6 of 8 last bars); the
+  1h files are not reproducible from the API (vintage 2026-09-27, back up `data/intraday/`).
 - OU half-life is measured in bars; since script v3 the holding cap converts it to wall-clock hours
   (H = 2.5 · t½_bars · mean h/bar). Trials #2/#3 used the bars value as hours (cap ≈ 0.7–1.4 t½).
 

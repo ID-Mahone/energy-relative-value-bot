@@ -225,3 +225,13 @@ erst ab 23.10.2017 frei verfügbar), EUA = SendeCO2 (EUR, 2014-2026, gegen ICAP 
 Einziger Lauf der vorab registrierten Studie (`8e1b2db`): **kein belastbarer Margen-Lead-Lag** - 0/400 Korrelationen,
 0/50 Event-Gruppentests BH-signifikant; gepoolt T+1…T+3 alle |t| < 1,4. EGSI-Spot und TTF vor 2017 bleiben offen
 (kostenpflichtige Quelle). Bericht: `docs/CLEAN_SPARK_SPREAD_RESULTS.md`, DOCUMENTATION.md §4h.
+
+**Schritt 6 (27.09.2026) - Frontier 1: Intraday Post-Auction Impulse (13:00-17:30 CET):** `src/data/intraday_fetcher.py`
+(yfinance 1h, 730 Tage, + offizielle Tagesbars; Europe/Berlin, Bars wie geliefert, Merge statt Überschreiben, Manifest)
+und `src/analysis/intraday_auction_impulse.py` (Spezifikation `intraday-v1-2026-09-27`, SHA-256 `cfe622f3…`, vor dem
+ersten Lauf in `9abe9bd` committet). Datenbefunde: VER.VI stempelt hh:55 (Einstieg frühestens 13:55), EDP.LS fehlt die
+erste Handelsstunde, der letzte 1h-Bar enthält auf 6 von 8 Plätzen keine Schlussauktion (→ offizielle Tagesbars für
+Open/Close). Einziger Lauf auf echten Renditen: **kein Impuls** - E1 (13:00) → Schluss 17:30 signiert −1.4 bps je Trade
+(t −0.01, 95 %-KI [−6.1, +6.1] bps) bei 45 bps Rundreisekosten; 1 503 Ereignisse, alle vier Varianten FAIL, 0/14
+Titel-Tests BH-signifikant, Placebo und Kontrolle unauffällig. Kein Signal, kein Veto, kein Trial. Bericht:
+`docs/INTRADAY_IMPULSE_RESULTS.md`, DOCUMENTATION.md §4i.
