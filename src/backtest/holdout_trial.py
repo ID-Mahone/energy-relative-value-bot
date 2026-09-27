@@ -42,6 +42,12 @@ Usage (research container, on the server - the trial log there carries N = 4)::
 
     python3 -m src.backtest.holdout_trial --snapshot data/daily/<YYYY-MM-DD>                   # pre-flight only
     python3 -m src.backtest.holdout_trial --snapshot data/daily/<YYYY-MM-DD> --confirm-trial   # THE trial (once)
+
+Status (2026-09-27, DOCUMENTATION.md §4d "Holdout trial A1 - result and closure"): the trial ran once on the
+server (branch head 7909ff8; the exact commit is in the server's trial-log entry, N = 5): 7 trades, Sharpe -0.06, net -125.22 EUR, DSR 9.0 % < 95 % → FAIL. The
+EUR-only daily hypothesis is closed and the holdout is consumed. ``HOLDOUT_CONSUMED`` locks every further run on
+the pinned EUR universe in code (pre-flight exit 8, ``run_holdout`` raises), independent of the trial log of the
+machine: a fresh clone carries a stale log, and ``--expected-prior-trials`` must not be bendable to it.
 """
 
 from __future__ import annotations
@@ -88,6 +94,9 @@ PREREGISTERED_PRIOR_TRIALS: Final[int] = 4                                  # N 
 DSR_PASS_PROBABILITY: Final[float] = 0.95
 MIN_HOLDOUT_YEARS: Final[float] = 1.0
 REPORT_FILE: Final[str] = "holdout_trial_A1.json"
+# Closure (2026-09-27): the one registered evaluation has been made - every further run on the pinned universe is refused.
+HOLDOUT_CONSUMED: Final[str | None] = ("2026-09-27, Server-Lauf (Trial-Log N = 5): 7 Trades, Sharpe -0.06, netto -125.22 EUR, "
+                                       "DSR 9.0 % < 95 % - Daily-Hypothese geschlossen")
 # Informative count of the pre-registration (#13): trades with an Italian or French leg. Their FTT is priced since
 # rule change #14; a member of a purchase-tax country that the engine's tax model does not cover is still counted
 # as under-costed (``unmodelled_ftt_tickers``).
@@ -207,6 +216,15 @@ def holdout_consumed(log: Sequence[dict[str, Any]]) -> bool:
     return False
 
 
+class HoldoutConsumedError(RuntimeError):
+    """Raised when the consumed holdout of path A1 would be read again."""
+
+
+def holdout_locked(universe: Sequence[UniverseMember]) -> bool:
+    """True if ``universe`` is the pinned holdout universe and the trial has been consumed (``HOLDOUT_CONSUMED``)."""
+    return HOLDOUT_CONSUMED is not None and {m.ticker for m in universe} == {m.ticker for m in HOLDOUT_UNIVERSE}
+
+
 def unmodelled_ftt_tickers(universe: Sequence[UniverseMember],
                            tax_model: TransactionTaxModel = HOLDOUT_ENGINE.tax_model) -> list[str]:
     """Members of a purchase-tax country (``PURCHASE_TAX_COUNTRIES``) that no rule of ``tax_model`` covers.
@@ -246,6 +264,8 @@ def preflight(snapshot: DailySnapshot, *, log_path: Path = TRIAL_LOG_PATH,
     report = snapshot.directory / REPORT_FILE
     if report.exists():
         problems.append(PreflightIssue(EXIT_CONSUMED, f"Report existiert bereits: {report} (Holdout verbraucht)."))
+    if holdout_locked(universe):
+        problems.append(PreflightIssue(EXIT_CONSUMED, f"Holdout A1 verbraucht ({HOLDOUT_CONSUMED}) - kein weiterer Lauf."))
     prior: int | None = None
     try:
         log = load_trial_log(log_path)
@@ -319,10 +339,13 @@ def run_holdout(snapshot: DailySnapshot, *, universe: Sequence[UniverseMember] =
     """Annual refits and portfolio trading 2020-01-01 → snapshot end (reads the holdout - trial only).
 
     Raises:
+        HoldoutConsumedError: for the pinned universe once the trial has been consumed (``HOLDOUT_CONSUMED``).
         RuntimeError: if a trade violates the holdout window (defensive, cannot happen by design).
     """
-    portfolio = portfolio or PortfolioConfig(initial_capital_eur=HOLDOUT_CAPITAL_EUR, engine=HOLDOUT_ENGINE)
     universe = tuple(universe)
+    if holdout_locked(universe):
+        raise HoldoutConsumedError(f"Holdout A1 verbraucht ({HOLDOUT_CONSUMED}) - Daily-Hypothese geschlossen.")
+    portfolio = portfolio or PortfolioConfig(initial_capital_eur=HOLDOUT_CAPITAL_EUR, engine=HOLDOUT_ENGINE)
     data_end = holdout_end(snapshot)
     unlock = HoldoutUnlock(until=data_end, trial=HOLDOUT_PROTOCOL)
     folds: list[FoldResult] = []

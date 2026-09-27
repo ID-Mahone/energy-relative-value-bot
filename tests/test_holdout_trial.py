@@ -230,3 +230,26 @@ def test_dev_scanner_cli_path_is_unchanged_by_the_unlock(synthetic: tuple[Path, 
     unlocked = scan_window(snapshot, TS("2014-01-01"), DEV_END, universe=universe,
                            unlock=HoldoutUnlock(until=TS("2021-06-30"), trial="t"))
     pd.testing.assert_frame_equal(locked.pairs, unlocked.pairs)                     # same window → same result
+
+
+# --- closure 2026-09-27: the consumed holdout is locked in code ------------------------------------------
+def test_consumed_holdout_is_locked_for_the_pinned_universe(tmp_path: Path) -> None:
+    """Trial A1 ran once (DSR 9.0 % < 95 %): no machine may read the EUR holdout again, whatever its trial log."""
+    assert ht.HOLDOUT_CONSUMED is not None and "DSR 9.0 %" in ht.HOLDOUT_CONSUMED
+    assert ht.holdout_locked(EU_UTILITY_UNIVERSE) and ht.holdout_locked(tuple(reversed(EU_UTILITY_UNIVERSE)))
+    assert not ht.holdout_locked(EU_UTILITY_UNIVERSE[:24])                           # other universes: not this lock
+    rng = np.random.default_rng(5)
+    histories = {m.ticker: _history(math.log(20.0) + np.cumsum(rng.normal(0.0, 0.012, len(DATES))), rng)
+                 for m in EU_UTILITY_UNIVERSE}                                        # all 25 names present
+    save_snapshot(build_snapshot(histories), tmp_path / "eur", {"tickers": list(histories)})
+    snapshot = load_snapshot(tmp_path / "eur")
+    for prior in (2, 4):             # a stale local log (2) or the pre-registered count (4): refused either way
+        log = _log(tmp_path / f"log{prior}.json", prior)
+        before = log.read_text(encoding="utf-8")
+        plan = ht.preflight(snapshot, log_path=log, expected_prior_trials=prior)
+        assert plan.exit_code == ht.EXIT_CONSUMED and not plan.ok
+        assert ht.execute_trial(snapshot, confirm_trial=True, log_path=log,
+                                expected_prior_trials=prior) == ht.EXIT_CONSUMED
+        assert log.read_text(encoding="utf-8") == before and not (snapshot.directory / ht.REPORT_FILE).exists()
+    with pytest.raises(ht.HoldoutConsumedError):                                      # library path locked, too
+        ht.run_holdout(snapshot)
