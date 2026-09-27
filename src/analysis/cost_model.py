@@ -39,6 +39,11 @@ Known gaps (not modelled, DOCUMENTATION.md §4d #11): French FTT (0.3 % 2017-202
 from 2026). Both were in force in the dev window and touch IT/FR pairs; activating them
 changes reproductions of runs 1-4 and is a separate rule change. Portugal levies no
 FTT on exchange trades (EDP.LS, EDPR.LS, RENE.LS untaxed).
+
+US sleeve (#12): no transfer tax on US exchange trades, so the model charges nothing on
+NEE, SO, DUK, AEP, SRE, D, EXC, XEL, PEG, ED, WEC. Not modelled: the SEC Section 31 fee
+and the FINRA TAF on sales (≈ 0.2 bps of the sold notional, < 0.5 EUR per 10 000 EUR round
+trip - two orders of magnitude below the commission of 4 × 2.50 EUR).
 """
 
 from __future__ import annotations

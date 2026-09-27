@@ -9,16 +9,20 @@ Windows
 DEV      2014-01-01 → 2019-12-31  universe, selection rules, features, inner walk-forward
 HOLDOUT  2020-01-01 → today       touched exactly once per registered DSR trial
 
-Sleeves (rule change #11, path B)
----------------------------------
+Sleeves (rule changes #11 and #12, path B)
+------------------------------------------
 ``EU_UTILITY_UNIVERSE``    25 EUR names in 3 economic groups (runs 1-5b, unchanged).
 ``UK_UTILITY_UNIVERSE``    CNA.L, NG.L, SSE.L - one currency-homogeneous group
                            ``uk_utilities`` (GBP, Yahoo quotes in GBp = pence).
-``DAILY_RESEARCH_UNIVERSE`` = EUR + UK sleeve; default of fetcher, scanner, diagnostics
-                           and inner walk-forward since #11.
+``US_UTILITY_UNIVERSE``    #12: NEE, SO, DUK, AEP, SRE, D, EXC, XEL, PEG, ED, WEC - one
+                           currency-homogeneous group ``us_utilities`` (USD), 55 pairs.
+``DAILY_RESEARCH_UNIVERSE`` = EUR + UK + US sleeve (39 names); default of fetcher, scanner,
+                           diagnostics and inner walk-forward since #12. The #11 default
+                           (EUR + UK, inner WF run 6) is ``DAILY_RESEARCH_UNIVERSE_11``.
 Pairs never cross currencies (the spread ln P_A - β·ln P_B is only FX-free inside
-one currency); the scanner runs Benjamini-Hochberg per currency sleeve, so adding a
-sleeve cannot change the selection of another one.
+one currency); the scanner runs Benjamini-Hochberg (#11) and, since #12, the stage-0
+coverage calendar per currency sleeve, so adding a sleeve cannot change the
+selection of another one.
 
 ``EXTENSION_CANDIDATES`` are *not* part of the research universe: further
 EUR/GBP/USD utilities whose data availability 2014-2019 is checked with
@@ -91,6 +95,7 @@ GROUP_INTEGRATED: Final[str] = "integrated"
 GROUP_NETWORKS: Final[str] = "networks"
 GROUP_RENEWABLES: Final[str] = "renewables"
 GROUP_UK: Final[str] = "uk_utilities"
+GROUP_US: Final[str] = "us_utilities"
 
 # Phase 1 / EUR sleeve: EUR-denominated names only (no FX translation needed). Yahoo symbols
 # and history lengths are validated by the fetcher/scanner, never assumed.
@@ -145,8 +150,51 @@ UK_UTILITY_UNIVERSE: Final[tuple[UniverseMember, ...]] = (
                    note="Verkauf SSE Energy Services 2020"),
 )
 
-# Default universe of the daily research path since #11 (EUR sleeve first: the order fixes pair orientation).
-DAILY_RESEARCH_UNIVERSE: Final[tuple[UniverseMember, ...]] = EU_UTILITY_UNIVERSE + UK_UTILITY_UNIVERSE
+# The 29 US candidates exactly as registered in #11 (c0e502b, before the availability check): today's S&P 500
+# utilities without the post-2014 listings CEG (2022) and VST (2016). Stage 0 (2014-2019): 29/29 eligible.
+US_CANDIDATES_11: Final[tuple[str, ...]] = (
+    "NEE", "SO", "DUK", "AEP", "SRE", "D", "EXC", "XEL", "PCG", "PEG", "ED", "WEC", "EIX", "ETR", "DTE",
+    "AEE", "PPL", "FE", "ES", "CNP", "ATO", "CMS", "NI", "LNT", "EVRG", "NRG", "AES", "PNW", "AWK")
+
+
+def _us(ticker: str, name: str, note: str = "") -> UniverseMember:
+    """US sleeve member (USD listing, Yahoo quotes in USD)."""
+    return UniverseMember(ticker, name, "US", GROUP_US, currency="USD", note=note, quote_currency="USD")
+
+
+# Rule change #12 (2026-09-27): USD sleeve, fixed and committed before the first scan of these names (seen so far:
+# only the stage-0 metrics of #11 - coverage ≥ 99.9 %, median traded value 73-179 m EUR for these 11).
+# Selection: the liquid XLU top holdings chosen by the user, a subset of US_CANDIDATES_11 in its registered order.
+# It follows today's (2026) index weights and is therefore NOT an ex-ante rule: size in 2026 reflects 2014-2026
+# performance (survivorship / look-ahead in the universe choice, DOCUMENTATION.md #12). PCG (Camp Fire 11/2018,
+# Chapter 11 01/2019 - a tail event inside the dev folds) is not in the list, so the sleeve cannot show it.
+# One group (11 names → 55 within-sleeve pairs; EUR sleeve ≈ 45 tested pairs), no sub-groups. M&A inside the
+# dev window is left to stage 4 (β stability): WEC/Integrys 06/2015, EXC/Pepco 03/2016, SO/AGL 07/2016,
+# D/Questar 09/2016, DUK/Piedmont 10/2016, SRE/Oncor 03/2018, D/SCANA and NEE/Gulf Power 01/2019.
+US_UTILITY_UNIVERSE: Final[tuple[UniverseMember, ...]] = (
+    _us("NEE", "NextEra Energy", "FPL reguliert + NextEra Energy Resources; Split 4:1 10/2020 (Holdout)"),
+    _us("SO", "Southern Company", "AGL Resources 07/2016; Vogtle 3/4"),
+    _us("DUK", "Duke Energy", "Piedmont Natural Gas 10/2016"),
+    _us("AEP", "American Electric Power", "Verkauf Merchant-Kraftwerke 01/2017"),
+    _us("SRE", "Sempra", "Oncor 03/2018; LNG-Infrastruktur"),
+    _us("D", "Dominion Energy", "Questar 09/2016, SCANA 01/2019; Gas-Transmission-Verkauf 11/2020 (Holdout)"),
+    _us("EXC", "Exelon", "Pepco 03/2016; Merchant-Erzeugung bis zum CEG-Spin-off 02/2022 (Holdout, "
+                         "vom Fetcher nicht bereinigt)"),
+    _us("XEL", "Xcel Energy"),
+    _us("PEG", "Public Service Enterprise Group", "PSEG Power (Merchant) im Dev-Fenster"),
+    _us("ED", "Consolidated Edison"),
+    _us("WEC", "WEC Energy", "Integrys 06/2015 (vormals Wisconsin Energy)"),
+)
+
+# Default universe of the daily research path (EUR sleeve first: the order fixes pair orientation).
+# #11 (inner WF run 6): EUR + UK. #12: + US sleeve.
+DAILY_RESEARCH_UNIVERSE_11: Final[tuple[UniverseMember, ...]] = EU_UTILITY_UNIVERSE + UK_UTILITY_UNIVERSE
+DAILY_RESEARCH_UNIVERSE: Final[tuple[UniverseMember, ...]] = DAILY_RESEARCH_UNIVERSE_11 + US_UTILITY_UNIVERSE
+
+# Currency sleeves of the research universe (BH family and stage-0 calendar of the scanner).
+SLEEVES: Final[dict[str, tuple[UniverseMember, ...]]] = {
+    "EUR": EU_UTILITY_UNIVERSE, "GBP": UK_UTILITY_UNIVERSE, "USD": US_UTILITY_UNIVERSE,
+}
 
 # Inclusion rule for extension candidates (stage-0 criteria of the frozen scanner, applied to 2014-2019 only).
 INCLUSION_RULE: Final[str] = (
@@ -163,6 +211,9 @@ GROUP_CANDIDATE_US: Final[str] = "candidate_us"
 # Availability check only - not in DAILY_RESEARCH_UNIVERSE. Fixed 2026-09-27 before the check was run.
 # EUR: listed continental utilities not yet in the EUR sleeve; UK: remaining listed UK utilities (water, Drax);
 # US: today's S&P 500 utilities without the post-2014 listings CEG (2022) and VST (2016) - survivorship as in §5.
+# #12: the 11 names of US_UTILITY_UNIVERSE moved into the research universe; the other 18 of US_CANDIDATES_11
+# stay candidates (the availability check of #11 covers UK sleeve + US sleeve + these candidates = 44 names).
+_US_SLEEVE_TICKERS: Final[frozenset[str]] = frozenset(m.ticker for m in US_UTILITY_UNIVERSE)
 EXTENSION_CANDIDATES: Final[tuple[UniverseMember, ...]] = (
     UniverseMember("VIE.PA", "Veolia", "FR", GROUP_CANDIDATE_EUR, note="Multi-Utility"),
     UniverseMember("RUI.PA", "Rubis", "FR", GROUP_CANDIDATE_EUR),
@@ -176,9 +227,8 @@ EXTENSION_CANDIDATES: Final[tuple[UniverseMember, ...]] = (
     UniverseMember("SVT.L", "Severn Trent", "GB", GROUP_CANDIDATE_UK, currency="GBP", quote_currency="GBp"),
     UniverseMember("PNN.L", "Pennon", "GB", GROUP_CANDIDATE_UK, currency="GBP", quote_currency="GBp"),
     UniverseMember("DRX.L", "Drax", "GB", GROUP_CANDIDATE_UK, currency="GBP", quote_currency="GBp"),
-    *(UniverseMember(t, t, "US", GROUP_CANDIDATE_US, currency="USD", quote_currency="USD") for t in (
-        "NEE", "SO", "DUK", "AEP", "SRE", "D", "EXC", "XEL", "PCG", "PEG", "ED", "WEC", "EIX", "ETR", "DTE",
-        "AEE", "PPL", "FE", "ES", "CNP", "ATO", "CMS", "NI", "LNT", "EVRG", "NRG", "AES", "PNW", "AWK")),
+    *(UniverseMember(t, t, "US", GROUP_CANDIDATE_US, currency="USD", quote_currency="USD")
+      for t in US_CANDIDATES_11 if t not in _US_SLEEVE_TICKERS),
 )
 
 
@@ -190,3 +240,8 @@ def universe_tickers(universe: tuple[UniverseMember, ...] = DAILY_RESEARCH_UNIVE
 def universe_by_ticker(universe: tuple[UniverseMember, ...] = DAILY_RESEARCH_UNIVERSE) -> dict[str, UniverseMember]:
     """Lookup table ticker → member."""
     return {member.ticker: member for member in universe}
+
+
+def currency_of(universe: tuple[UniverseMember, ...] = DAILY_RESEARCH_UNIVERSE) -> dict[str, str]:
+    """Lookup table ticker → listing currency (= currency sleeve)."""
+    return {member.ticker: member.currency for member in universe}

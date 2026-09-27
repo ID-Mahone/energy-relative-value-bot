@@ -43,6 +43,10 @@ re-runs the full scanner for every grid variant as a cross-check. Changes of the
 test space, EG mode, liquidity rule or sub-window count alter the statistics (or the
 BH family) and are refused.
 
+Rule change #12: the default universe carries the USD sleeve (EUR + UK + US, BH family and
+stage-0 calendar per currency sleeve); ``run_diagnostics`` adds a per-sleeve table (pairs per
+fold and, with ``--simulate``, the simulated trade count N per sleeve - counts only).
+
 Every threshold chosen from this output is a rule change after looking at dev
 results and has to be logged in DOCUMENTATION.md §4d. Nothing here reads the holdout.
 
@@ -76,7 +80,7 @@ from src.backtest.inner_walk_forward import (
     INNER_WF_CAPITAL_EUR, INNER_WF_ENGINE, GateThresholds, build_schedules, holdout_length_years,
 )
 from src.data.daily_fetcher import DailySnapshot, SnapshotIntegrityError, latest_snapshot_dir, load_snapshot
-from src.data.daily_universe import DAILY_RESEARCH_UNIVERSE, DEV_END, UniverseMember
+from src.data.daily_universe import DAILY_RESEARCH_UNIVERSE, DEV_END, UniverseMember, currency_of
 from src.portfolio.portfolio_engine import BLOCK_CAPACITY, BLOCK_TICKER, PairSchedule, PortfolioConfig, PortfolioEngine
 from src.signals.zscore_engine import EngineConfig, PairModel, pair_frame_from_snapshot, simulate_pair
 
@@ -563,6 +567,31 @@ def simulate_trade_counts(snapshot: DailySnapshot, reports: Sequence[ScanReport]
     return pd.DataFrame(rows), per_pair
 
 
+def sleeve_counts(reports: Sequence[ScanReport], variants: Mapping[str, Mapping[str, float]],
+                  universe: Sequence[UniverseMember],
+                  trades_per_pair: Mapping[str, Mapping[str, int]] | None = None) -> pd.DataFrame:
+    """Per variant and currency sleeve (#12): selected pairs per fold and, with the simulation, the trade count N.
+
+    Counts only (no PnL). Pairs never cross currencies, so a pair's sleeve is the currency of its first leg;
+    the per-sleeve N add up to the ``N_sim`` of :func:`simulate_trade_counts`.
+    """
+    currency = currency_of(tuple(universe))
+    sleeves = list(dict.fromkeys(currency.values()))
+    rows: list[dict[str, Any]] = []
+    for name, changes in variants.items():
+        chosen = [_selected_rows(r, variant_rules(r.rules, changes)) for r in reports]
+        for sleeve in sleeves:
+            per_fold = [sum(currency.get(str(row["stock_a"])) == sleeve for row in c) for c in chosen]
+            row: dict[str, Any] = {"variante": name, "sleeve": sleeve,
+                                   **{str(fold_year(r)): k for r, k in zip(reports, per_fold, strict=True)},
+                                   "paar_jahre": sum(per_fold)}
+            if trades_per_pair is not None:
+                row["N_sim"] = int(sum(n for key, n in trades_per_pair.get(name, {}).items()
+                                       if currency.get(str(key).split("/")[0]) == sleeve))
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
 def is_screen(snapshot: DailySnapshot, reports: Sequence[ScanReport], variants: Mapping[str, Mapping[str, float]],
               *, engine: EngineConfig | None = None) -> pd.DataFrame:
     """Train-only toxicity screen of every pair a variant selects beyond the baseline.
@@ -640,6 +669,7 @@ class ScannerDiagnostics:
     trades_per_pair: dict[str, dict[str, int]] | None = None
     is_screen: pd.DataFrame | None = None
     verification: list[str] | None = None
+    sleeves: pd.DataFrame = field(default_factory=pd.DataFrame)
 
 
 def diagnose(reports: Sequence[ScanReport], *, top: int = 5, targets: Sequence[int] = (3, 4, 5),
@@ -715,6 +745,7 @@ def run_diagnostics(snapshot: DailySnapshot, *, universe: Sequence[UniverseMembe
         result.simulation, result.trades_per_pair = simulate_trade_counts(
             snapshot, reports, result.variants, holdout_years=holdout_years, engine=engine)
         result.is_screen = is_screen(snapshot, reports, result.variants, engine=engine)
+    result.sleeves = sleeve_counts(reports, result.variants, universe, result.trades_per_pair)
     return result
 
 
@@ -802,6 +833,10 @@ def _print_trade_sections(result: ScannerDiagnostics) -> None:
         print("\n🎲 Simulierte Trade-Anzahl im inneren WF je Variante (nur Anzahl - kein PnL, keine Sharpe; "
               "Portfolio-Regeln wie inner_walk_forward)")
         print(result.simulation.to_string(index=False))
+    if not result.sleeves.empty:
+        print("\n💱 Je Währungs-Sleeve (Paare je Fold" + (", simulierte Trades N_sim" if "N_sim" in result.sleeves
+                                                         else "") + "; BH und Stufe-0-Kalender je Sleeve)")
+        print(result.sleeves.to_string(index=False))
     if result.is_screen is not None:
         print(f"\n🧫 Train-only-Screen neu zugelassener Paare (eigenes Train-Fenster, Entry 2.4, volle Kosten; "
               f"toxisch = IS netto ≤ 0 oder Hard-Stop-Anteil ≥ {IS_TOXIC_MAX_HARD_STOP_SHARE:.0%})")
@@ -827,6 +862,7 @@ def to_json_dict(result: ScannerDiagnostics) -> dict[str, Any]:
         "simulation": None if result.simulation is None else _records(result.simulation),
         "trades_per_pair": result.trades_per_pair,
         "is_screen": None if result.is_screen is None else _records(result.is_screen),
+        "sleeve_counts": _records(result.sleeves),
     }
 
 

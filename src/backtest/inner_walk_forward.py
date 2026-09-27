@@ -47,6 +47,12 @@ Runs (dev window only, no holdout contact; protocol in DOCUMENTATION.md §4d)
            BH per currency sleeve, no cross-currency pairs) and purchase taxes of ``src.analysis.cost_model``
            (ES FTT 0.2 % from 2021-01-14, UK SDRT 0.5 %) in scanner stage 6 and in the booked trade costs.
            No tax applies to an EUR pair in 2017-2019, so runs 1-5b are unchanged on their snapshots.
+    run 6  #11 defaults on the EUR + UK snapshot (reported): UK sleeve 0 pairs, EUR pairs as in run 5b
+           (+1 329.57 EUR, win rate 88.9 %). Reproducible with ``universe=DAILY_RESEARCH_UNIVERSE_11`` and
+           ``INNER_WF_RUN6_RULES`` (universe stage-0 calendar).
+    #12    USD sleeve (11 US utilities, own BH family and own stage-0 calendar per currency sleeve) in the
+           default universe; fills stay pair-local (t+1 close of the pair's own market, US close ≈ 22:00 CET),
+           the portfolio calendar is the union of all pairs' trading days. Per-sleeve trade table in the report.
 
 Usage (research container)::
 
@@ -73,7 +79,7 @@ from src.analysis.daily_scanner import (
 )
 from src.data.daily_fetcher import DailySnapshot, SnapshotIntegrityError, latest_snapshot_dir, load_snapshot
 from src.data.daily_universe import (
-    DAILY_RESEARCH_UNIVERSE, DEV_END, DEV_START, HOLDOUT_START, INNER_VALIDATION_YEARS, UniverseMember,
+    DAILY_RESEARCH_UNIVERSE, DEV_END, DEV_START, HOLDOUT_START, INNER_VALIDATION_YEARS, UniverseMember, currency_of,
 )
 from src.portfolio.portfolio_engine import (
     BLOCK_CAPACITY, BLOCK_TICKER, DEFAULT_CAPITAL_BASE_EUR, TRADING_DAYS_PER_YEAR, PairSchedule, PortfolioConfig,
@@ -98,6 +104,8 @@ INNER_WF_RUN4_RULES: Final[SelectionRules] = SCANNER_SPEC_V3_RULES
 INNER_WF_ENGINE: Final[EngineConfig] = EngineConfig(z_entry=DAILY_Z_ENTRY)
 INNER_WF_RUN4_ENGINE: Final[EngineConfig] = EngineConfig(z_entry=2.4)
 INNER_WF_RUN5_ENGINE: Final[EngineConfig] = EngineConfig(z_entry=2.1)
+# Run 6 (#11, EUR + UK = ``DAILY_RESEARCH_UNIVERSE_11``) used the universe calendar at stage 0 (#12: per sleeve).
+INNER_WF_RUN6_RULES: Final[SelectionRules] = SelectionRules(calendar_family="global")
 INNER_WF_CAPITAL_EUR: Final[float] = DEFAULT_CAPITAL_BASE_EUR
 
 
@@ -153,6 +161,7 @@ class InnerWalkForwardResult:
     rules: SelectionRules
     pair_stats: pd.DataFrame = field(default_factory=pd.DataFrame)
     year_stats: pd.DataFrame = field(default_factory=pd.DataFrame)
+    sleeve_stats: pd.DataFrame = field(default_factory=pd.DataFrame)
 
     @property
     def passed(self) -> bool:
@@ -214,6 +223,29 @@ def trade_statistics(trades: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
                           + trades["transaction_tax"],
                           year=pd.to_datetime(trades["exit_date"]).dt.year)
     return table(frame.groupby("pair_key")), table(frame.groupby("year"))
+
+
+def sleeve_statistics(folds: Sequence[FoldResult], trades: pd.DataFrame,
+                      universe: Sequence[UniverseMember]) -> pd.DataFrame:
+    """Per currency sleeve (#12): selected pairs per fold, trades, net PnL and win rate.
+
+    Pairs never cross currencies, so the sleeve of a pair is the currency of either leg.
+    """
+    currency = currency_of(tuple(universe))
+    sleeves = list(dict.fromkeys(currency.values()))
+    trade_sleeve = (trades["pair_key"].map(lambda key: currency.get(str(key).split("/")[0], "?"))
+                    if not trades.empty else pd.Series(dtype=object))
+    rows: list[dict[str, Any]] = []
+    for sleeve in sleeves:
+        mine = trades[trade_sleeve == sleeve] if not trades.empty else trades
+        n = int(len(mine))
+        rows.append({
+            "sleeve": sleeve,
+            **{str(f.year): sum(currency.get(m.dependent) == sleeve for m in f.models) for f in folds},
+            "trades": n, "net_eur": round(float(mine["net_pnl"].sum()), 2) if n else 0.0,
+            "win_rate": round(float((mine["net_pnl"] > 0).mean()), 3) if n else float("nan"),
+        })
+    return pd.DataFrame(rows)
 
 
 def compute_metrics(result: PortfolioResult, folds: Sequence[FoldResult], holdout_years: float,
@@ -358,7 +390,7 @@ def run_inner_walk_forward(
         snapshot_id=str(snapshot.manifest.get("snapshot_id", snapshot.directory.name)), fingerprint=snapshot.fingerprint,
         folds=folds, portfolio=result, metrics=metrics, gates=evaluate_gates(metrics, thresholds),
         thresholds=thresholds, holdout_years=holdout_years, rules=rules, pair_stats=pair_stats,
-        year_stats=year_stats,
+        year_stats=year_stats, sleeve_stats=sleeve_statistics(folds, result.trades, universe),
     )
 
 
@@ -415,6 +447,10 @@ def print_report(result: InnerWalkForwardResult) -> None:
         print(result.pair_stats.to_string())
         print("\n📅 Je Jahr (Exit-Jahr)")
         print(result.year_stats.to_string())
+    if not result.sleeve_stats.empty:
+        print("\n💱 Je Währungs-Sleeve (Paare je Fold, Trades, netto; lokale Renditen auf EUR-Notional = FX-gehedgt "
+              "ohne Hedge-Kosten)")
+        print(result.sleeve_stats.to_string(index=False))
     print("\n📈 Portfolio 2017-2019 (netto, täglich, MtM)")
     print(f"  Sharpe {_fmt(m['sharpe'])} | je Jahr "
           + ", ".join(f"{y}: {_fmt(s)}" for y, s in m["sharpe_by_year"].items()))
@@ -474,6 +510,8 @@ def to_json_dict(result: InnerWalkForwardResult) -> dict[str, Any]:
                              for f in result.folds]),
         "metrics": _json_safe(result.metrics),
         "gates": [asdict(g) for g in result.gates], "passed": result.passed,
+        "sleeves": _json_safe(json.loads(result.sleeve_stats.to_json(orient="records"))
+                              if not result.sleeve_stats.empty else []),
         "trades": records(result.portfolio.trades), "blocked": records(result.portfolio.blocked),
         "daily": records(daily[["date", "equity", "drawdown", "gross_exposure", "open_pairs"]]) if not daily.empty else [],
     }

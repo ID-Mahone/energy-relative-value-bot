@@ -14,11 +14,12 @@ universe:
   check cannot inform a choice by outcome.
 
 Adding a checked name to ``DAILY_RESEARCH_UNIVERSE`` is a separate rule change,
-committed before the first scan of that name.
+committed before the first scan of that name (#12: the US sleeve). The default list
+stays the 44 names of #11: UK sleeve + US sleeve (#12) + remaining ``EXTENSION_CANDIDATES``.
 
 Usage (research container)::
 
-    python3 -m src.data.universe_availability                 # UK sleeve + EXTENSION_CANDIDATES
+    python3 -m src.data.universe_availability                 # UK sleeve + US sleeve + EXTENSION_CANDIDATES
     python3 -m src.data.universe_availability --save          # + JSON data/universe_availability_<date>.json
     python3 -m src.data.universe_availability --tickers NG.L SSE.L
 """
@@ -37,9 +38,11 @@ from typing import Any, Final
 import pandas as pd
 
 from src.config import DATA_DIR
-from src.data.daily_fetcher import CALENDAR_QUORUM, HistoryFetcher, _yahoo_history, download_histories
+from src.data.daily_fetcher import HistoryFetcher, _yahoo_history, download_histories
+from src.data.daily_fetcher import sleeve_calendars as _sleeve_calendars
 from src.data.daily_universe import (
-    DEV_END, DEV_START, DOWNLOAD_START, EXTENSION_CANDIDATES, INCLUSION_RULE, UK_UTILITY_UNIVERSE, UniverseMember,
+    DEV_END, DEV_START, DOWNLOAD_START, EXTENSION_CANDIDATES, INCLUSION_RULE, UK_UTILITY_UNIVERSE,
+    US_UTILITY_UNIVERSE, UniverseMember,
 )
 
 logger = logging.getLogger(__name__)
@@ -48,7 +51,7 @@ AVAILABILITY_END_EXCLUSIVE: Final[str] = "2020-01-01"     # = DEV_END + 1 day; t
 MAX_START_LAG_DAYS: Final[int] = 10                        # scanner SelectionRules.max_start_lag_days
 MIN_COVERAGE: Final[float] = 0.95                          # scanner SelectionRules.min_coverage
 MIN_MEDIAN_TRADED_VALUE_EUR: Final[float] = 2e6            # scanner SelectionRules.min_median_traded_value_eur
-DEFAULT_CANDIDATES: Final[tuple[UniverseMember, ...]] = UK_UTILITY_UNIVERSE + EXTENSION_CANDIDATES
+DEFAULT_CANDIDATES: Final[tuple[UniverseMember, ...]] = UK_UTILITY_UNIVERSE + US_UTILITY_UNIVERSE + EXTENSION_CANDIDATES
 REPORT_COLUMNS: Final[tuple[str, ...]] = (
     "ticker", "name", "currency", "group", "quote_expected", "quote_reported", "first_live", "coverage_%",
     "median_value_m_eur", "eligible", "reason",
@@ -62,16 +65,13 @@ def _live_mask(history: pd.DataFrame) -> pd.Series:
 
 
 def sleeve_calendars(live: dict[str, pd.Series], members: Sequence[UniverseMember]) -> dict[str, pd.DatetimeIndex]:
-    """Per currency: dates on which ≥ ``CALENDAR_QUORUM`` of the downloaded candidates printed a live bar."""
-    calendars: dict[str, pd.DatetimeIndex] = {}
-    for currency in dict.fromkeys(m.currency for m in members):
-        masks = {m.ticker: live[m.ticker] for m in members if m.currency == currency and m.ticker in live}
-        if not masks:
-            calendars[currency] = pd.DatetimeIndex([])
-            continue
-        frame = pd.DataFrame(masks).fillna(False).astype(bool)
-        calendars[currency] = frame.index[frame.mean(axis=1) >= CALENDAR_QUORUM]
-    return calendars
+    """Per currency: dates on which ≥ ``CALENDAR_QUORUM`` of the downloaded candidates printed a live bar.
+
+    Same definition as the scanner's stage-0 calendar (:func:`src.data.daily_fetcher.sleeve_calendars`, #12).
+    """
+    sleeve_of = {m.ticker: m.currency for m in members}
+    calendars = _sleeve_calendars({t: mask for t, mask in live.items() if t in sleeve_of}, sleeve_of)
+    return {currency: calendars.get(currency, pd.DatetimeIndex([])) for currency in dict.fromkeys(sleeve_of.values())}
 
 
 def evaluate_availability(histories: dict[str, pd.DataFrame], failures: dict[str, str],
@@ -159,7 +159,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     members = [m for m in DEFAULT_CANDIDATES if args.tickers is None or m.ticker in set(args.tickers)]
     unknown = sorted(set(args.tickers or []) - {m.ticker for m in members})
     if unknown:
-        logger.error("❌ Nicht vorregistriert (daily_universe.EXTENSION_CANDIDATES / UK_UTILITY_UNIVERSE): %s", unknown)
+        logger.error("❌ Nicht vorregistriert (daily_universe.EXTENSION_CANDIDATES / UK_ / US_UTILITY_UNIVERSE): %s",
+                     unknown)
         return 2
     report = check_availability(members, retries=args.retries)
     pd.set_option("display.width", 200)

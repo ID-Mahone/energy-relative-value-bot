@@ -1,4 +1,4 @@
-"""Daily OHLCV snapshots for the daily research universe - EUR + UK sleeve (Phase D1, #11).
+"""Daily OHLCV snapshots for the daily research universe - EUR + UK + US sleeve (Phase D1, #11/#12).
 
 Pipeline
 --------
@@ -32,10 +32,17 @@ Pipeline
    the stage-0 liquidity conversion and the dividend factor C_t/(C_t + D_t)
    assume one unit. Dividend yields below 0.1 % per event are flagged (typical
    symptom of dividends in GBP against prices in GBp).
+6. Calendars (#12): the missing-day check of every ticker runs against the
+   calendar of its currency sleeve (days on which ≥ 50 % of the sleeve's tickers
+   printed; tickers without a declared quote unit form one sleeve), so US
+   holidays with European markets open - or European holidays with the NYSE
+   open - never count as missing days of the other sleeve. The manifest keeps
+   the universe calendar (``calendar``, used for the holdout length) and adds
+   the sleeve calendars (``calendar.per_sleeve``).
 
 Usage (research container)::
 
-    python3 -m src.data.daily_fetcher                       # 2014-01-01 → today, 28 tickers (EUR + UK sleeve)
+    python3 -m src.data.daily_fetcher                       # 2014-01-01 → today, 39 tickers (EUR + UK + US sleeve)
     python3 -m src.data.daily_fetcher --out data/daily/2026-09-26
     python3 -m src.data.daily_fetcher --verify data/daily/2026-09-26
 """
@@ -51,7 +58,7 @@ import os
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Final
@@ -62,7 +69,7 @@ import yfinance as yf
 
 from src.config import DATA_DIR
 from src.data.daily_universe import (
-    DAILY_RESEARCH_UNIVERSE, DOWNLOAD_START, EXTENSION_CANDIDATES, universe_by_ticker, universe_tickers,
+    DAILY_RESEARCH_UNIVERSE, DOWNLOAD_START, EXTENSION_CANDIDATES, QUOTE_UNITS, universe_by_ticker, universe_tickers,
 )
 
 try:  # yfinance >= 0.2.4x exposes a common exception base class
@@ -94,6 +101,7 @@ STALE_RUN_MIN_DAYS: Final[int] = 5
 SUSPICIOUS_DIVIDEND_YIELD: Final[float] = 0.15
 SUSPICIOUS_DIVIDEND_YIELD_MIN: Final[float] = 0.001   # #11: GBP dividends on GBp prices show up as ≈ 0.03 %
 CALENDAR_QUORUM: Final[float] = 0.5
+UNKNOWN_SLEEVE: Final[str] = "unbekannt"   # tickers without a declared quote unit share one calendar (#12)
 MISSING_SHARE_WARN: Final[float] = 0.05
 ADJ_CROSSCHECK_WARN: Final[float] = 0.005
 OHLC_TOLERANCE: Final[float] = 1e-6
@@ -321,6 +329,31 @@ def universe_calendar(live_by_ticker: Mapping[str, pd.Series], quorum: float = C
     return live.index[live.mean(axis=1) >= quorum]
 
 
+def sleeve_calendars(live_by_ticker: Mapping[str, pd.Series], sleeve_of: Mapping[str, str],
+                     quorum: float = CALENDAR_QUORUM) -> dict[str, pd.DatetimeIndex]:
+    """:func:`universe_calendar` per sleeve (#12): dates on which ≥ ``quorum`` of the sleeve's tickers printed.
+
+    Tickers missing from ``sleeve_of`` form the sleeve ``UNKNOWN_SLEEVE``. A sleeve's calendar is computed
+    from its own tickers only, so it never depends on another sleeve's trading days.
+
+    Returns:
+        ``{sleeve: calendar}`` for every sleeve that has at least one ticker in ``live_by_ticker``.
+    """
+    groups: dict[str, dict[str, pd.Series]] = {}
+    for ticker, live in live_by_ticker.items():
+        groups.setdefault(sleeve_of.get(ticker, UNKNOWN_SLEEVE), {})[ticker] = live
+    return {sleeve: universe_calendar(masks, quorum) for sleeve, masks in groups.items()}
+
+
+def ticker_sleeves(tickers: Sequence[str], expected_quote_currency: Mapping[str, str]) -> dict[str, str]:
+    """Currency sleeve per ticker from its declared quote unit (``UNKNOWN_SLEEVE`` if none is declared)."""
+    sleeves: dict[str, str] = {}
+    for ticker in tickers:
+        unit = expected_quote_currency.get(ticker)
+        sleeves[ticker] = QUOTE_UNITS[unit][0] if unit in QUOTE_UNITS else UNKNOWN_SLEEVE
+    return sleeves
+
+
 def _stale_runs(close: pd.Series, min_days: int = STALE_RUN_MIN_DAYS) -> tuple[int, int]:
     """(number of runs of ≥ min_days identical consecutive closes, longest run length)."""
     values = close.dropna().to_numpy()
@@ -485,23 +518,39 @@ class SnapshotData:
     plausibility: dict[str, dict[str, Any]]
     failures: dict[str, str]
     calendar: pd.DatetimeIndex
+    sleeve_calendars: dict[str, pd.DatetimeIndex] = field(default_factory=dict)
+    ticker_sleeve: dict[str, str] = field(default_factory=dict)
 
 
 def build_snapshot(histories: Mapping[str, pd.DataFrame], failures: Mapping[str, str] | None = None, *,
                    expected_quote_currency: Mapping[str, str] | None = None) -> SnapshotData:
-    """Adjust every history, build the universe calendar and the plausibility report.
+    """Adjust every history, build the universe and sleeve calendars and the plausibility report.
 
     ``expected_quote_currency`` defaults to the declared units of the research universe and the
-    extension candidates (unknown tickers are not checked).
+    extension candidates (unknown tickers are not checked). The missing-day check of each ticker runs
+    against the calendar of its currency sleeve (#12); tickers without a declared unit share one calendar.
     """
     expected = EXPECTED_QUOTE_CURRENCY if expected_quote_currency is None else expected_quote_currency
     adjusted = {ticker: adjust_history(frame) for ticker, frame in histories.items()}
-    calendar = universe_calendar({t: a.frame["live"] for t, a in adjusted.items()})
-    plausibility = {t: plausibility_report(histories[t], adjusted[t], calendar, expected.get(t)) for t in histories}
+    live = {t: a.frame["live"] for t, a in adjusted.items()}
+    calendar = universe_calendar(live)
+    sleeve_of = ticker_sleeves(list(histories), expected)
+    calendars = sleeve_calendars(live, sleeve_of)
+    plausibility = {
+        t: {**plausibility_report(histories[t], adjusted[t], calendars[sleeve_of[t]], expected.get(t)),
+            "calendar_sleeve": sleeve_of[t]}
+        for t in histories
+    }
     return SnapshotData(
         raw=_long(histories), adjusted=_long({t: a.frame for t, a in adjusted.items()}),
         plausibility=plausibility, failures=dict(failures or {}), calendar=calendar,
+        sleeve_calendars=calendars, ticker_sleeve=sleeve_of,
     )
+
+
+def _calendar_summary(calendar: pd.DatetimeIndex) -> dict[str, Any]:
+    return {"n_days": int(len(calendar)), "first": str(calendar[0].date()) if len(calendar) else None,
+            "last": str(calendar[-1].date()) if len(calendar) else None}
 
 
 def save_snapshot(snapshot: SnapshotData, directory: Path, request: Mapping[str, Any], *,
@@ -540,9 +589,10 @@ def save_snapshot(snapshot: SnapshotData, directory: Path, request: Mapping[str,
         },
         "tickers_ok": sorted(snapshot.plausibility),
         "tickers_failed": snapshot.failures,
-        "calendar": {"n_days": int(len(snapshot.calendar)), "quorum": CALENDAR_QUORUM,
-                     "first": str(snapshot.calendar[0].date()) if len(snapshot.calendar) else None,
-                     "last": str(snapshot.calendar[-1].date()) if len(snapshot.calendar) else None},
+        "calendar": {**_calendar_summary(snapshot.calendar), "quorum": CALENDAR_QUORUM,
+                     "per_sleeve": {sleeve: {**_calendar_summary(cal),
+                                             "n_tickers": sum(s == sleeve for s in snapshot.ticker_sleeve.values())}
+                                    for sleeve, cal in snapshot.sleeve_calendars.items()}},
         "files": files,
         "content_sha256": {"raw": content_sha256(snapshot.raw), "adjusted": adjusted_hash},
         "fingerprint": adjusted_hash[:16],
@@ -685,7 +735,7 @@ def run_download(tickers: Sequence[str], start: str, end: str | None, out_dir: P
 
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entry point."""
-    parser = argparse.ArgumentParser(description="Daily OHLCV snapshot for the daily research universe (EUR + UK).")
+    parser = argparse.ArgumentParser(description="Daily OHLCV snapshot for the daily research universe (EUR + UK + US).")
     parser.add_argument("--start", default=DOWNLOAD_START)
     parser.add_argument("--end", default=None, help="exklusives Enddatum (Default: heute)")
     parser.add_argument("--tickers", nargs="+", default=universe_tickers(DAILY_RESEARCH_UNIVERSE))

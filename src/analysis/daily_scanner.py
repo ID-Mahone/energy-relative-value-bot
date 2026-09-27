@@ -14,9 +14,13 @@ are kept to reproduce their runs: v3 (#8; run 4) = q 0.35, ±45 %
 ±20 % (``SCANNER_SPEC_V1_RULES``).
 
 Stage 0 (data eligibility, per ticker, inside the window only)
-    history from the window start, coverage ≥ 95 % of the universe calendar,
-    median traded value ≥ 2 m EUR (non-EUR names converted with the quote unit,
-    e.g. GBp → GBP, and the conservative ``STAGE0_FX_TO_EUR`` rate, #11),
+    history from the window start, coverage ≥ 95 % of the calendar of the
+    ticker's currency sleeve (#12, ``calendar_family="currency"``: days on which
+    ≥ 50 % of the sleeve's tickers printed - the definition of ``INCLUSION_RULE``;
+    until #11 the universe calendar over all tickers, ``"global"``; identical for a
+    single-currency universe), median traded value ≥ 2 m EUR (non-EUR names
+    converted with the quote unit, e.g. GBp → GBP, and the conservative
+    ``STAGE0_FX_TO_EUR`` rate, #11),
     strictly positive prices; pairs need ≥ 500 synchronous observations.
     Candidate pairs are formed within the economic groups of the universe
     (default) or across groups (``--allow-cross-group``), but never across
@@ -94,7 +98,9 @@ from statsmodels.tsa.stattools import coint
 
 from src.analysis.cost_model import DEFAULT_TAX_MODEL, TransactionTaxModel, round_trip_tax_bps
 from src.config import CAPITAL_PER_LEG, COMMISSION_PER_TRADE, HARD_STOP_LOSS_Z, Z_ENTRY, Z_EXIT
-from src.data.daily_fetcher import DailySnapshot, SnapshotIntegrityError, latest_snapshot_dir, load_snapshot
+from src.data.daily_fetcher import (
+    DailySnapshot, SnapshotIntegrityError, latest_snapshot_dir, load_snapshot, sleeve_calendars,
+)
 from src.data.daily_universe import (
     DAILY_RESEARCH_UNIVERSE, DEV_END, DEV_START, INNER_VALIDATION_YEARS, UniverseMember,
 )
@@ -123,6 +129,7 @@ STAGE_ORDER: Final[tuple[str, ...]] = (
 
 EgMode = Literal["min", "min_bonferroni", "max"]
 FdrFamily = Literal["currency", "global"]
+CalendarFamily = Literal["currency", "global"]
 EG_MODE_LABELS: Final[dict[str, str]] = {
     "min": "min(p_A|B, p_B|A), Richtung mit kleinerem p",
     "min_bonferroni": "min(1, 2·min(p_A|B, p_B|A)), Richtung mit kleinerem p",
@@ -133,7 +140,7 @@ EG_MODE_LABELS: Final[dict[str, str]] = {
 SCANNER_SPEC_VERSION: Final[str] = ("daily-scanner-v3.1 (frozen 2026-09-27 for inner WF run 5: within-group, "
                                      "min_bonferroni, 2 m EUR, q=0.25, beta (0.4, 2.2), beta stability 45 %; "
                                      "#11: BH per currency sleeve, no cross-currency pairs, purchase taxes "
-                                     "in stage 6)")
+                                     "in stage 6; #12: stage-0 calendar per currency sleeve)")
 SCANNER_SPEC_V3_VERSION: Final[str] = ("daily-scanner-v3 (frozen 2026-09-27 for inner WF run 4: within-group, "
                                         "min_bonferroni, 2 m EUR, q=0.35, beta (0.4, 2.2), beta stability 45 %)")
 SCANNER_SPEC_V2_VERSION: Final[str] = ("daily-scanner-v2 (frozen 2026-09-26 for inner WF run 3: within-group, "
@@ -173,6 +180,8 @@ class SelectionRules:
     within_group_only: bool = True
     fdr_family: FdrFamily = "currency"     # BH family per currency sleeve (#11); "global" = one family
     tax_horizon_days: int = 366             # stage-6 tax horizon after the window end (#11)
+    calendar_family: CalendarFamily = "currency"   # stage-0 coverage calendar per currency sleeve (#12);
+    #                                                "global" = universe calendar of runs 1-6
 
 
 # Earlier specs, kept to reproduce their runs (every field not listed equals the v3.1 default).
@@ -334,9 +343,34 @@ def window_data(snapshot: DailySnapshot, tickers: Sequence[str], start: pd.Times
     )
 
 
+def stage0_calendars(data: WindowData, universe: Sequence[UniverseMember],
+                     rules: SelectionRules) -> dict[str, pd.DatetimeIndex]:
+    """Coverage calendar per ticker for stage 0.
+
+    ``calendar_family="currency"`` (#12): the calendar of the ticker's currency sleeve, i.e. the days on which
+    ≥ 50 % of the sleeve's snapshot tickers printed inside the window (same definition as ``INCLUSION_RULE``).
+    A sleeve's coverage therefore never depends on another sleeve's trading days - US holidays with European
+    markets open (Thanksgiving, 4 July) or European holidays with the NYSE open (Easter Monday, 1 May,
+    26 December) count neither for nor against the other sleeve. ``"global"``: the universe calendar over all
+    tickers (runs 1-6; identical for a single-currency universe).
+
+    Raises:
+        ValueError: for an unknown ``rules.calendar_family``.
+    """
+    if rules.calendar_family == "global":
+        return {member.ticker: data.calendar for member in universe}
+    if rules.calendar_family != "currency":
+        raise ValueError(f"Unbekannte Kalender-Familie: {rules.calendar_family!r}")
+    present = [m for m in universe if m.ticker in data.live.columns]
+    calendars = sleeve_calendars({m.ticker: data.live[m.ticker] for m in present},
+                                 {m.ticker: m.currency for m in present}, quorum=CALENDAR_QUORUM)
+    return {m.ticker: calendars.get(m.currency, pd.DatetimeIndex([])) for m in universe}
+
+
 def ticker_eligibility(data: WindowData, universe: Sequence[UniverseMember], start: pd.Timestamp,
                        rules: SelectionRules) -> pd.DataFrame:
-    """Stage 0 per ticker; all statistics are computed inside the window."""
+    """Stage 0 per ticker; all statistics are computed inside the window (coverage: see :func:`stage0_calendars`)."""
+    calendars = stage0_calendars(data, universe, rules)
     rows: list[dict[str, Any]] = []
     for member in universe:
         row: dict[str, Any] = {"ticker": member.ticker, "name": member.name, "group": member.group,
@@ -350,7 +384,8 @@ def ticker_eligibility(data: WindowData, universe: Sequence[UniverseMember], sta
         live = data.live[member.ticker]
         first = data.first_live.get(member.ticker, pd.NaT)
         row["first_live"] = None if pd.isna(first) else str(pd.Timestamp(first).date())
-        coverage = float(live.reindex(data.calendar, fill_value=False).mean()) if len(data.calendar) else 0.0
+        calendar = calendars[member.ticker]
+        coverage = float(live.reindex(calendar, fill_value=False).mean()) if len(calendar) else 0.0
         value = data.traded_value[member.ticker][live] * member.traded_value_to_eur   # quote units → EUR
         prices = data.close[member.ticker][live]
         spread = corwin_schultz_spread_series(data.high[member.ticker], data.low[member.ticker], live_mask=live)[live]
@@ -516,6 +551,8 @@ def scan_window(snapshot: DailySnapshot, start: pd.Timestamp, end: pd.Timestamp,
     rules = rules or SelectionRules()
     if rules.fdr_family not in ("currency", "global"):
         raise ValueError(f"Unbekannte FDR-Familie: {rules.fdr_family!r}")
+    if rules.calendar_family not in ("currency", "global"):
+        raise ValueError(f"Unbekannte Kalender-Familie: {rules.calendar_family!r}")
     start, end = pd.Timestamp(start), pd.Timestamp(end)
     data = window_data(snapshot, [m.ticker for m in universe], start, end)
     uni = ticker_eligibility(data, universe, start, rules)
@@ -627,7 +664,8 @@ def print_report(report: ScanReport) -> None:
     frozen = rules == SelectionRules()
     print(f"Spezifikation: {SCANNER_SPEC_VERSION if frozen else 'ABWEICHEND von der eingefrorenen Spezifikation (Diagnose)'}")
     print(f"EG-p: {EG_MODE_LABELS[rules.eg_pvalue_mode]} | BH q = {rules.fdr_q} "
-          f"({'je Währungs-Sleeve' if rules.fdr_family == 'currency' else 'eine Familie'}) | "
+          f"({'je Währungs-Sleeve' if rules.fdr_family == 'currency' else 'eine Familie'}) | Stufe-0-Kalender "
+          f"{'je Währungs-Sleeve' if rules.calendar_family == 'currency' else 'Universum'} | "
           f"Liquidität ≥ {rules.min_median_traded_value_eur / 1e6:.1f} Mio. EUR | "
           f"Steuern Stufe 6: {', '.join(report.tax_rules) or 'keine'}")
     print(LINE)
