@@ -196,5 +196,11 @@ bekannte Ereignisse: FR 2.987,78 €/MWh (04.04.2022), ES 700 (08.03.2022), IT_N
 (02.07.2023) und 936,28 (Dunkelflaute 12.12.2024).
 
 Offen (nächste Schritte laut §8): Last-/Wind-/Solarprognosen (A65/A69) mit Publish-Time, echte Gas-/CO₂-Quellen,
-Mehrzonen-Gewichte je Ticker, AT/BE/FI/IT_CSUD/IT_SUD herunterladen (`--zones AT BE FI IT_CSUD IT_SUD`), jede
+Mehrzonen-Gewichte je Ticker, jede
 Fundamental-Hypothese als neuer DSR-Trial (N ≥ 6) mit Forward-Test.
+
+**Schritt 2 (27.09.2026):** AT, BE, FI, IT_CSUD, IT_SUD geladen (`--zones AT BE FI IT_CSUD IT_SUD`, identischer Code) -
+alle 10 Zonen im Manifest, `--verify` grün, **alle 25 EUR-Titel auf einer aktiven Zone** (`DOWNLOAD_ZONES` = 10 Zonen,
+Import-Check in `power_zone_mapping`). Datenbeginn 05.01.2015 (FI 12.12.2014), keine Lücke nach Datenbeginn außer FI
+13.-16.12.2014; AT verwirft wie DE_LU 2 827 Sequenz-2-Serien. Abgleich mit `entsoe-py` 0.8.1 (je Zone 03/2016, 08/2022
+und 10/2025 = 15-min-Ära): centgenau identisch auf allen vollständigen Stunden.

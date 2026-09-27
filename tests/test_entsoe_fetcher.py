@@ -127,10 +127,14 @@ def test_task_spec_assignments(ticker: str, zone: str) -> None:
     assert pzm.zone_for_ticker(ticker) == zone
 
 
-def test_download_zones_are_the_five_task_zones() -> None:
-    assert pzm.DOWNLOAD_ZONES == ("DE_LU", "ES", "FR", "IT_NORD", "PT")
+def test_download_zones_cover_every_ticker_of_the_eur_sleeve() -> None:
+    assert pzm.DOWNLOAD_ZONES[:5] == ("DE_LU", "ES", "FR", "IT_NORD", "PT")  # step 1: the five task zones
+    assert pzm.DOWNLOAD_ZONES[5:] == ("AT", "BE", "FI", "IT_CSUD", "IT_SUD")  # step 2: the rest of the sleeve
     assert {pzm.resolve_zone(z).segments[-1].eic for z in pzm.DOWNLOAD_ZONES} == {
-        DE_LU, ES, "10YFR-RTE------C", "10Y1001A1001A73I", "10YPT-REN------W"}
+        DE_LU, ES, "10YFR-RTE------C", "10Y1001A1001A73I", "10YPT-REN------W", "10YAT-APG------L",
+        "10YBE----------2", "10YFI-1--------U", "10Y1001A1001A71M", "10Y1001A1001A788"}
+    assert set(pzm.required_zones()) == set(pzm.DOWNLOAD_ZONES)
+    assert all(pzm.zone_for_ticker(m.ticker) in pzm.DOWNLOAD_ZONES for m in EU_UTILITY_UNIVERSE)
 
 
 def test_eics_without_day_ahead_prices_are_never_used() -> None:
@@ -164,7 +168,7 @@ def test_aliases_are_explicit_and_unknown_zones_fail() -> None:
 def test_tickers_in_zone_and_required_zones() -> None:
     assert pzm.tickers_in_zone("DE_LU") == ("RWE.DE", "EOAN.DE")
     assert pzm.tickers_in_zone("ES", direct_exposure_only=True) == ("IBE.MC", "ELE.MC", "NTGY.MC", "EDPR.LS", "SLR.MC")
-    assert set(pzm.DOWNLOAD_ZONES) <= set(pzm.required_zones())
+    assert set(pzm.required_zones()) <= set(pzm.DOWNLOAD_ZONES)
     assert "BE" in pzm.required_zones() and "BE" not in pzm.required_zones(direct_exposure_only=True)
 
 

@@ -2405,6 +2405,2399 @@
       },
       "dropped_sequences_total": {},
       "periods_not_one_delivery_day_total": 0
+    },
+    "AT": {
+      "file": "AT_day_ahead_2014_2026.parquet",
+      "sha256": "d57a01df332115415f6ed7b71df068f4fa100afecf2d38e5751e8d02d97d8083",
+      "content_sha256": "b3fd87a4029ca21a4e845827cbf9df3f8a6baee389e08e8203426082726fc96e",
+      "stored_at_utc": "2026-09-27T11:54:13+00:00",
+      "libraries": {
+        "python": "3.12.14",
+        "pandas": "3.0.6",
+        "numpy": "2.5.3",
+        "pyarrow": "25.0.1",
+        "requests": "2.34.2"
+      },
+      "zone": "AT",
+      "name": "Österreich",
+      "segments": [
+        {
+          "eic": "10Y1001A1001A63L",
+          "label": "DE-AT-LU",
+          "start_utc": null,
+          "end_utc": "2018-09-30 22:00:00+00:00"
+        },
+        {
+          "eic": "10YAT-APG------L",
+          "label": "AT",
+          "start_utc": "2018-09-30 22:00:00+00:00",
+          "end_utc": null
+        }
+      ],
+      "first_delivery_day": "2014-01-01",
+      "last_delivery_day": "2026-09-25",
+      "batches": [
+        {
+          "segment": "DE-AT-LU",
+          "eic": "10Y1001A1001A63L",
+          "start_utc": "2013-12-31 23:00:00+00:00",
+          "end_utc": "2014-12-31 23:00:00+00:00",
+          "cache_file": "AT_10Y1001A1001A63L_201312312300_201412312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-27 11:51:18.716876268+00:00",
+          "raw_sha256": "2a7dc6285884008ab0c81d1580cabe0a031a0e3a8903a42950c58f2a91cc7100",
+          "mtus_outside_batch": 0,
+          "no_data": true,
+          "reason": "999: No matching data found for Data item ENERGY_PRICES [12.1.D] (10Y1001A1001A63L, 10Y1001A1001A63L) and interval 2013-12-31T23:00:00Z/2014-12-31T23:00:00Z."
+        },
+        {
+          "segment": "DE-AT-LU",
+          "eic": "10Y1001A1001A63L",
+          "start_utc": "2014-12-31 23:00:00+00:00",
+          "end_utc": "2015-12-31 23:00:00+00:00",
+          "cache_file": "AT_10Y1001A1001A63L_201412312300_201512312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-27 11:51:19.530896901+00:00",
+          "raw_sha256": "2ec7f6d9fd327819e70eaacbd31fe187bbd71c5e4ced9fede33653c1878912d0",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 361,
+          "n_accepted": 361,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 361
+          },
+          "periods_by_resolution_min": {
+            "60": 361
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 28,
+          "missing_positions": 0,
+          "n_mtu": 8664
+        },
+        {
+          "segment": "DE-AT-LU",
+          "eic": "10Y1001A1001A63L",
+          "start_utc": "2015-12-31 23:00:00+00:00",
+          "end_utc": "2016-12-31 23:00:00+00:00",
+          "cache_file": "AT_10Y1001A1001A63L_201512312300_201612312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-27 11:51:21.398175955+00:00",
+          "raw_sha256": "dc12fb24bfb148964e179071aae849841ff0e9d4dc3aa48bfbcd6cc52ac713d7",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 366,
+          "n_accepted": 366,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 366
+          },
+          "periods_by_resolution_min": {
+            "60": 366
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 44,
+          "missing_positions": 0,
+          "n_mtu": 8784
+        },
+        {
+          "segment": "DE-AT-LU",
+          "eic": "10Y1001A1001A63L",
+          "start_utc": "2016-12-31 23:00:00+00:00",
+          "end_utc": "2017-12-31 23:00:00+00:00",
+          "cache_file": "AT_10Y1001A1001A63L_201612312300_201712312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-27 11:51:23.051028728+00:00",
+          "raw_sha256": "e92a4b1f5176c47b243091f936de0e6315c5dff374a87111372d52179a32845b",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 52,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "DE-AT-LU",
+          "eic": "10Y1001A1001A63L",
+          "start_utc": "2017-12-31 23:00:00+00:00",
+          "end_utc": "2018-09-30 22:00:00+00:00",
+          "cache_file": "AT_10Y1001A1001A63L_201712312300_201809302200.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-27 11:51:23.426963568+00:00",
+          "raw_sha256": "658ec203ae1e500b03b4e8e790d775f1acc7543b06eafed2e26c386a65a2ce26",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 273,
+          "n_accepted": 273,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 273
+          },
+          "periods_by_resolution_min": {
+            "60": 273
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 28,
+          "missing_positions": 0,
+          "n_mtu": 6551
+        },
+        {
+          "segment": "AT",
+          "eic": "10YAT-APG------L",
+          "start_utc": "2018-09-30 22:00:00+00:00",
+          "end_utc": "2018-12-31 23:00:00+00:00",
+          "cache_file": "AT_10YAT-APG------L_201809302200_201812312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-27 11:51:24.200787067+00:00",
+          "raw_sha256": "59ad2e0145bc8c9ab3e26346853d077fe5d93e27f36f2b3aab9d4c9c9006cf39",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 94,
+          "n_accepted": 92,
+          "dropped_sequences": {
+            "2": 2
+          },
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 92
+          },
+          "periods_by_resolution_min": {
+            "60": 92
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 26,
+          "missing_positions": 0,
+          "n_mtu": 2209
+        },
+        {
+          "segment": "AT",
+          "eic": "10YAT-APG------L",
+          "start_utc": "2018-12-31 23:00:00+00:00",
+          "end_utc": "2019-12-31 23:00:00+00:00",
+          "cache_file": "AT_10YAT-APG------L_201812312300_201912312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-27 11:51:25.345954657+00:00",
+          "raw_sha256": "1cf30863a16997baea68814133f237756ddaa9e871e0315ca7adbed282dcfb0a",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 730,
+          "n_accepted": 365,
+          "dropped_sequences": {
+            "2": 365
+          },
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 74,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "AT",
+          "eic": "10YAT-APG------L",
+          "start_utc": "2019-12-31 23:00:00+00:00",
+          "end_utc": "2020-12-31 23:00:00+00:00",
+          "cache_file": "AT_10YAT-APG------L_201912312300_202012312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-27 11:51:26.552694321+00:00",
+          "raw_sha256": "20d3e69385c77731f5b48664ef6226954f646b62474184edffc07c5012c08280",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 732,
+          "n_accepted": 366,
+          "dropped_sequences": {
+            "2": 366
+          },
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 366
+          },
+          "periods_by_resolution_min": {
+            "60": 366
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 80,
+          "missing_positions": 0,
+          "n_mtu": 8784
+        },
+        {
+          "segment": "AT",
+          "eic": "10YAT-APG------L",
+          "start_utc": "2020-12-31 23:00:00+00:00",
+          "end_utc": "2021-12-31 23:00:00+00:00",
+          "cache_file": "AT_10YAT-APG------L_202012312300_202112312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-27 11:51:27.566748857+00:00",
+          "raw_sha256": "660dd3b9664767c5c08bfc39e942f67075fff8e9e8e6d12533ed5ff2592b4437",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 730,
+          "n_accepted": 365,
+          "dropped_sequences": {
+            "2": 365
+          },
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 62,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "AT",
+          "eic": "10YAT-APG------L",
+          "start_utc": "2021-12-31 23:00:00+00:00",
+          "end_utc": "2022-12-31 23:00:00+00:00",
+          "cache_file": "AT_10YAT-APG------L_202112312300_202212312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-27 11:51:28.709726810+00:00",
+          "raw_sha256": "f53536206055e7e9bec5b1c617c61e7eab653af2543c8c3ec19c9faf7b095281",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 730,
+          "n_accepted": 365,
+          "dropped_sequences": {
+            "2": 365
+          },
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 49,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "AT",
+          "eic": "10YAT-APG------L",
+          "start_utc": "2022-12-31 23:00:00+00:00",
+          "end_utc": "2023-12-31 23:00:00+00:00",
+          "cache_file": "AT_10YAT-APG------L_202212312300_202312312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-27 11:51:29.848575115+00:00",
+          "raw_sha256": "99625fe81aa5b1591c954697f4f5d6096e8ed10b3bc7398b3f6d929412f8f1af",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 730,
+          "n_accepted": 365,
+          "dropped_sequences": {
+            "2": 365
+          },
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 36,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "AT",
+          "eic": "10YAT-APG------L",
+          "start_utc": "2023-12-31 23:00:00+00:00",
+          "end_utc": "2024-12-31 23:00:00+00:00",
+          "cache_file": "AT_10YAT-APG------L_202312312300_202412312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-27 11:51:31.006157875+00:00",
+          "raw_sha256": "b19acafc7cc970a4080c5654bebdf5b62ead8eaae6d271874d54c59e7329d606",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 732,
+          "n_accepted": 366,
+          "dropped_sequences": {
+            "2": 366
+          },
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 366
+          },
+          "periods_by_resolution_min": {
+            "60": 366
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 53,
+          "missing_positions": 0,
+          "n_mtu": 8784
+        },
+        {
+          "segment": "AT",
+          "eic": "10YAT-APG------L",
+          "start_utc": "2024-12-31 23:00:00+00:00",
+          "end_utc": "2025-12-31 23:00:00+00:00",
+          "cache_file": "AT_10YAT-APG------L_202412312300_202512312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-27 11:51:33.403699636+00:00",
+          "raw_sha256": "657a78210088fb0d01b0c8cf93d832975c532fb93a9529ddda742317881067b9",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 730,
+          "n_accepted": 365,
+          "dropped_sequences": {
+            "2": 365
+          },
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 273,
+            "15": 92
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 134,
+          "missing_positions": 0,
+          "n_mtu": 15387
+        },
+        {
+          "segment": "AT",
+          "eic": "10YAT-APG------L",
+          "start_utc": "2025-12-31 23:00:00+00:00",
+          "end_utc": "2026-09-25 22:00:00+00:00",
+          "cache_file": "AT_10YAT-APG------L_202512312300_202609252200.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-27 11:51:34.662484646+00:00",
+          "raw_sha256": "654091a8f83aff938a19c5ad7ff8b1418f7e85958c34d3bf3414872545c7fc02",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 585,
+          "n_accepted": 317,
+          "dropped_sequences": {
+            "2": 268
+          },
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 317
+          },
+          "periods_by_resolution_min": {
+            "15": 317
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 360,
+          "missing_positions": 0,
+          "n_mtu": 30428
+        }
+      ],
+      "aggregation": {
+        "conflicting_mtus": 0,
+        "incomplete_hours": 0,
+        "resolution_mismatch_hours": 0,
+        "pre_golive_intrahour_variation_hours": 0,
+        "hours_by_resolution_min": {
+          "60": 94127,
+          "15": 8640
+        }
+      },
+      "build": {
+        "hours_outside_window": 0,
+        "hours_filled": 0
+      },
+      "validation": {
+        "rows": 111623,
+        "first_hour_utc": "2013-12-31 23:00:00+00:00",
+        "last_hour_utc": "2026-09-25 21:00:00+00:00",
+        "first_valid_utc": "2015-01-04 23:00:00+00:00",
+        "last_valid_utc": "2026-09-25 21:00:00+00:00",
+        "hours": {
+          "ok": 102767,
+          "ffill": 0,
+          "missing": 8856
+        },
+        "missing_after_first_valid": 0,
+        "delivery_days_with_missing_hours_after_first_valid": [],
+        "n_delivery_days_with_missing_hours_after_first_valid": 0,
+        "by_year_cet": {
+          "2014": {
+            "ok": 0,
+            "ffill": 0,
+            "missing": 8760
+          },
+          "2015": {
+            "ok": 8664,
+            "ffill": 0,
+            "missing": 96
+          },
+          "2016": {
+            "ok": 8784,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2017": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2018": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2019": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2020": {
+            "ok": 8784,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2021": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2022": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2023": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2024": {
+            "ok": 8784,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2025": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2026": {
+            "ok": 6431,
+            "ffill": 0,
+            "missing": 0
+          }
+        },
+        "hours_by_resolution_min": {
+          "15": 8640,
+          "60": 94127
+        },
+        "price_min": -500.0,
+        "price_max": 919.64,
+        "negative_hours": 1743,
+        "out_of_bounds_hours": 0,
+        "out_of_bounds_first": [],
+        "stale_runs_ge_24h": 0,
+        "longest_stale_run_h": 0,
+        "delivery_days_23h": 13,
+        "delivery_days_25h": 12,
+        "delivery_days_irregular": 0
+      },
+      "dropped_sequences_total": {
+        "2": 2827
+      },
+      "periods_not_one_delivery_day_total": 0
+    },
+    "BE": {
+      "file": "BE_day_ahead_2014_2026.parquet",
+      "sha256": "2e2f00ea4bf9ca1f56ca682a97cf6e44c8584e80db5517f0c3d8d63c3508540a",
+      "content_sha256": "78603c6222a7a23228281af81881be8e06ccb809f010c3e0964632ac9a570924",
+      "stored_at_utc": "2026-09-27T11:54:21+00:00",
+      "libraries": {
+        "python": "3.12.14",
+        "pandas": "3.0.6",
+        "numpy": "2.5.3",
+        "pyarrow": "25.0.1",
+        "requests": "2.34.2"
+      },
+      "zone": "BE",
+      "name": "Belgien",
+      "segments": [
+        {
+          "eic": "10YBE----------2",
+          "label": "BE",
+          "start_utc": null,
+          "end_utc": null
+        }
+      ],
+      "first_delivery_day": "2014-01-01",
+      "last_delivery_day": "2026-09-25",
+      "batches": [
+        {
+          "segment": "BE",
+          "eic": "10YBE----------2",
+          "start_utc": "2013-12-31 23:00:00+00:00",
+          "end_utc": "2014-12-31 23:00:00+00:00",
+          "cache_file": "BE_10YBE----------2_201312312300_201412312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-27 11:51:35.361173391+00:00",
+          "raw_sha256": "dedac007fde15414dcd58f878b5717e16372e24626436117d8b573bef885874e",
+          "mtus_outside_batch": 0,
+          "no_data": true,
+          "reason": "999: No matching data found for Data item ENERGY_PRICES [12.1.D] (10YBE----------2, 10YBE----------2) and interval 2013-12-31T23:00:00Z/2014-12-31T23:00:00Z."
+        },
+        {
+          "segment": "BE",
+          "eic": "10YBE----------2",
+          "start_utc": "2014-12-31 23:00:00+00:00",
+          "end_utc": "2015-12-31 23:00:00+00:00",
+          "cache_file": "BE_10YBE----------2_201412312300_201512312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-27 11:51:35.782595873+00:00",
+          "raw_sha256": "8ffcd9943fa0119ac890634f22e139109967a569fd15da8b73263911ab1718c9",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 361,
+          "n_accepted": 361,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 361
+          },
+          "periods_by_resolution_min": {
+            "60": 361
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 274,
+          "missing_positions": 0,
+          "n_mtu": 8664
+        },
+        {
+          "segment": "BE",
+          "eic": "10YBE----------2",
+          "start_utc": "2015-12-31 23:00:00+00:00",
+          "end_utc": "2016-12-31 23:00:00+00:00",
+          "cache_file": "BE_10YBE----------2_201512312300_201612312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-27 11:51:37.286966324+00:00",
+          "raw_sha256": "40464c3788b00b4ac4ada3f5ae43378c576d1f7c0fc1f500b043fdeb427f210f",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 366,
+          "n_accepted": 366,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 366
+          },
+          "periods_by_resolution_min": {
+            "60": 366
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 61,
+          "missing_positions": 0,
+          "n_mtu": 8784
+        },
+        {
+          "segment": "BE",
+          "eic": "10YBE----------2",
+          "start_utc": "2016-12-31 23:00:00+00:00",
+          "end_utc": "2017-12-31 23:00:00+00:00",
+          "cache_file": "BE_10YBE----------2_201612312300_201712312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:14.143190+00:00",
+          "raw_sha256": "00bce79e77374524e5c5bc3ec6d81a9a9fdb91c72914d2cba0f63717580713d0",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 106,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "BE",
+          "eic": "10YBE----------2",
+          "start_utc": "2017-12-31 23:00:00+00:00",
+          "end_utc": "2018-12-31 23:00:00+00:00",
+          "cache_file": "BE_10YBE----------2_201712312300_201812312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:14.749724+00:00",
+          "raw_sha256": "9173116cbab0348ed6ccfad512b3f9a6ba334b956cdfbed0abfaa2074afa7184",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 75,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "BE",
+          "eic": "10YBE----------2",
+          "start_utc": "2018-12-31 23:00:00+00:00",
+          "end_utc": "2019-12-31 23:00:00+00:00",
+          "cache_file": "BE_10YBE----------2_201812312300_201912312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:15.488109+00:00",
+          "raw_sha256": "3b1fe4d60f7e7060c2888f592466593e46c5df1b0805e786a50d9034dfb250ba",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 76,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "BE",
+          "eic": "10YBE----------2",
+          "start_utc": "2019-12-31 23:00:00+00:00",
+          "end_utc": "2020-12-31 23:00:00+00:00",
+          "cache_file": "BE_10YBE----------2_201912312300_202012312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:16.255283+00:00",
+          "raw_sha256": "17441f56b9311a02773d23ab818e950968b66db934b16a7987818f1ad1aa8932",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 366,
+          "n_accepted": 366,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 366
+          },
+          "periods_by_resolution_min": {
+            "60": 366
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 59,
+          "missing_positions": 0,
+          "n_mtu": 8784
+        },
+        {
+          "segment": "BE",
+          "eic": "10YBE----------2",
+          "start_utc": "2020-12-31 23:00:00+00:00",
+          "end_utc": "2021-12-31 23:00:00+00:00",
+          "cache_file": "BE_10YBE----------2_202012312300_202112312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:17.133024+00:00",
+          "raw_sha256": "589d40b3580647a352f1a50245a537458d87db7deb8471a935062bb8361ac58b",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 44,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "BE",
+          "eic": "10YBE----------2",
+          "start_utc": "2021-12-31 23:00:00+00:00",
+          "end_utc": "2022-12-31 23:00:00+00:00",
+          "cache_file": "BE_10YBE----------2_202112312300_202212312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:17.596572+00:00",
+          "raw_sha256": "658506aa6e2b79aa749ea8c780db0c8ae68374dde7351598bee36a3cd2c6ab2f",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 42,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "BE",
+          "eic": "10YBE----------2",
+          "start_utc": "2022-12-31 23:00:00+00:00",
+          "end_utc": "2023-12-31 23:00:00+00:00",
+          "cache_file": "BE_10YBE----------2_202212312300_202312312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:18.373673+00:00",
+          "raw_sha256": "71edf6de00f6300b419b390eb593af3111096b2e81d43aa1e46fd27e0f4d65a7",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 24,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "BE",
+          "eic": "10YBE----------2",
+          "start_utc": "2023-12-31 23:00:00+00:00",
+          "end_utc": "2024-12-31 23:00:00+00:00",
+          "cache_file": "BE_10YBE----------2_202312312300_202412312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:19.178921+00:00",
+          "raw_sha256": "b991f853e412d2bd84e5e9b5b65ee64fe79a2d00341c443286469ffe5e52b733",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 366,
+          "n_accepted": 366,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 366
+          },
+          "periods_by_resolution_min": {
+            "60": 366
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 30,
+          "missing_positions": 0,
+          "n_mtu": 8784
+        },
+        {
+          "segment": "BE",
+          "eic": "10YBE----------2",
+          "start_utc": "2024-12-31 23:00:00+00:00",
+          "end_utc": "2025-12-31 23:00:00+00:00",
+          "cache_file": "BE_10YBE----------2_202412312300_202512312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:19.737659+00:00",
+          "raw_sha256": "3e09c30de37e5c723d53566ed85c539e45525c6fb1fadd0fdc73bc0b26f02e2c",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 272,
+            "15": 93
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 127,
+          "missing_positions": 0,
+          "n_mtu": 15459
+        },
+        {
+          "segment": "BE",
+          "eic": "10YBE----------2",
+          "start_utc": "2025-12-31 23:00:00+00:00",
+          "end_utc": "2026-09-25 22:00:00+00:00",
+          "cache_file": "BE_10YBE----------2_202512312300_202609252200.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:20.910108+00:00",
+          "raw_sha256": "9919978654cb8d532fb93b2ad1e63f3087be6a96645c09d40e72dff9ff207e09",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 316,
+          "n_accepted": 316,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 316
+          },
+          "periods_by_resolution_min": {
+            "15": 316
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 295,
+          "missing_positions": 0,
+          "n_mtu": 30332
+        }
+      ],
+      "aggregation": {
+        "conflicting_mtus": 0,
+        "incomplete_hours": 0,
+        "resolution_mismatch_hours": 0,
+        "pre_golive_intrahour_variation_hours": 0,
+        "hours_by_resolution_min": {
+          "60": 94103,
+          "15": 8664
+        }
+      },
+      "build": {
+        "hours_outside_window": 0,
+        "hours_filled": 0
+      },
+      "validation": {
+        "rows": 111623,
+        "first_hour_utc": "2013-12-31 23:00:00+00:00",
+        "last_hour_utc": "2026-09-25 21:00:00+00:00",
+        "first_valid_utc": "2015-01-04 23:00:00+00:00",
+        "last_valid_utc": "2026-09-25 21:00:00+00:00",
+        "hours": {
+          "ok": 102767,
+          "ffill": 0,
+          "missing": 8856
+        },
+        "missing_after_first_valid": 0,
+        "delivery_days_with_missing_hours_after_first_valid": [],
+        "n_delivery_days_with_missing_hours_after_first_valid": 0,
+        "by_year_cet": {
+          "2014": {
+            "ok": 0,
+            "ffill": 0,
+            "missing": 8760
+          },
+          "2015": {
+            "ok": 8664,
+            "ffill": 0,
+            "missing": 96
+          },
+          "2016": {
+            "ok": 8784,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2017": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2018": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2019": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2020": {
+            "ok": 8784,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2021": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2022": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2023": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2024": {
+            "ok": 8784,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2025": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2026": {
+            "ok": 6431,
+            "ffill": 0,
+            "missing": 0
+          }
+        },
+        "hours_by_resolution_min": {
+          "15": 8664,
+          "60": 94103
+        },
+        "price_min": -500.0,
+        "price_max": 933.2825,
+        "negative_hours": 1937,
+        "out_of_bounds_hours": 0,
+        "out_of_bounds_first": [],
+        "stale_runs_ge_24h": 0,
+        "longest_stale_run_h": 0,
+        "delivery_days_23h": 13,
+        "delivery_days_25h": 12,
+        "delivery_days_irregular": 0
+      },
+      "dropped_sequences_total": {},
+      "periods_not_one_delivery_day_total": 0
+    },
+    "FI": {
+      "file": "FI_day_ahead_2014_2026.parquet",
+      "sha256": "d6b3d2de17705b1ee947f7d5ebbad842e7415b9b16933759f57a4ef37544d359",
+      "content_sha256": "0baa0358cdd9932968f9e2b66b2a5642ab2e631b13b57e7a899fa5edc61311ff",
+      "stored_at_utc": "2026-09-27T11:54:33+00:00",
+      "libraries": {
+        "python": "3.12.14",
+        "pandas": "3.0.6",
+        "numpy": "2.5.3",
+        "pyarrow": "25.0.1",
+        "requests": "2.34.2"
+      },
+      "zone": "FI",
+      "name": "Finnland",
+      "segments": [
+        {
+          "eic": "10YFI-1--------U",
+          "label": "FI",
+          "start_utc": null,
+          "end_utc": null
+        }
+      ],
+      "first_delivery_day": "2014-01-01",
+      "last_delivery_day": "2026-09-25",
+      "batches": [
+        {
+          "segment": "FI",
+          "eic": "10YFI-1--------U",
+          "start_utc": "2013-12-31 23:00:00+00:00",
+          "end_utc": "2014-12-31 23:00:00+00:00",
+          "cache_file": "FI_10YFI-1--------U_201312312300_201412312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:24.628788+00:00",
+          "raw_sha256": "101252e1c0bfdfa1f1f2eb4a0361106d1523313dd442e8c289ddf7db42df4aba",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 16,
+          "n_accepted": 16,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 16
+          },
+          "periods_by_resolution_min": {
+            "60": 16
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 5,
+          "missing_positions": 0,
+          "n_mtu": 384
+        },
+        {
+          "segment": "FI",
+          "eic": "10YFI-1--------U",
+          "start_utc": "2014-12-31 23:00:00+00:00",
+          "end_utc": "2015-12-31 23:00:00+00:00",
+          "cache_file": "FI_10YFI-1--------U_201412312300_201512312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:25.042947+00:00",
+          "raw_sha256": "28fc8d8710b002cd42bd26dcd42f96ad0f5b8f5043c8c71ef3e588f125b084e9",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 149,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "FI",
+          "eic": "10YFI-1--------U",
+          "start_utc": "2015-12-31 23:00:00+00:00",
+          "end_utc": "2016-12-31 23:00:00+00:00",
+          "cache_file": "FI_10YFI-1--------U_201512312300_201612312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:26.986718+00:00",
+          "raw_sha256": "928e1a3de14f967ab5a087d56a1bffa55b35726b4f202ed53c962ba1fe1fcc0b",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 366,
+          "n_accepted": 366,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 366
+          },
+          "periods_by_resolution_min": {
+            "60": 366
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 105,
+          "missing_positions": 0,
+          "n_mtu": 8784
+        },
+        {
+          "segment": "FI",
+          "eic": "10YFI-1--------U",
+          "start_utc": "2016-12-31 23:00:00+00:00",
+          "end_utc": "2017-12-31 23:00:00+00:00",
+          "cache_file": "FI_10YFI-1--------U_201612312300_201712312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:27.356994+00:00",
+          "raw_sha256": "7ac33b2637c78338d5e527dbabfd13d57a53bdeb045b14efd3a3d0aaa1f1924b",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 53,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "FI",
+          "eic": "10YFI-1--------U",
+          "start_utc": "2017-12-31 23:00:00+00:00",
+          "end_utc": "2018-12-31 23:00:00+00:00",
+          "cache_file": "FI_10YFI-1--------U_201712312300_201812312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:28.319776+00:00",
+          "raw_sha256": "5ebc59978bd2a86fda1e448e762d4ad7164654a60628d07a81b14a92afe5af69",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 53,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "FI",
+          "eic": "10YFI-1--------U",
+          "start_utc": "2018-12-31 23:00:00+00:00",
+          "end_utc": "2019-12-31 23:00:00+00:00",
+          "cache_file": "FI_10YFI-1--------U_201812312300_201912312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:28.702540+00:00",
+          "raw_sha256": "30d717c7958a1431d125a9b4372d0718af490b2075d1e8d5f592a33cacbced47",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 54,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "FI",
+          "eic": "10YFI-1--------U",
+          "start_utc": "2019-12-31 23:00:00+00:00",
+          "end_utc": "2020-12-31 23:00:00+00:00",
+          "cache_file": "FI_10YFI-1--------U_201912312300_202012312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:29.447556+00:00",
+          "raw_sha256": "227e15dcdd98e0717094481779bbac9780b6ef5ed80026a6496bb48d178f90a2",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 366,
+          "n_accepted": 366,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 366
+          },
+          "periods_by_resolution_min": {
+            "60": 366
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 54,
+          "missing_positions": 0,
+          "n_mtu": 8784
+        },
+        {
+          "segment": "FI",
+          "eic": "10YFI-1--------U",
+          "start_utc": "2020-12-31 23:00:00+00:00",
+          "end_utc": "2021-12-31 23:00:00+00:00",
+          "cache_file": "FI_10YFI-1--------U_202012312300_202112312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:30.251300+00:00",
+          "raw_sha256": "ab2f97096da72a3cbbc5d2c025f8459357273fa4e53c9d92dae481a7570f0332",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 30,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "FI",
+          "eic": "10YFI-1--------U",
+          "start_utc": "2021-12-31 23:00:00+00:00",
+          "end_utc": "2022-12-31 23:00:00+00:00",
+          "cache_file": "FI_10YFI-1--------U_202112312300_202212312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:30.799640+00:00",
+          "raw_sha256": "28f2ae42909cfcbd831229e5d025d18be2fbb648b13b296681452b529b252b27",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 55,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "FI",
+          "eic": "10YFI-1--------U",
+          "start_utc": "2022-12-31 23:00:00+00:00",
+          "end_utc": "2023-12-31 23:00:00+00:00",
+          "cache_file": "FI_10YFI-1--------U_202212312300_202312312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:31.213591+00:00",
+          "raw_sha256": "9e1f8d7cc9c349fdfd8ccc17205d121f9e1750c9609b96beaa2522c05ee8aa56",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 97,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "FI",
+          "eic": "10YFI-1--------U",
+          "start_utc": "2023-12-31 23:00:00+00:00",
+          "end_utc": "2024-12-31 23:00:00+00:00",
+          "cache_file": "FI_10YFI-1--------U_202312312300_202412312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:31.695242+00:00",
+          "raw_sha256": "690509a4bf41dbdad07a60b384a368a36fdebb8c352156247c0d3ae762e5fbde",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 366,
+          "n_accepted": 366,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 366
+          },
+          "periods_by_resolution_min": {
+            "60": 366
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 143,
+          "missing_positions": 0,
+          "n_mtu": 8784
+        },
+        {
+          "segment": "FI",
+          "eic": "10YFI-1--------U",
+          "start_utc": "2024-12-31 23:00:00+00:00",
+          "end_utc": "2025-12-31 23:00:00+00:00",
+          "cache_file": "FI_10YFI-1--------U_202412312300_202512312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:32.612543+00:00",
+          "raw_sha256": "661516d2704c7ea31343110804d0241753ce542bafec3319b6e240590ef4934f",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 273,
+            "15": 92
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 591,
+          "missing_positions": 0,
+          "n_mtu": 15387
+        },
+        {
+          "segment": "FI",
+          "eic": "10YFI-1--------U",
+          "start_utc": "2025-12-31 23:00:00+00:00",
+          "end_utc": "2026-09-25 22:00:00+00:00",
+          "cache_file": "FI_10YFI-1--------U_202512312300_202609252200.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:33.526590+00:00",
+          "raw_sha256": "e1706a640b070ccd65f96a5ea6a5a81fbb32555d9b7185780ac3646ec754ab4e",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 268,
+          "n_accepted": 268,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 268
+          },
+          "periods_by_resolution_min": {
+            "15": 268
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 721,
+          "missing_positions": 0,
+          "n_mtu": 25724
+        }
+      ],
+      "aggregation": {
+        "conflicting_mtus": 0,
+        "incomplete_hours": 0,
+        "resolution_mismatch_hours": 0,
+        "pre_golive_intrahour_variation_hours": 0,
+        "hours_by_resolution_min": {
+          "60": 94607,
+          "15": 8640
+        }
+      },
+      "build": {
+        "hours_outside_window": 0,
+        "hours_filled": 0
+      },
+      "validation": {
+        "rows": 111623,
+        "first_hour_utc": "2013-12-31 23:00:00+00:00",
+        "last_hour_utc": "2026-09-25 21:00:00+00:00",
+        "first_valid_utc": "2014-12-11 23:00:00+00:00",
+        "last_valid_utc": "2026-09-25 21:00:00+00:00",
+        "hours": {
+          "ok": 103247,
+          "ffill": 0,
+          "missing": 8376
+        },
+        "missing_after_first_valid": 96,
+        "delivery_days_with_missing_hours_after_first_valid": [
+          "2014-12-13",
+          "2014-12-14",
+          "2014-12-15",
+          "2014-12-16"
+        ],
+        "n_delivery_days_with_missing_hours_after_first_valid": 4,
+        "by_year_cet": {
+          "2014": {
+            "ok": 384,
+            "ffill": 0,
+            "missing": 8376
+          },
+          "2015": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2016": {
+            "ok": 8784,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2017": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2018": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2019": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2020": {
+            "ok": 8784,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2021": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2022": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2023": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2024": {
+            "ok": 8784,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2025": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2026": {
+            "ok": 6431,
+            "ffill": 0,
+            "missing": 0
+          }
+        },
+        "hours_by_resolution_min": {
+          "15": 8640,
+          "60": 94607
+        },
+        "price_min": -500.0,
+        "price_max": 1896.0,
+        "negative_hours": 1750,
+        "out_of_bounds_hours": 0,
+        "out_of_bounds_first": [],
+        "stale_runs_ge_24h": 0,
+        "longest_stale_run_h": 0,
+        "delivery_days_23h": 13,
+        "delivery_days_25h": 12,
+        "delivery_days_irregular": 0
+      },
+      "dropped_sequences_total": {},
+      "periods_not_one_delivery_day_total": 0
+    },
+    "IT_CSUD": {
+      "file": "IT_CSUD_day_ahead_2014_2026.parquet",
+      "sha256": "fc7d900eb900d946a3284b026f907fe76ab630af87ec1cdc5df073c83a5b22f9",
+      "content_sha256": "fe96b1ade58491eddcb942ef42d46fd31b3f6eeb2f3f2cf118cbf5b843696928",
+      "stored_at_utc": "2026-09-27T11:54:43+00:00",
+      "libraries": {
+        "python": "3.12.14",
+        "pandas": "3.0.6",
+        "numpy": "2.5.3",
+        "pyarrow": "25.0.1",
+        "requests": "2.34.2"
+      },
+      "zone": "IT_CSUD",
+      "name": "Italien Centro-Sud",
+      "segments": [
+        {
+          "eic": "10Y1001A1001A71M",
+          "label": "IT-Centre-South",
+          "start_utc": null,
+          "end_utc": null
+        }
+      ],
+      "first_delivery_day": "2014-01-01",
+      "last_delivery_day": "2026-09-25",
+      "batches": [
+        {
+          "segment": "IT-Centre-South",
+          "eic": "10Y1001A1001A71M",
+          "start_utc": "2013-12-31 23:00:00+00:00",
+          "end_utc": "2014-12-31 23:00:00+00:00",
+          "cache_file": "IT_CSUD_10Y1001A1001A71M_201312312300_201412312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:34.236167+00:00",
+          "raw_sha256": "5deaedf7b6f3d0614c518950c780991044e4e6d766ceb1d1ab9a725f0c6ae556",
+          "mtus_outside_batch": 0,
+          "no_data": true,
+          "reason": "999: No matching data found for Data item ENERGY_PRICES [12.1.D] (10Y1001A1001A71M, 10Y1001A1001A71M) and interval 2013-12-31T23:00:00Z/2014-12-31T23:00:00Z."
+        },
+        {
+          "segment": "IT-Centre-South",
+          "eic": "10Y1001A1001A71M",
+          "start_utc": "2014-12-31 23:00:00+00:00",
+          "end_utc": "2015-12-31 23:00:00+00:00",
+          "cache_file": "IT_CSUD_10Y1001A1001A71M_201412312300_201512312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:34.569614+00:00",
+          "raw_sha256": "15ce6aeac46af844b78b15bfe70667ec761e8308641bfc85a1c6cc3091ffade5",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 361,
+          "n_accepted": 361,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 361
+          },
+          "periods_by_resolution_min": {
+            "60": 361
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 282,
+          "missing_positions": 0,
+          "n_mtu": 8664
+        },
+        {
+          "segment": "IT-Centre-South",
+          "eic": "10Y1001A1001A71M",
+          "start_utc": "2015-12-31 23:00:00+00:00",
+          "end_utc": "2016-12-31 23:00:00+00:00",
+          "cache_file": "IT_CSUD_10Y1001A1001A71M_201512312300_201612312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:35.170396+00:00",
+          "raw_sha256": "67b8af418aadc6035527805d7577d2723f5e2778c85f76b18519fb2ea9c28b0f",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 366,
+          "n_accepted": 366,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 366
+          },
+          "periods_by_resolution_min": {
+            "60": 366
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 486,
+          "missing_positions": 0,
+          "n_mtu": 8784
+        },
+        {
+          "segment": "IT-Centre-South",
+          "eic": "10Y1001A1001A71M",
+          "start_utc": "2016-12-31 23:00:00+00:00",
+          "end_utc": "2017-12-31 23:00:00+00:00",
+          "cache_file": "IT_CSUD_10Y1001A1001A71M_201612312300_201712312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:36.012368+00:00",
+          "raw_sha256": "2fa76e184ff65fc0dbc58bb986214f0448c1499f7f5dbbfe9e1cc0731d52e6f7",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 597,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "IT-Centre-South",
+          "eic": "10Y1001A1001A71M",
+          "start_utc": "2017-12-31 23:00:00+00:00",
+          "end_utc": "2018-12-31 23:00:00+00:00",
+          "cache_file": "IT_CSUD_10Y1001A1001A71M_201712312300_201812312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:36.743394+00:00",
+          "raw_sha256": "8c1747d9d607a1e042aa0771959061516b84a01f04fbc91a0b048ab8831ff06d",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 596,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "IT-Centre-South",
+          "eic": "10Y1001A1001A71M",
+          "start_utc": "2018-12-31 23:00:00+00:00",
+          "end_utc": "2019-12-31 23:00:00+00:00",
+          "cache_file": "IT_CSUD_10Y1001A1001A71M_201812312300_201912312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:38.585908+00:00",
+          "raw_sha256": "b87cb4c2ca8264e260a51ab8c8f75f17b29905bcf67119d4f14ba0de97224992",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 492,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "IT-Centre-South",
+          "eic": "10Y1001A1001A71M",
+          "start_utc": "2019-12-31 23:00:00+00:00",
+          "end_utc": "2020-12-31 23:00:00+00:00",
+          "cache_file": "IT_CSUD_10Y1001A1001A71M_201912312300_202012312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:40.362058+00:00",
+          "raw_sha256": "1c24c9892ce9e166cf0dcbf657426ebfb48adff7c115d6fd839d186443962ac1",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 366,
+          "n_accepted": 366,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 366
+          },
+          "periods_by_resolution_min": {
+            "60": 366
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 428,
+          "missing_positions": 0,
+          "n_mtu": 8784
+        },
+        {
+          "segment": "IT-Centre-South",
+          "eic": "10Y1001A1001A71M",
+          "start_utc": "2020-12-31 23:00:00+00:00",
+          "end_utc": "2021-12-31 23:00:00+00:00",
+          "cache_file": "IT_CSUD_10Y1001A1001A71M_202012312300_202112312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:40.780071+00:00",
+          "raw_sha256": "a8a3ca416fdf07adc6f3a8003f7f70daa6468496ef4a8c5c2688a2827de2b36e",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 381,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "IT-Centre-South",
+          "eic": "10Y1001A1001A71M",
+          "start_utc": "2021-12-31 23:00:00+00:00",
+          "end_utc": "2022-12-31 23:00:00+00:00",
+          "cache_file": "IT_CSUD_10Y1001A1001A71M_202112312300_202212312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:41.218285+00:00",
+          "raw_sha256": "94b06cee6fdf025b9269afb2c33bab402f7c5466e14a99b78a03dfa15187bd9b",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 381,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "IT-Centre-South",
+          "eic": "10Y1001A1001A71M",
+          "start_utc": "2022-12-31 23:00:00+00:00",
+          "end_utc": "2023-12-31 23:00:00+00:00",
+          "cache_file": "IT_CSUD_10Y1001A1001A71M_202212312300_202312312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:41.603268+00:00",
+          "raw_sha256": "0a1fd1d65d0458fe7d54ffeb099eac03d7da516da6c31ad2a7633dcc2c30c684",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 322,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "IT-Centre-South",
+          "eic": "10Y1001A1001A71M",
+          "start_utc": "2023-12-31 23:00:00+00:00",
+          "end_utc": "2024-12-31 23:00:00+00:00",
+          "cache_file": "IT_CSUD_10Y1001A1001A71M_202312312300_202412312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:42.064913+00:00",
+          "raw_sha256": "d4890844a6b1fd1894e87da1f8f0f5d64a82f92bb6acd10bf0eb766fe27578b3",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 366,
+          "n_accepted": 366,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 366
+          },
+          "periods_by_resolution_min": {
+            "60": 366
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 307,
+          "missing_positions": 0,
+          "n_mtu": 8784
+        },
+        {
+          "segment": "IT-Centre-South",
+          "eic": "10Y1001A1001A71M",
+          "start_utc": "2024-12-31 23:00:00+00:00",
+          "end_utc": "2025-12-31 23:00:00+00:00",
+          "cache_file": "IT_CSUD_10Y1001A1001A71M_202412312300_202512312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:42.790110+00:00",
+          "raw_sha256": "bccc867ba837aad41e8c1f2af0fefe2a2139083f51582384bf961462dcd108ba",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "15": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 20952,
+          "missing_positions": 0,
+          "n_mtu": 35040
+        },
+        {
+          "segment": "IT-Centre-South",
+          "eic": "10Y1001A1001A71M",
+          "start_utc": "2025-12-31 23:00:00+00:00",
+          "end_utc": "2026-09-25 22:00:00+00:00",
+          "cache_file": "IT_CSUD_10Y1001A1001A71M_202512312300_202609252200.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:43.636647+00:00",
+          "raw_sha256": "55d50d014f3903faba6eb35e5031ebe417430731237355af754b7f3321dd6c4c",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 268,
+          "n_accepted": 268,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 268
+          },
+          "periods_by_resolution_min": {
+            "15": 268
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 2754,
+          "missing_positions": 0,
+          "n_mtu": 25724
+        }
+      ],
+      "aggregation": {
+        "conflicting_mtus": 0,
+        "incomplete_hours": 0,
+        "resolution_mismatch_hours": 0,
+        "pre_golive_intrahour_variation_hours": 0,
+        "hours_by_resolution_min": {
+          "60": 87576,
+          "15": 15191
+        }
+      },
+      "build": {
+        "hours_outside_window": 0,
+        "hours_filled": 0
+      },
+      "validation": {
+        "rows": 111623,
+        "first_hour_utc": "2013-12-31 23:00:00+00:00",
+        "last_hour_utc": "2026-09-25 21:00:00+00:00",
+        "first_valid_utc": "2015-01-04 23:00:00+00:00",
+        "last_valid_utc": "2026-09-25 21:00:00+00:00",
+        "hours": {
+          "ok": 102767,
+          "ffill": 0,
+          "missing": 8856
+        },
+        "missing_after_first_valid": 0,
+        "delivery_days_with_missing_hours_after_first_valid": [],
+        "n_delivery_days_with_missing_hours_after_first_valid": 0,
+        "by_year_cet": {
+          "2014": {
+            "ok": 0,
+            "ffill": 0,
+            "missing": 8760
+          },
+          "2015": {
+            "ok": 8664,
+            "ffill": 0,
+            "missing": 96
+          },
+          "2016": {
+            "ok": 8784,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2017": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2018": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2019": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2020": {
+            "ok": 8784,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2021": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2022": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2023": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2024": {
+            "ok": 8784,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2025": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2026": {
+            "ok": 6431,
+            "ffill": 0,
+            "missing": 0
+          }
+        },
+        "hours_by_resolution_min": {
+          "15": 15191,
+          "60": 87576
+        },
+        "price_min": 0.0,
+        "price_max": 870.0,
+        "negative_hours": 0,
+        "out_of_bounds_hours": 0,
+        "out_of_bounds_first": [],
+        "stale_runs_ge_24h": 0,
+        "longest_stale_run_h": 0,
+        "delivery_days_23h": 13,
+        "delivery_days_25h": 12,
+        "delivery_days_irregular": 0
+      },
+      "dropped_sequences_total": {},
+      "periods_not_one_delivery_day_total": 0
+    },
+    "IT_SUD": {
+      "file": "IT_SUD_day_ahead_2014_2026.parquet",
+      "sha256": "89d2ddbb6274bdb2788db47af27de908f2bb5a6a2202316aebad2dcbc7279890",
+      "content_sha256": "1612e6d6e3943d1c7ab0e7f73bc3ec8e2f654fc9ebf1d053bfb927fe413742e8",
+      "stored_at_utc": "2026-09-27T11:54:51+00:00",
+      "libraries": {
+        "python": "3.12.14",
+        "pandas": "3.0.6",
+        "numpy": "2.5.3",
+        "pyarrow": "25.0.1",
+        "requests": "2.34.2"
+      },
+      "zone": "IT_SUD",
+      "name": "Italien Sud",
+      "segments": [
+        {
+          "eic": "10Y1001A1001A788",
+          "label": "IT-South",
+          "start_utc": null,
+          "end_utc": null
+        }
+      ],
+      "first_delivery_day": "2014-01-01",
+      "last_delivery_day": "2026-09-25",
+      "batches": [
+        {
+          "segment": "IT-South",
+          "eic": "10Y1001A1001A788",
+          "start_utc": "2013-12-31 23:00:00+00:00",
+          "end_utc": "2014-12-31 23:00:00+00:00",
+          "cache_file": "IT_SUD_10Y1001A1001A788_201312312300_201412312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:44.361671+00:00",
+          "raw_sha256": "3d13ed0e1ec2c7e91ed0faaa35551b62b44449850afb5d570eeabd0d43285ad8",
+          "mtus_outside_batch": 0,
+          "no_data": true,
+          "reason": "999: No matching data found for Data item ENERGY_PRICES [12.1.D] (10Y1001A1001A788, 10Y1001A1001A788) and interval 2013-12-31T23:00:00Z/2014-12-31T23:00:00Z."
+        },
+        {
+          "segment": "IT-South",
+          "eic": "10Y1001A1001A788",
+          "start_utc": "2014-12-31 23:00:00+00:00",
+          "end_utc": "2015-12-31 23:00:00+00:00",
+          "cache_file": "IT_SUD_10Y1001A1001A788_201412312300_201512312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:44.681103+00:00",
+          "raw_sha256": "31b92503686f1e54969452ff85ff08296db8152ee3e60070ec8d2649cf0a3fa0",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 361,
+          "n_accepted": 361,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 361
+          },
+          "periods_by_resolution_min": {
+            "60": 361
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 345,
+          "missing_positions": 0,
+          "n_mtu": 8664
+        },
+        {
+          "segment": "IT-South",
+          "eic": "10Y1001A1001A788",
+          "start_utc": "2015-12-31 23:00:00+00:00",
+          "end_utc": "2016-12-31 23:00:00+00:00",
+          "cache_file": "IT_SUD_10Y1001A1001A788_201512312300_201612312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:45.077826+00:00",
+          "raw_sha256": "7856aeb2c3d3d1cf023e7de029e7ad2d12dfc5087c2cd40a6b24f4595f170683",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 366,
+          "n_accepted": 366,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 366
+          },
+          "periods_by_resolution_min": {
+            "60": 366
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 622,
+          "missing_positions": 0,
+          "n_mtu": 8784
+        },
+        {
+          "segment": "IT-South",
+          "eic": "10Y1001A1001A788",
+          "start_utc": "2016-12-31 23:00:00+00:00",
+          "end_utc": "2017-12-31 23:00:00+00:00",
+          "cache_file": "IT_SUD_10Y1001A1001A788_201612312300_201712312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:45.436724+00:00",
+          "raw_sha256": "d88453868caac22910fe17b38a3acc88f47223659a8e3399fc2631abdfe458ce",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 792,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "IT-South",
+          "eic": "10Y1001A1001A788",
+          "start_utc": "2017-12-31 23:00:00+00:00",
+          "end_utc": "2018-12-31 23:00:00+00:00",
+          "cache_file": "IT_SUD_10Y1001A1001A788_201712312300_201812312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:45.813890+00:00",
+          "raw_sha256": "2e22f4c261e2b860bb613a0ae9dd7b6937b9b35fb6cd6813daca8e6a67fc633c",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 663,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "IT-South",
+          "eic": "10Y1001A1001A788",
+          "start_utc": "2018-12-31 23:00:00+00:00",
+          "end_utc": "2019-12-31 23:00:00+00:00",
+          "cache_file": "IT_SUD_10Y1001A1001A788_201812312300_201912312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:46.188022+00:00",
+          "raw_sha256": "c3a7e8ed4653f8eefb60d4a555ad4495a49090ac0f6bf3e7d24f13a388565fe4",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 546,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "IT-South",
+          "eic": "10Y1001A1001A788",
+          "start_utc": "2019-12-31 23:00:00+00:00",
+          "end_utc": "2020-12-31 23:00:00+00:00",
+          "cache_file": "IT_SUD_10Y1001A1001A788_201912312300_202012312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:46.671672+00:00",
+          "raw_sha256": "603b0b1496212da43de3285a42cb2d180a24cba9b887be034e6251d858a4de7e",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 366,
+          "n_accepted": 366,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 366
+          },
+          "periods_by_resolution_min": {
+            "60": 366
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 493,
+          "missing_positions": 0,
+          "n_mtu": 8784
+        },
+        {
+          "segment": "IT-South",
+          "eic": "10Y1001A1001A788",
+          "start_utc": "2020-12-31 23:00:00+00:00",
+          "end_utc": "2021-12-31 23:00:00+00:00",
+          "cache_file": "IT_SUD_10Y1001A1001A788_202012312300_202112312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:47.086243+00:00",
+          "raw_sha256": "d848049fa7b8f8deb3058ed9c9ec8be2f54c7d75100436e7204d48f6f7db0a81",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 423,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "IT-South",
+          "eic": "10Y1001A1001A788",
+          "start_utc": "2021-12-31 23:00:00+00:00",
+          "end_utc": "2022-12-31 23:00:00+00:00",
+          "cache_file": "IT_SUD_10Y1001A1001A788_202112312300_202212312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:48.667345+00:00",
+          "raw_sha256": "d28003a2526d93d380bc3cf3dbf0b03b156e1aa08f3898b943bea192f58915f5",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 429,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "IT-South",
+          "eic": "10Y1001A1001A788",
+          "start_utc": "2022-12-31 23:00:00+00:00",
+          "end_utc": "2023-12-31 23:00:00+00:00",
+          "cache_file": "IT_SUD_10Y1001A1001A788_202212312300_202312312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:49.042025+00:00",
+          "raw_sha256": "3fcab9ac5af22bd763e0c673c19628662ca6f73aa07deabe223c6d26b7548726",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "60": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 347,
+          "missing_positions": 0,
+          "n_mtu": 8760
+        },
+        {
+          "segment": "IT-South",
+          "eic": "10Y1001A1001A788",
+          "start_utc": "2023-12-31 23:00:00+00:00",
+          "end_utc": "2024-12-31 23:00:00+00:00",
+          "cache_file": "IT_SUD_10Y1001A1001A788_202312312300_202412312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:49.517982+00:00",
+          "raw_sha256": "a6ba4394683dd0f7d53b71c9fb5edca9793ce6cb087d0ea876d9e6c3eb85852e",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 366,
+          "n_accepted": 366,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 366
+          },
+          "periods_by_resolution_min": {
+            "60": 366
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 318,
+          "missing_positions": 0,
+          "n_mtu": 8784
+        },
+        {
+          "segment": "IT-South",
+          "eic": "10Y1001A1001A788",
+          "start_utc": "2024-12-31 23:00:00+00:00",
+          "end_utc": "2025-12-31 23:00:00+00:00",
+          "cache_file": "IT_SUD_10Y1001A1001A788_202412312300_202512312300.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:50.263597+00:00",
+          "raw_sha256": "3721700b8ae2cc7d26ff612e01ff4a1612a3b555fce92a8be58bab7ee6cba4fb",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 365,
+          "n_accepted": 365,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 365
+          },
+          "periods_by_resolution_min": {
+            "15": 365
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 21237,
+          "missing_positions": 0,
+          "n_mtu": 35040
+        },
+        {
+          "segment": "IT-South",
+          "eic": "10Y1001A1001A788",
+          "start_utc": "2025-12-31 23:00:00+00:00",
+          "end_utc": "2026-09-25 22:00:00+00:00",
+          "cache_file": "IT_SUD_10Y1001A1001A788_202512312300_202609252200.xml.gz",
+          "origin": "api",
+          "retrieved_at_utc": "2026-09-27 11:54:51.084962+00:00",
+          "raw_sha256": "721808feff204d979432e0f56807f9e2a67b9dbb55de3ce028c18be86d35d919",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 268,
+          "n_accepted": 268,
+          "dropped_sequences": {},
+          "dropped_contract_types": {},
+          "curve_types": {
+            "A03": 268
+          },
+          "periods_by_resolution_min": {
+            "15": 268
+          },
+          "periods_not_one_delivery_day": 0,
+          "a03_repeated_positions": 3229,
+          "missing_positions": 0,
+          "n_mtu": 25724
+        }
+      ],
+      "aggregation": {
+        "conflicting_mtus": 0,
+        "incomplete_hours": 0,
+        "resolution_mismatch_hours": 0,
+        "pre_golive_intrahour_variation_hours": 0,
+        "hours_by_resolution_min": {
+          "60": 87576,
+          "15": 15191
+        }
+      },
+      "build": {
+        "hours_outside_window": 0,
+        "hours_filled": 0
+      },
+      "validation": {
+        "rows": 111623,
+        "first_hour_utc": "2013-12-31 23:00:00+00:00",
+        "last_hour_utc": "2026-09-25 21:00:00+00:00",
+        "first_valid_utc": "2015-01-04 23:00:00+00:00",
+        "last_valid_utc": "2026-09-25 21:00:00+00:00",
+        "hours": {
+          "ok": 102767,
+          "ffill": 0,
+          "missing": 8856
+        },
+        "missing_after_first_valid": 0,
+        "delivery_days_with_missing_hours_after_first_valid": [],
+        "n_delivery_days_with_missing_hours_after_first_valid": 0,
+        "by_year_cet": {
+          "2014": {
+            "ok": 0,
+            "ffill": 0,
+            "missing": 8760
+          },
+          "2015": {
+            "ok": 8664,
+            "ffill": 0,
+            "missing": 96
+          },
+          "2016": {
+            "ok": 8784,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2017": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2018": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2019": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2020": {
+            "ok": 8784,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2021": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2022": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2023": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2024": {
+            "ok": 8784,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2025": {
+            "ok": 8760,
+            "ffill": 0,
+            "missing": 0
+          },
+          "2026": {
+            "ok": 6431,
+            "ffill": 0,
+            "missing": 0
+          }
+        },
+        "hours_by_resolution_min": {
+          "15": 15191,
+          "60": 87576
+        },
+        "price_min": 0.0,
+        "price_max": 870.0,
+        "negative_hours": 0,
+        "out_of_bounds_hours": 0,
+        "out_of_bounds_first": [],
+        "stale_runs_ge_24h": 0,
+        "longest_stale_run_h": 0,
+        "delivery_days_23h": 13,
+        "delivery_days_25h": 12,
+        "delivery_days_irregular": 0
+      },
+      "dropped_sequences_total": {},
+      "periods_not_one_delivery_day_total": 0
     }
   },
   "source": {

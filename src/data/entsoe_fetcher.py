@@ -47,8 +47,8 @@ Schema (index ``timestamp_utc``: hour start, tz UTC, gap-free hourly)
 
 Usage::
 
-    python3 -m src.data.entsoe_fetcher                          # DE_LU ES FR IT_NORD PT, 2014-01-01 → 2026-09-25
-    python3 -m src.data.entsoe_fetcher --zones AT BE FI         # further zones of power_zone_mapping
+    python3 -m src.data.entsoe_fetcher                          # all 10 DOWNLOAD_ZONES, 2014-01-01 → 2026-09-25
+    python3 -m src.data.entsoe_fetcher --zones AT BE FI         # a subset of the registered zones
     python3 -m src.data.entsoe_fetcher --verify                 # checksums + schema of the stored files
 
     from src.data.entsoe_fetcher import load_power_prices

@@ -936,8 +936,8 @@ it; `data/dsr_trial_log.json` unchanged. Rebuilt from scratch - `src/legacy_fund
 `src/data_fetchers/cached_entsoe.py` are neither imported nor changed.
 
 ```bash
-docker compose --profile research run --rm bot-research python3 -m src.data.entsoe_fetcher            # DE_LU ES FR IT_NORD PT
-docker compose --profile research run --rm bot-research python3 -m src.data.entsoe_fetcher --zones AT BE FI IT_CSUD IT_SUD
+docker compose --profile research run --rm bot-research python3 -m src.data.entsoe_fetcher            # all 10 zones (DOWNLOAD_ZONES)
+docker compose --profile research run --rm bot-research python3 -m src.data.entsoe_fetcher --zones AT BE FI IT_CSUD IT_SUD  # subset
 docker compose --profile research run --rm bot-research python3 -m src.data.entsoe_fetcher --verify   # checksums + schema
 ```
 ```python
@@ -997,6 +997,16 @@ Coverage (delivery days 2014-01-01 → 2026-09-25 = 111 623 hours per zone; no h
 | FR | 10YFR-RTE------C | 2015-01-05 | 102 767 | 8 856 | 0 | 8 664 | −496.86 / 2 987.78 (2022-04-04) | 1 785 |
 | IT_NORD | 10Y1001A1001A73I | 2015-01-05 | 102 767 | 8 856 | 0 | 15 191 | 0.00 / 871.00 (2022-08-29) | 0 |
 | PT | 10YPT-REN------W | 2014-12-10 | 103 343 | 8 232 | 48 (2015-03-27, 2015-09-13: whole days not served) | 8 640 | −9.83 / 651.00 | 994 |
+| AT | …A63L → 10YAT-APG------L | 2015-01-05 | 102 767 | 8 856 | 0 | 8 640 | −500.00 (2023-07-02) / 919.64 (2022-08-29) | 1 743 |
+| BE | 10YBE----------2 | 2015-01-05 | 102 767 | 8 856 | 0 | 8 664 | −500.00 (2019-06-08) / 933.28 (2026-06-24) | 1 937 |
+| FI | 10YFI-1--------U | 2014-12-12 | 103 247 | 8 280 | 96 (2014-12-13 → 12-16, whole days not served) | 8 640 | −500.00 (2023-11-24) / 1 896.00 (2024-01-05) | 1 750 |
+| IT_CSUD | 10Y1001A1001A71M | 2015-01-05 | 102 767 | 8 856 | 0 | 15 191 | 0.00 / 870.00 (2022-08-27) | 0 |
+| IT_SUD | 10Y1001A1001A788 | 2015-01-05 | 102 767 | 8 856 | 0 | 15 191 | 0.00 / 870.00 (2022-08-27) | 0 |
+
+AT, BE, FI, IT_CSUD, IT_SUD downloaded 2026-09-27 (step 2, same code and cache rules; AT drops 2 827 sequence-2 series
+like DE_LU). Since then every ticker of the EUR sleeve has an active zone: `DOWNLOAD_ZONES` holds all 10 zones and
+`power_zone_mapping` refuses at import any assignment to a zone outside it. Cross-check against `entsoe-py` 0.8.1 for the
+five new zones (03/2016, 08/2022, 10/2025 = 15-min era): identical to the cent on every complete hour.
 
 Independent cross-check against `entsoe-py` 0.8.1 (its own parser, SDAC sequence 1): 20 zone-years (2015, 2018, 2022,
 2025 × 5 zones) - identical to the cent on every common hour. The only differences are the first hour of 31 December
@@ -1008,8 +1018,7 @@ zone per ticker of the EUR sleeve with an exposure category and a fit (`high` / 
 grid, no direct day-ahead exposure). Task spec: RWE.DE, EOAN.DE → DE_LU; IBE.MC, ELE.MC, NTGY.MC → ES; ENGI.PA → FR;
 ENEL.MI → IT_NORD; EDP.LS → PT. Further: A2A/IRE/HER → IT_NORD, ACE.MI → IT_CSUD (Lazio), ERG.MI → IT_SUD, EDPR.LS/SLR.MC
 → ES, VER.VI/EVN.VI → AT (DE-AT-LU until 2018-09-30), FORTUM.HE → FI, ELI.BR → BE; grids TRN/SRG/IG → IT_NORD,
-RED/ENG → ES, RENE → PT (all `reference`). AT, BE, FI, IT_CSUD and IT_SUD are registered but not in the default
-download. Primary zones only - multi-zone weights (Fortum FI/SE, EDPR ES/PT/US, ERG IT/abroad) are open.
+RED/ENG → ES, RENE → PT (all `reference`). AT, BE, FI, IT_CSUD and IT_SUD: downloaded in step 2 (table above). Primary zones only - multi-zone weights (Fortum FI/SE, EDPR ES/PT/US, ERG IT/abroad) are open.
 
 Limitations: `published_by_utc` is the regular deadline, not a measurement - partial decoupling days (second auctions,
 later publication) are not modelled; 2014 needs another source (exchange data) if ever required; the hourly mean hides
@@ -1030,7 +1039,7 @@ each fail the suite. Full suite 301 passed (Python 3.12.14, pandas 3.0.6, numpy 
 - Default CSS in research is the legacy equity proxy (comparability with trials #1/#2); `--css-source entsoe` gives live parity.
 - Live CSS carries no CO2 term (`co2_factor=0.35` but no CO2 series is passed) and uses TTF=F futures, not EGSI spot;
   one zone (DE-LU) for every pair. No historical fundamental data is persisted in the repo (docs/FUNDAMENTAL_AUDIT.md);
-  since 2026-09-27 the fundamental branch holds ENTSO-E day-ahead prices 2015-2026 for 5 zones as data (§4f) - no live
+  since 2026-09-27 the fundamental branch holds ENTSO-E day-ahead prices 2015-2026 for 10 zones as data (§4f) - no live
   or research path uses them yet.
 - β-mismatch (trials #1–#4): pairs are selected by Engle-Granger on price levels and t½ is measured on the
   log-OLS residual, but the traded series is A/B (β = 1). ln(A/B) = s_t + (β−1)·ln B carries an I(1) term

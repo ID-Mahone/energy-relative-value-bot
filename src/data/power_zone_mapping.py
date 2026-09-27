@@ -171,8 +171,10 @@ BIDDING_ZONES: Final[dict[str, BiddingZone]] = {
 # Explicit aliases (documented, never inferred): the task spec calls the Italian zone "IT" / "IT_NORTH".
 ZONE_ALIASES: Final[dict[str, str]] = {"IT": "IT_NORD", "IT_NORTH": "IT_NORD"}
 
-# Zones of the 2014-2026 download (task spec 2026-09-27); the other registered zones are fetched on request.
-DOWNLOAD_ZONES: Final[tuple[str, ...]] = ("DE_LU", "ES", "FR", "IT_NORD", "PT")
+# Zones of the 2014-2026 download. Step 1 (task spec 2026-09-27): the five task zones DE_LU ES FR IT_NORD PT;
+# step 2 (same day): AT BE FI IT_CSUD IT_SUD, so every ticker of the EUR sleeve has an active zone. The import-time
+# check below keeps it that way: a new assignment to an undownloaded zone fails at import.
+DOWNLOAD_ZONES: Final[tuple[str, ...]] = ("DE_LU", "ES", "FR", "IT_NORD", "PT", "AT", "BE", "FI", "IT_CSUD", "IT_SUD")
 
 EXPOSURE_INTEGRATED: Final[str] = "integrated"       # own generation + supply
 EXPOSURE_RENEWABLES: Final[str] = "renewables"       # merchant/contracted renewable generation
@@ -270,6 +272,9 @@ def _validate_registry() -> None:
             raise ValueError(f"ZONE_ALIASES: {alias} → {target} ungültig.")
     if not set(DOWNLOAD_ZONES) <= set(BIDDING_ZONES):
         raise ValueError("DOWNLOAD_ZONES enthält unbekannte Zonen.")
+    undownloaded = sorted({a.zone for a in POWER_ZONE_ASSIGNMENTS} - set(DOWNLOAD_ZONES))
+    if undownloaded:
+        raise ValueError(f"Ticker-Zonen ohne Download: {undownloaded} - DOWNLOAD_ZONES ergänzen.")
 
 
 _validate_registry()
