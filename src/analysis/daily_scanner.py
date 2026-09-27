@@ -68,7 +68,10 @@ Stage 6  Economic viability: target profit per trade
 Stage 7  Concentration: at most 2 selected pairs per ticker (greedy by p).
 
 Nothing here reads data after ``DEV_END``: the window is validated and the
-matrices are sliced before any statistic is computed.
+matrices are sliced before any statistic is computed. The only exception is an
+explicit ``HoldoutUnlock`` (#13), created solely by the registered holdout trial
+(``src.backtest.holdout_trial --confirm-trial``) for its annual refits; the CLI
+below never unlocks.
 
 Usage (research container)::
 
@@ -149,6 +152,19 @@ SCANNER_SPEC_V2_VERSION: Final[str] = ("daily-scanner-v2 (frozen 2026-09-26 for 
 
 class HoldoutAccessError(RuntimeError):
     """Raised when a scan window reaches into the holdout period."""
+
+
+@dataclass(frozen=True, slots=True)
+class HoldoutUnlock:
+    """Explicit, single-purpose permission to scan windows ending after ``DEV_END`` (rule change #13).
+
+    Only the registered holdout trial (``src.backtest.holdout_trial``) creates one, after ``--confirm-trial`` and
+    its pre-flight checks. Without it every scan stays locked to the dev window. ``until`` is the last date a window
+    may reach (the snapshot's holdout end); ``trial`` names the trial for the log.
+    """
+
+    until: pd.Timestamp
+    trial: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -310,22 +326,26 @@ class WindowData:
     first_live: pd.Series      # first live date up to the window end
 
 
-def validate_window(start: pd.Timestamp, end: pd.Timestamp) -> None:
+def validate_window(start: pd.Timestamp, end: pd.Timestamp, unlock: HoldoutUnlock | None = None) -> None:
     """Reject windows that are empty or reach into the holdout.
 
     Raises:
-        HoldoutAccessError: if ``end`` > DEV_END.
+        HoldoutAccessError: if ``end`` > DEV_END (without ``unlock``) or ``end`` > ``unlock.until``.
         ValueError: if ``start`` >= ``end``.
     """
-    if end > DEV_END:
+    if unlock is None and end > DEV_END:
         raise HoldoutAccessError(f"Fensterende {end.date()} liegt nach DEV_END {DEV_END.date()} (Holdout gesperrt).")
+    if unlock is not None and end > pd.Timestamp(unlock.until):
+        raise HoldoutAccessError(f"Fensterende {end.date()} liegt nach dem freigegebenen Holdout-Ende "
+                                 f"{pd.Timestamp(unlock.until).date()} ({unlock.trial}).")
     if start >= end:
         raise ValueError(f"Leeres Fenster {start.date()} → {end.date()}.")
 
 
-def window_data(snapshot: DailySnapshot, tickers: Sequence[str], start: pd.Timestamp, end: pd.Timestamp) -> WindowData:
-    """Slice the snapshot to [start, end] for the given tickers (holdout never enters)."""
-    validate_window(start, end)
+def window_data(snapshot: DailySnapshot, tickers: Sequence[str], start: pd.Timestamp, end: pd.Timestamp,
+                unlock: HoldoutUnlock | None = None) -> WindowData:
+    """Slice the snapshot to [start, end] for the given tickers (holdout never enters without ``unlock``)."""
+    validate_window(start, end, unlock)
     present = [t for t in tickers if t in snapshot.tickers]
     live_all = snapshot.live().reindex(columns=present).fillna(False).astype(bool)
     live_until_end = live_all.loc[live_all.index <= end]
@@ -541,11 +561,12 @@ def downstream_stage_without_fdr(row: dict[str, Any], rules: SelectionRules) -> 
 def scan_window(snapshot: DailySnapshot, start: pd.Timestamp, end: pd.Timestamp, *,
                 universe: Sequence[UniverseMember] = DAILY_RESEARCH_UNIVERSE,
                 rules: SelectionRules | None = None,
-                tax_model: TransactionTaxModel = DEFAULT_TAX_MODEL) -> ScanReport:
-    """Run stages 0-7 on one window of the dev period.
+                tax_model: TransactionTaxModel = DEFAULT_TAX_MODEL,
+                unlock: HoldoutUnlock | None = None) -> ScanReport:
+    """Run stages 0-7 on one window of the dev period (or, with ``unlock``, a holdout refit window).
 
     Raises:
-        HoldoutAccessError: if the window reaches into the holdout.
+        HoldoutAccessError: if the window reaches into the holdout (without ``unlock``) or past ``unlock.until``.
         ValueError: for an unknown ``rules.fdr_family``.
     """
     rules = rules or SelectionRules()
@@ -554,7 +575,7 @@ def scan_window(snapshot: DailySnapshot, start: pd.Timestamp, end: pd.Timestamp,
     if rules.calendar_family not in ("currency", "global"):
         raise ValueError(f"Unbekannte Kalender-Familie: {rules.calendar_family!r}")
     start, end = pd.Timestamp(start), pd.Timestamp(end)
-    data = window_data(snapshot, [m.ticker for m in universe], start, end)
+    data = window_data(snapshot, [m.ticker for m in universe], start, end, unlock)
     uni = ticker_eligibility(data, universe, start, rules)
     eligible_set = set(uni.loc[uni["eligible"], "ticker"])
     eligible = [m for m in universe if m.ticker in eligible_set]

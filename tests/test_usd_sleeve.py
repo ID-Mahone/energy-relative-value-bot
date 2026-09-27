@@ -24,8 +24,9 @@ from src.data.daily_fetcher import (
     save_snapshot,
 )
 from src.data.daily_universe import (
-    DAILY_RESEARCH_UNIVERSE, DAILY_RESEARCH_UNIVERSE_11, DEV_END, DEV_START, EU_UTILITY_UNIVERSE,
-    EXTENSION_CANDIDATES, GROUP_US, SLEEVES, UK_UTILITY_UNIVERSE, US_CANDIDATES_11, US_UTILITY_UNIVERSE,
+    DAILY_RESEARCH_UNIVERSE, DAILY_RESEARCH_UNIVERSE_11, DAILY_RESEARCH_UNIVERSE_12, DEV_END, DEV_START,
+    EU_UTILITY_UNIVERSE, EXTENSION_CANDIDATES, GROUP_US, SLEEVES, UK_UTILITY_UNIVERSE, US_CANDIDATES_11,
+    US_UTILITY_UNIVERSE,
     UniverseMember, currency_of, universe_tickers,
 )
 from src.data.universe_availability import DEFAULT_CANDIDATES
@@ -47,11 +48,14 @@ def test_us_sleeve_is_the_requested_subset_of_the_registered_candidates() -> Non
         assert (member.currency, member.quote_currency, member.group, member.country) == ("USD", "USD", GROUP_US, "US")
         assert member.traded_value_to_eur == pytest.approx(0.71)               # conservative stage-0 FX
     assert DAILY_RESEARCH_UNIVERSE_11 == EU_UTILITY_UNIVERSE + UK_UTILITY_UNIVERSE           # run 6
-    assert DAILY_RESEARCH_UNIVERSE == DAILY_RESEARCH_UNIVERSE_11 + US_UTILITY_UNIVERSE        # EUR/UK order kept
-    assert len(DAILY_RESEARCH_UNIVERSE) == 39 and universe_tickers()[-11:] == US_TICKERS
+    assert DAILY_RESEARCH_UNIVERSE_12 == DAILY_RESEARCH_UNIVERSE_11 + US_UTILITY_UNIVERSE     # run 7, order kept
+    assert len(DAILY_RESEARCH_UNIVERSE_12) == 39 and universe_tickers(DAILY_RESEARCH_UNIVERSE_12)[-11:] == US_TICKERS
+    assert DAILY_RESEARCH_UNIVERSE == EU_UTILITY_UNIVERSE                                     # #13: sleeve deactivated
     assert {c: len(members) for c, members in SLEEVES.items()} == {"EUR": 25, "GBP": 3, "USD": 11}
-    assert currency_of()["NEE"] == "USD" and currency_of()["NG.L"] == "GBP" and currency_of()["RED.MC"] == "EUR"
-    universe, candidates = universe_tickers(), [m.ticker for m in EXTENSION_CANDIDATES]
+    currency = currency_of(DAILY_RESEARCH_UNIVERSE_12)
+    assert currency["NEE"] == "USD" and currency["NG.L"] == "GBP" and currency["RED.MC"] == "EUR"
+    universe = universe_tickers(DAILY_RESEARCH_UNIVERSE_12)
+    candidates = [m.ticker for m in EXTENSION_CANDIDATES]
     assert len(set(universe + candidates)) == len(universe) + len(candidates)  # moved, not duplicated
     us_candidates = [m.ticker for m in EXTENSION_CANDIDATES if m.currency == "USD"]
     assert len(us_candidates) == 18 and set(us_candidates) | set(US_TICKERS) == set(US_CANDIDATES_11)
@@ -71,11 +75,11 @@ def test_us_names_carry_no_purchase_tax() -> None:
 
 def test_candidate_pairs_never_mix_the_usd_sleeve_with_eur_or_gbp() -> None:
     for within_group_only in (True, False):
-        pairs = candidate_pairs(list(DAILY_RESEARCH_UNIVERSE), within_group_only=within_group_only)
+        pairs = candidate_pairs(list(DAILY_RESEARCH_UNIVERSE_12), within_group_only=within_group_only)
         assert all(a.currency == b.currency for a, b in pairs)
         usd = [(a.ticker, b.ticker) for a, b in pairs if a.currency == "USD"]
         assert len(usd) == 55 and usd[0] == ("NEE", "SO")                      # one group, universe orientation
-    cross = candidate_pairs(list(DAILY_RESEARCH_UNIVERSE), within_group_only=False)
+    cross = candidate_pairs(list(DAILY_RESEARCH_UNIVERSE_12), within_group_only=False)
     assert sum(a.currency == "EUR" for a, _ in cross) == 300 and sum(a.currency == "GBP" for a, _ in cross) == 3
 
 

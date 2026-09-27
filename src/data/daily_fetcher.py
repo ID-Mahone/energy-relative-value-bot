@@ -42,7 +42,7 @@ Pipeline
 
 Usage (research container)::
 
-    python3 -m src.data.daily_fetcher                       # 2014-01-01 → today, 39 tickers (EUR + UK + US sleeve)
+    python3 -m src.data.daily_fetcher                       # 2014-01-01 → today, 25 EUR tickers (#13; run 7: 39)
     python3 -m src.data.daily_fetcher --out data/daily/2026-09-26
     python3 -m src.data.daily_fetcher --verify data/daily/2026-09-26
 """
@@ -69,7 +69,7 @@ import yfinance as yf
 
 from src.config import DATA_DIR
 from src.data.daily_universe import (
-    DAILY_RESEARCH_UNIVERSE, DOWNLOAD_START, EXTENSION_CANDIDATES, QUOTE_UNITS, universe_by_ticker, universe_tickers,
+    DAILY_RESEARCH_UNIVERSE, DOWNLOAD_START, QUOTE_UNITS, REGISTERED_MEMBERS, universe_by_ticker, universe_tickers,
 )
 
 try:  # yfinance >= 0.2.4x exposes a common exception base class
@@ -110,9 +110,10 @@ MAX_LISTED_EVENTS: Final[int] = 20
 
 HistoryFetcher = Callable[[str, str, "str | None"], pd.DataFrame]
 
-# Declared Yahoo quote unit per known ticker (research universe + extension candidates, #11).
+# Declared Yahoo quote unit per known ticker (every pre-registered name: research universe of #12 + extension
+# candidates; since #13 independent of the active default universe, so UK/US names keep their check).
 EXPECTED_QUOTE_CURRENCY: Final[dict[str, str]] = {
-    t: m.quote_currency for t, m in universe_by_ticker(DAILY_RESEARCH_UNIVERSE + EXTENSION_CANDIDATES).items()
+    t: m.quote_currency for t, m in universe_by_ticker(REGISTERED_MEMBERS).items()
 }
 
 

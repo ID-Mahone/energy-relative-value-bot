@@ -46,6 +46,8 @@ BH family) and are refused.
 Rule change #12: the default universe carries the USD sleeve (EUR + UK + US, BH family and
 stage-0 calendar per currency sleeve); ``run_diagnostics`` adds a per-sleeve table (pairs per
 fold and, with ``--simulate``, the simulated trade count N per sleeve - counts only).
+Rule change #13: the default universe is the EUR sleeve alone again (path A); the #12 universe is
+``DAILY_RESEARCH_UNIVERSE_12`` (pass it as ``universe`` to reproduce the #12 diagnostics).
 
 Every threshold chosen from this output is a rule change after looking at dev
 results and has to be logged in DOCUMENTATION.md §4d. Nothing here reads the holdout.

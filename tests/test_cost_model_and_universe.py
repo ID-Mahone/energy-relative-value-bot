@@ -17,8 +17,8 @@ from src.data.daily_fetcher import (
     build_snapshot, dividend_adjustment_factors, load_snapshot, normalize_history, save_snapshot,
 )
 from src.data.daily_universe import (
-    DAILY_RESEARCH_UNIVERSE, DEV_END, DEV_START, EU_UTILITY_UNIVERSE, EXTENSION_CANDIDATES, GROUP_UK,
-    UK_UTILITY_UNIVERSE, UniverseMember,
+    DAILY_RESEARCH_UNIVERSE, DAILY_RESEARCH_UNIVERSE_12, DEV_END, DEV_START, EU_UTILITY_UNIVERSE, EXTENSION_CANDIDATES,
+    GROUP_UK, UK_UTILITY_UNIVERSE, UniverseMember,
 )
 from src.data.universe_availability import AVAILABILITY_END_EXCLUSIVE, check_availability, summary_by_sleeve
 from src.features.ou_spread import OUParams
@@ -85,8 +85,8 @@ def test_tax_rule_validation() -> None:
 
 
 def test_registry_covers_every_spanish_and_uk_member_of_the_research_universe() -> None:
-    covered = DEFAULT_TAX_MODEL.taxed_tickers(m.ticker for m in DAILY_RESEARCH_UNIVERSE)
-    for member in DAILY_RESEARCH_UNIVERSE:
+    covered = DEFAULT_TAX_MODEL.taxed_tickers(m.ticker for m in DAILY_RESEARCH_UNIVERSE_12)
+    for member in DAILY_RESEARCH_UNIVERSE_12:
         expected = {"ES": ["ES_FTT"], "GB": ["UK_SDRT"]}.get(member.country, [])
         assert covered[member.ticker] == expected, member.ticker          # IT/FR FTT: documented gap (#11)
 
@@ -169,7 +169,7 @@ def test_uk_sleeve_is_separate_and_eur_sleeve_unchanged() -> None:
     assert all(m.currency == "GBP" and m.quote_currency == "GBp" and m.group == GROUP_UK for m in UK_UTILITY_UNIVERSE)
     assert len(EU_UTILITY_UNIVERSE) == 25 and all(m.currency == "EUR" for m in EU_UTILITY_UNIVERSE)
     assert DAILY_RESEARCH_UNIVERSE[:25] == EU_UTILITY_UNIVERSE           # order (pair orientation) preserved
-    tickers = [m.ticker for m in DAILY_RESEARCH_UNIVERSE + EXTENSION_CANDIDATES]
+    tickers = [m.ticker for m in DAILY_RESEARCH_UNIVERSE_12 + EXTENSION_CANDIDATES]
     assert len(tickers) == len(set(tickers))                             # candidates are not in the universe
     assert UK_UTILITY_UNIVERSE[0].traded_value_to_eur == pytest.approx(0.01 * 1.07)
     with pytest.raises(ValueError):

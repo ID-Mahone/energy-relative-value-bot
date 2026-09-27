@@ -9,16 +9,19 @@ Windows
 DEV      2014-01-01 → 2019-12-31  universe, selection rules, features, inner walk-forward
 HOLDOUT  2020-01-01 → today       touched exactly once per registered DSR trial
 
-Sleeves (rule changes #11 and #12, path B)
-------------------------------------------
+Sleeves (rule changes #11 and #12 = path B; #13 = path A)
+----------------------------------------------------------
 ``EU_UTILITY_UNIVERSE``    25 EUR names in 3 economic groups (runs 1-5b, unchanged).
 ``UK_UTILITY_UNIVERSE``    CNA.L, NG.L, SSE.L - one currency-homogeneous group
                            ``uk_utilities`` (GBP, Yahoo quotes in GBp = pence).
 ``US_UTILITY_UNIVERSE``    #12: NEE, SO, DUK, AEP, SRE, D, EXC, XEL, PEG, ED, WEC - one
                            currency-homogeneous group ``us_utilities`` (USD), 55 pairs.
-``DAILY_RESEARCH_UNIVERSE`` = EUR + UK + US sleeve (39 names); default of fetcher, scanner,
-                           diagnostics and inner walk-forward since #12. The #11 default
-                           (EUR + UK, inner WF run 6) is ``DAILY_RESEARCH_UNIVERSE_11``.
+``DAILY_RESEARCH_UNIVERSE`` #13 (path A, after inner WF run 7): the EUR sleeve alone
+                           (= ``EU_UTILITY_UNIVERSE``); default of fetcher, scanner,
+                           diagnostics, inner walk-forward and the holdout trial. The UK and
+                           US sleeves are deactivated, not deleted: the #12 default
+                           (EUR + UK + US, run 7) is ``DAILY_RESEARCH_UNIVERSE_12``, the #11
+                           default (EUR + UK, run 6) ``DAILY_RESEARCH_UNIVERSE_11``.
 Pairs never cross currencies (the spread ln P_A - β·ln P_B is only FX-free inside
 one currency); the scanner runs Benjamini-Hochberg (#11) and, since #12, the stage-0
 coverage calendar per currency sleeve, so adding a sleeve cannot change the
@@ -186,15 +189,25 @@ US_UTILITY_UNIVERSE: Final[tuple[UniverseMember, ...]] = (
     _us("WEC", "WEC Energy", "Integrys 06/2015 (vormals Wisconsin Energy)"),
 )
 
-# Default universe of the daily research path (EUR sleeve first: the order fixes pair orientation).
-# #11 (inner WF run 6): EUR + UK. #12: + US sleeve.
+# Research universes (EUR sleeve first: the order fixes pair orientation).
+# #11 (inner WF run 6): EUR + UK. #12 (inner WF run 7): + US sleeve.
 DAILY_RESEARCH_UNIVERSE_11: Final[tuple[UniverseMember, ...]] = EU_UTILITY_UNIVERSE + UK_UTILITY_UNIVERSE
-DAILY_RESEARCH_UNIVERSE: Final[tuple[UniverseMember, ...]] = DAILY_RESEARCH_UNIVERSE_11 + US_UTILITY_UNIVERSE
+DAILY_RESEARCH_UNIVERSE_12: Final[tuple[UniverseMember, ...]] = DAILY_RESEARCH_UNIVERSE_11 + US_UTILITY_UNIVERSE
 
-# Currency sleeves of the research universe (BH family and stage-0 calendar of the scanner).
+# Rule change #13 (2026-09-27, path A): inner WF run 7 (EUR + UK + US) failed G4 (Sharpe 0.28; USD sleeve 23 trades,
+# -646.07 EUR, win rate 39.1 %; EUR sleeve unchanged at 9 trades, +1 329.57 EUR). Stopping rule of #12 applied: no
+# further threshold or universe change on the dev window; path B abandoned. The default universe is the EUR sleeve
+# alone - the pre-registered path-A universe ("EUR universe as is", #11) and the universe of runs 1-5b. With a single
+# currency the per-sleeve BH family and stage-0 calendar coincide with the global ones, so run 5b reproduces exactly.
+DAILY_RESEARCH_UNIVERSE: Final[tuple[UniverseMember, ...]] = EU_UTILITY_UNIVERSE
+
+# Currency sleeves registered so far (BH family and stage-0 calendar of the scanner). A registry, not the active
+# universe: since #13 only the EUR sleeve is in ``DAILY_RESEARCH_UNIVERSE``; GBP/USD stay for reproductions of
+# runs 6/7 and for the fetcher's quote-unit check.
 SLEEVES: Final[dict[str, tuple[UniverseMember, ...]]] = {
     "EUR": EU_UTILITY_UNIVERSE, "GBP": UK_UTILITY_UNIVERSE, "USD": US_UTILITY_UNIVERSE,
 }
+ACTIVE_SLEEVES: Final[tuple[str, ...]] = ("EUR",)
 
 # Inclusion rule for extension candidates (stage-0 criteria of the frozen scanner, applied to 2014-2019 only).
 INCLUSION_RULE: Final[str] = (
@@ -211,8 +224,8 @@ GROUP_CANDIDATE_US: Final[str] = "candidate_us"
 # Availability check only - not in DAILY_RESEARCH_UNIVERSE. Fixed 2026-09-27 before the check was run.
 # EUR: listed continental utilities not yet in the EUR sleeve; UK: remaining listed UK utilities (water, Drax);
 # US: today's S&P 500 utilities without the post-2014 listings CEG (2022) and VST (2016) - survivorship as in §5.
-# #12: the 11 names of US_UTILITY_UNIVERSE moved into the research universe; the other 18 of US_CANDIDATES_11
-# stay candidates (the availability check of #11 covers UK sleeve + US sleeve + these candidates = 44 names).
+# #12: the 11 names of US_UTILITY_UNIVERSE moved into the research universe (deactivated again in #13, still not
+# candidates); the other 18 of US_CANDIDATES_11 stay candidates (the availability check of #11 covers UK sleeve + US sleeve + these candidates = 44 names).
 _US_SLEEVE_TICKERS: Final[frozenset[str]] = frozenset(m.ticker for m in US_UTILITY_UNIVERSE)
 EXTENSION_CANDIDATES: Final[tuple[UniverseMember, ...]] = (
     UniverseMember("VIE.PA", "Veolia", "FR", GROUP_CANDIDATE_EUR, note="Multi-Utility"),
@@ -230,6 +243,10 @@ EXTENSION_CANDIDATES: Final[tuple[UniverseMember, ...]] = (
     *(UniverseMember(t, t, "US", GROUP_CANDIDATE_US, currency="USD", quote_currency="USD")
       for t in US_CANDIDATES_11 if t not in _US_SLEEVE_TICKERS),
 )
+
+# Every name ever pre-registered (research universe of #12 + candidates): the fetcher checks Yahoo's quote unit and
+# assigns the currency-sleeve calendar for all of them, so a 39-name snapshot (run 7) is still verified after #13.
+REGISTERED_MEMBERS: Final[tuple[UniverseMember, ...]] = DAILY_RESEARCH_UNIVERSE_12 + EXTENSION_CANDIDATES
 
 
 def universe_tickers(universe: tuple[UniverseMember, ...] = DAILY_RESEARCH_UNIVERSE) -> list[str]:

@@ -53,6 +53,11 @@ Runs (dev window only, no holdout contact; protocol in DOCUMENTATION.md §4d)
     #12    USD sleeve (11 US utilities, own BH family and own stage-0 calendar per currency sleeve) in the
            default universe; fills stay pair-local (t+1 close of the pair's own market, US close ≈ 22:00 CET),
            the portfolio calendar is the union of all pairs' trading days. Per-sleeve trade table in the report.
+    run 7  #12 defaults on the EUR + UK + US snapshot (server, reported): 32 trades, Sharpe 0.28 → G4 ❌; USD sleeve
+           23 trades, -646.07 EUR, win rate 39.1 %; EUR sleeve as in run 5b (9 trades, +1 329.57 EUR, 88.9 %).
+           Reproducible with ``universe=DAILY_RESEARCH_UNIVERSE_12`` (rules = defaults).
+    #13    stopping rule of #12 applied, path B abandoned: default universe = EUR sleeve alone (path A, the universe of
+           runs 1-5b). No threshold, engine or gate changed. The holdout trial lives in ``holdout_trial.py``.
 
 Usage (research container)::
 
