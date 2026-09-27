@@ -252,7 +252,8 @@ class PortfolioEngine:
                 "price_dep_entry": book.close_dep[pos.entry_idx], "price_hedge_entry": book.close_hedge[pos.entry_idx],
                 "price_dep_exit": book.close_dep[idx], "price_hedge_exit": book.close_hedge[idx],
                 "gross_pnl": gross, "spread_cost": spread_cost, "commission": commission, "borrow_cost": borrow,
-                "transaction_tax": tax, "net_pnl": net, "net_return": net / size.gross_exposure if size.gross_exposure > 0 else float("nan"),
+                "transaction_tax": tax, "net_pnl": net,
+                "net_return": net / size.gross_exposure if size.gross_exposure > 0 else float("nan"),
                 "pair_key": book.schedule.pair_key, "schedule": book.schedule.label,
             })
             open_positions.remove(pos)
