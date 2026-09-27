@@ -38,7 +38,8 @@ src/
 │   ├── daily_fetcher.py           # yfinance 1d → split detection, exact total-return adjustment, quote-currency check,
 │   │                              # missing days vs. the currency-sleeve calendar (#12), Parquet + manifest
 │   └── universe_availability.py   # stage-0 availability check of candidates, 2014-2019 only, no price statistics (#11)
-├── analysis/cost_model.py         # purchase taxes (ES FTT, UK SDRT), date/ticker exact - stage 6 AND engines (#11)
+├── analysis/cost_model.py         # purchase taxes (ES/IT/FR FTT, UK SDRT), settlement-date/ticker exact -
+│                                  # stage 6 AND engines (#11; IT/FR since #14 = final cost lock before the holdout)
 ├── analysis/daily_scanner.py      # 7-stage pair scanner on log prices (Phase D2, dev window only, frozen spec v3.1,
 │                                  # #11: BH per currency sleeve, no cross-currency pairs, taxes in stage 6;
 │                                  # #12: stage-0 coverage calendar per currency sleeve)
@@ -194,6 +195,12 @@ docker compose --profile research run --rm bot-research python3 -m src.analysis.
   missing days against the same sleeve calendars (`calendar_sleeve` per ticker, `calendar.per_sleeve` in the
   manifest; the universe calendar `calendar` stays for the holdout length). Diagnostics and inner WF print a
   per-sleeve table (pairs per fold, trades; the diagnostics count only).
+- Since #14 (final cost lock, thresholds of v3.1 unchanged): stage 6 also prices the IT FTT on every `.MI` leg
+  (0.1 %; 0.2 % for settlements from 2026-01-01) and the FR FTT on every `.PA` leg (0.2 % until 2016, 0.3 % from
+  2017, 0.4 % for settlements from 2025-04-01), again only as enacted by the window end: a dev-window refit prices an
+  IT/FR pair at 0.1 % / 0.3 % per purchase leg, the holdout refit at 2024-12-31 at 0.1 % / 0.3 %, the one at
+  2025-12-31 at 0.2 % / 0.4 %. A rate step ends only once its successor is enacted (`until_announced`), so the old
+  rate never drops out of a horizon early. Pairs without a `.MI`/`.PA` leg are unchanged.
 - Rule change 2026-09-26 (after 0 pairs on real data, dev window only): liquidity 10 → 2 m EUR, EG max → min.
   `min` is anti-conservative (best of two correlated tests: ≈ 8 % instead of 5 % false positives under H0 in
   simulation); `min-bonferroni` (2·min p, ≈ 4 %) is the valid variant of "take the better direction".
@@ -215,8 +222,12 @@ docker compose --profile research run --rm bot-research python3 -m src.analysis.
   long leg at the entry fill and the short cover at the exit fill, each at the rate in force on its fill date
   (settlement-date accrual). ES FTT 0.2 % on NTGY.MC, ENG.MC, RED.MC, ELE.MC, IBE.MC, SLR.MC (FER.MC until
   2023-06-16) from trade date 2021-01-14 (in force 2021-01-16, T+2); UK SDRT 0.5 % on every `.L` ticker. The
-  portfolio book charges the entry tax with the entry costs (MtM) and the exit tax at the close. No tax applies
-  to an EUR pair in 2014-2019. Not modelled (open): IT FTT, FR FTT (see #11).
+  portfolio book charges the entry tax with the entry costs (MtM) and the exit tax at the close. Since #14 also
+  IT FTT on every `.MI` purchase (0.1 % on-exchange 2014-2025, 0.2 % from settlement 2026-01-01 = trade date
+  2025-12-30) and FR FTT on every `.PA` purchase (0.2 % until 2016, 0.3 % from settlement 2017-01-01, 0.4 % from
+  settlement 2025-04-01 = trade date 2025-03-28). In 2014-2019 only IT/FR legs are taxed; the Iberian core pairs
+  of runs 5b-7 are untaxed. Historical reproductions: `TAX_MODEL_11` (ES FTT, UK SDRT), pinned in
+  `INNER_WF_RUN4_ENGINE` / `INNER_WF_RUN5_ENGINE` / `INNER_WF_ENGINE_11` (runs 5b-7).
 
 ### 4c. Portfolio engine and inner walk-forward (Phase D4)
 - `PortfolioEngine` runs many `PairSchedule`s (pair model + synchronous price frame + entry window) with the
@@ -263,6 +274,7 @@ docker compose --profile research run --rm bot-research python3 -m src.backtest.
 | 11 | 2026-09-27 | #10: G5 universe restriction (2 pairs per fold, G5 needs 7); holdout path decision, before any holdout contact | **Path B, step 1 - no selection threshold of v3.1 changed.** (a) Cost model `src/analysis/cost_model.py`, used by scanner stage 6 *and* the D3/D4 engines: ES FTT 0.2 % on purchases of NTGY.MC, ENG.MC, RED.MC, ELE.MC, IBE.MC, SLR.MC (FER.MC until 2023-06-16) from 2021-01-16 (accrual at T+2 settlement → trade date ≥ 2021-01-14), UK SDRT 0.5 % on every `.L` purchase; long leg taxed at entry, short leg at the cover; stage 6: 1e4·(r_dep + β·r_hedge)/(1 + β) at the highest rate over (window end, +366 d], only taxes enacted by the window end; engines: trade column `transaction_tax`. (b) UK sleeve CNA.L, NG.L, SSE.L (group `uk_utilities`, GBP, quoted in GBp) → `DAILY_RESEARCH_UNIVERSE` (25 EUR + 3 UK) is the default of D1/D2/diagnostics/inner WF; stage-0 liquidity in EUR (GBp → GBP, static conservative FX 1.07 EUR/GBP, 0.71 EUR/USD); no cross-currency pairs; BH per currency sleeve (`fdr_family="currency"`, = one family for the EUR-only runs 1-5b). (c) Fetcher: Yahoo quote currency checked against the declared unit (mismatch = `error`), dividend yields < 0.1 % flagged. (d) `EXTENSION_CANDIDATES` (8 EUR, 4 UK, 29 US) + `INCLUSION_RULE` committed in c0e502b *before* the availability check (`universe_availability`: 2014-2019 only, stage-0 metrics only). Local run: 39/44 names pass stage 0 (all 7 UK and 29 US names, 3 of 8 EUR candidates) - see "Rule change #11" below. No EUR result 2017-2019 changes (no tax in force, same BH family); gates, spec v3.1 thresholds, entry 2.4, capital base unchanged; trial log N = 4 | c0e502b (results: docs commit after it) |
 | 12 | 2026-09-27 | inner WF run 6 (server, reported): UK sleeve (3 names = 3 candidate pairs) selects 0 pairs; EUR pairs as in run 5b (net +1 329.57 EUR, win rate 88.9 %) → G5 ❌ unchanged | **Path B, step 2 - USD sleeve; no selection threshold of v3.1 changed.** (a) `US_UTILITY_UNIVERSE` = NEE, SO, DUK, AEP, SRE, D, EXC, XEL, PEG, ED, WEC (user's choice of liquid XLU top holdings; a subset of the 29 US names registered in #11, all stage-0 eligible there), one group `us_utilities`, USD quotes, 55 within-sleeve pairs; `DAILY_RESEARCH_UNIVERSE` = 25 EUR + 3 UK + 11 US = 39 names is the default of D1/D2/diagnostics/inner WF (#11 default kept as `DAILY_RESEARCH_UNIVERSE_11`; run 6 reproducible with it and `INNER_WF_RUN6_RULES`). (b) BH q = 0.25 in three separate families (EUR, GBP, USD; mechanism of #11). (c) Stage-0 coverage against the currency-sleeve calendar (`calendar_family="currency"`; runs 1-6: universe calendar) - the stage-0 analogue of (b). (d) Fetcher missing-day check against the sleeve calendar. (e) Per-sleeve tables in diagnostics (count only) and inner WF. No US purchase tax (SEC/FINRA fees ≈ 0.2 bps of sales, not modelled). Gates, entry 2.4, capital base, cost model otherwise unchanged; trial log N = 4. Committed before the first scan of any US name | b5d23a8 (results: docs commit after it) |
 | 13 | 2026-09-27 | inner WF run 7 (server, reported): 32 trades, Sharpe 0.28 → G4 ❌; USD sleeve 23 trades, −646.07 EUR, win rate 39.1 %; EUR sleeve unchanged (9 trades, +1 329.57 EUR, win rate 88.9 %) | **Stopping rule of #12 applied: path B abandoned, path A (variant A1) fixed for the one holdout trial - no threshold, engine, cost-model or gate change.** (a) `DAILY_RESEARCH_UNIVERSE` = the EUR sleeve alone (`EU_UTILITY_UNIVERSE`, the universe of runs 1-5b, default of D1/D2/diagnostics/inner WF); UK and US sleeves deactivated, not deleted (`DAILY_RESEARCH_UNIVERSE_12` reproduces run 7, `_11` run 6; `SLEEVES` stays the registry, `ACTIVE_SLEEVES = ("EUR",)`; the fetcher checks the quote unit of every registered name via `REGISTERED_MEMBERS`). (b) Holdout trial `src/backtest/holdout_trial.py` (A1 as pre-registered in #11: annual refit v3.1, entry 2.4, 2020-01-01 → snapshot end, DSR ≥ 95 % with N from the log; pre-flight on metadata only, `--confirm-trial`, expected prior N = 4, single use, registration before any result is shown). (c) Scanner `HoldoutUnlock`: bounded permission for the holdout refit windows, created only by the trial. No dev-window run, no holdout contact; trial log N = 4 | 2534886 |
+| 14 | 2026-09-27 | open item 1 before `--confirm-trial` (#13): IT/FR FTT missing in the cost model, 10 of the 25 holdout names Italian or French | **Final cost lock before the holdout - no threshold, engine, universe or gate change.** `DEFAULT_TAX_MODEL` + IT FTT on every `.MI` purchase (0.1 % on-exchange 2014-2025, **0.2 % from 2026-01-01**, L. 199/2025) and FR FTT on every `.PA` purchase (0.2 % until 2016, 0.3 % from 2017-01-01, 0.4 % from 2025-04-01), dated at settlement (T+2: trade dates from 2025-12-30 / 2025-03-28 pay the new rate); stage 6 counts a rate step only once enacted (`until_announced`); engines charge the rate of each fill. Historical engines pinned to `TAX_MODEL_11` (runs 4/5; `INNER_WF_ENGINE_11` = runs 5b-7). Holdout: pre-flight FTT warning gone, rate schedule printed, report adds `trades_with_it_fr_leg`. Deviations from the task spec (IT doubling 2026, FR 0.2 % before 2017, settlement dating) see "Rule change #14". Dev window: Iberian core pairs untouched - local check N = 9 under both registries, trade frames bit-identical, all refit stage verdicts identical; tests 185 passed; trial log N = 4 | 0d157e2 |
 
 | Run | Scanner | Test space | Entry | Capital base | Trades | Ø net / trade | Result |
 |---|---|---|---|---|---|---|---|
@@ -354,12 +366,12 @@ the #10 grid (stages 3, 5, 6) bind no pair, so no admissible relaxation adds a t
   ≈ 10 EUR on EDP.LS/NTGY.MC (Spanish leg only) at 10 000 EUR gross, i.e. 7-14 % of the dev Ø net of 147.73 EUR
   per trade. Implement it date-aware (effective date), so the dev results 2017-2019 stay unchanged; the IT/FR
   FTTs (already in force in the dev window) are missing too but touch neither core pair. Fix before the trial.
-  → Done for Spain (and UK SDRT added) in #11; IT/FR still open (see #11).
+  → Done for Spain (and UK SDRT added) in #11; IT/FR done in #14.
 
 #### Holdout paths (decided in #11: path B; path B failed in run 7 → #13: path A, variant A1)
 Common to both: one registered holdout trial (`dsr_trial_log.json` N 4 → 5), spec v3.1, entry 2.4, capital base
 20 000 EUR, gates and DSR criterion (holdout Sharpe ≈ 1.09 for DSR ≥ 95 %, N = 5, T ≈ 1 700) unchanged, Spanish
-FTT in the cost model. The holdout is single-use: a second trial on 2020-2026 after the first has been seen is
+FTT in the cost model (IT/FR FTT added in #14). The holdout is single-use: a second trial on 2020-2026 after the first has been seen is
 contaminated for every pair the first one traded.
 
 **Path A - holdout trial on the focused 2-pair anchor (EUR universe as is).**
@@ -464,7 +476,7 @@ count as missing); (3) US close ≈ 22:00 CET (fills are pair-local t+1 closes; 
 union); (4) FX overlay: the engines book local returns on EUR notionals, i.e. an FX-hedged book without hedge
 cost; (5) IT FTT (0.1 % on-exchange since 2013-03, doubled from 2026) and FR FTT (0.3 % since 2017, 0.4 % since
 2025-04-01) - both in force in the dev window, so activating them changes reproductions of runs 1-4 and needs
-its own row; until then IT/FR pairs are under-costed. The hourly live engine (IBE.MC in `TOP_EU_TICKERS`) does
+its own row; until then IT/FR pairs are under-costed (→ done in #14). The hourly live engine (IBE.MC in `TOP_EU_TICKERS`) does
 not price the FTT either (outside the daily research path).
 
 Server check for #11 (dev window only, nothing touches the holdout):
@@ -692,8 +704,8 @@ Mutation-checked: an unbounded unlock, printing before registration and a disabl
 - Annual refit at year-end 2019 … 2025 on the expanding window 2014-01-01 → (Y−1)-12-31; trading year Y =
   2020 … 2026 (2026 until the snapshot's last date). Entries of fold Y only in Y; open positions run with their own
   model until exit; END_OF_DATA liquidation on the last date. Engine/portfolio = inner WF (`INNER_WF_ENGINE`, 20 000 EUR,
-  max 3 pairs by |Z|, max 2 per ticker, t+1 close fills, full cost matrix incl. ES FTT from 2021-01-14; stage 6 of
-  every refit prices the taxes enacted by its window end).
+  max 3 pairs by |Z|, max 2 per ticker, t+1 close fills, full cost matrix incl. ES FTT from 2021-01-14 and, since
+  #14, IT/FR FTT; stage 6 of every refit prices the taxes enacted by its window end).
 - Binding criterion: DSR ≥ 95 % on the net daily MtM returns, N = entries in `data/dsr_trial_log.json` incl. this
   trial (pre-registered 4 + 1 = 5), V[SR_n] = 1/(T−1) (the logged hourly trials ran on other data, their dispersion
   is not used). Hurdle at T = 1 700: Sharpe ≥ 1.09 (`required_sharpe` reproduces it; test). Informative: G5 ≥ 50
@@ -718,26 +730,110 @@ Open before `--confirm-trial` (decide, then run exactly once):
    before the trial (recommended; in the dev window it changes only reproductions with IT/FR pairs, i.e.
    EDP.LS/ENEL.MI in run 4); (b) accept the gap and read `trades_with_unmodelled_ftt_leg` in the report. The
    pre-flight prints the gap as a warning and does not block.
+   **→ Decided (a), implemented as rule change #14 (0d157e2) - see below.**
 2. **Snapshot:** use the server snapshot of run 7 (contains all 25 EUR names; the dev EUR result is known on it)
    rather than a new download - a new Yahoo vintage can move RED.MC/ENG.MC across the BH threshold (local vs.
    server). Reproduce first (dev window only, nothing saved): EUR-only default → `9 1329.57`.
 3. **Trial log:** run where `data/dsr_trial_log.json` holds the 4 registered trials (server); do not commit a log
    with fewer entries over it.
 
-Server procedure (after `git push origin refactor/decay-stop-risk-engine` from the Mac):
+Server procedure: superseded by rule change #14 below (same three steps; pytest 185 passed, step 1 also checks
+that the #11 and #14 cost registries give identical dev trades).
+
+#### Rule change #14 - final cost lock before the holdout (IT/FR FTT)
+Trigger: open item 1 before `--confirm-trial` (#13; research plan, open item 4). Decision: option (a) - model the Italian
+and French FTT date-exactly before the trial. Fixed before any holdout contact; no dev PnL was looked at for it (the
+local check below prints counts and identities only). Code 0d157e2.
+
+| Tax | Scope | Rate by settlement date | Legal basis (enacted) | Last trade date at the old rate (T+2) |
+|---|---|---|---|---|
+| IT FTT | every `.MI` purchase (Italian issuers), on-exchange rate | 0.12 % 2013 · 0.1 % 2014-01-01 → 2025-12-31 · **0.2 % from 2026-01-01** | L. 228/2012 art. 1 c. 491-500 (GU 2012-12-29) · L. 199/2025 = Legge di bilancio 2026, art. 1 c. 28-30 (GU 2025-12-30; OTC 0.2 → 0.4 %) | 2025-12-29 |
+| FR FTT | every `.PA` purchase (French issuers > 1 bn EUR) | 0.2 % 2012-08-01 → 2016-12-31 · 0.3 % 2017-01-01 → 2025-03-31 · **0.4 % from 2025-04-01** | art. 235 ter ZD CGI · LF 2017, loi 2016-1917 (JO 2016-12-30) · LF 2025, loi 2025-127 art. 98 (JO 2025-02-15) | 2016-12-28 · 2025-03-27 |
+
+**Deviations from the task specification (flagged - decide before `--confirm-trial`):**
+- IT: the task said 0.10 % "for the whole period". The Legge di bilancio 2026 doubled the on-exchange rate to 0.2 % for
+  transfers settled from 2026-01-01, so the date-exact model charges 0.2 % on `.MI` purchases in the ≈ 9 months of 2026
+  in the holdout, and the refit at 2025-12-31 prices it in stage 6. The literal spec (0.1 % throughout) would
+  under-cost those purchases by 10 bps per leg; it is one edit (drop `IT_FTT_2026` and the `until` of `IT_FTT`).
+- FR: the task said 0.30 % until 2025-03-31. Before 2017 the rate was 0.2 %; only train-window simulations touch it
+  (IS reference, the toxicity screen of diagnostics #10). Every trading fill of the dev folds 2017-2019 pays 0.3 %.
+- Dating: both taxes accrue at settlement (IT: data di regolamento; FR: règlement-livraison, BOFiP BOI-TCA-FIN-10-30
+  §50), as the ES FTT of #11. The calendar dates above are settlement dates; with T+2 the 0.4 % applies from trade date
+  2025-03-28 (Friday), the 0.2 % IT rate from trade date 2025-12-30. Stage 6 counts IT 2026 from the refit at
+  2025-12-31 (law published 2025-12-30) and FR 0.4 % from the refit at 2025-12-31 (the 2024-12-31 refit did not know it).
+
+Mechanics:
+- Stage 6: tax bps = 1e4·(r_dep + β·r_hedge)/(1 + β) at the highest rate over (window end, +366 d] among the laws enacted
+  by the window end. New `TransactionTaxRule.until_announced`: a rate step's end counts only once its successor is
+  enacted, so the old rate never drops out of a horizon early (without it a window ending 2025-12-29 would have priced
+  `.MI` at 0 for 2026: the end of the 0.1 % rule was known, the 0.2 % rule not yet).
+- Engines: the long leg at the entry fill and the short cover at the exit fill, each at the rate of its own settlement
+  date (a FR pair opened on 2025-03-26 and covered on 2025-04-01 pays 0.3 % at entry and 0.4 % at the cover - test).
+- Registries: `DEFAULT_TAX_MODEL` (#14) · `TAX_MODEL_11` (ES FTT, UK SDRT = #11-#13) · `NO_TAX_MODEL`.
+  `INNER_WF_RUN4_ENGINE` / `INNER_WF_RUN5_ENGINE` are pinned to `TAX_MODEL_11` (run 4 traded EDP.LS/ENEL.MI);
+  `INNER_WF_ENGINE_11` is the engine of runs 5b-7; runs 1/2 need `EngineConfig(z_entry=2.4 / 2.0, tax_model=TAX_MODEL_11)`.
+- Holdout trial: `HOLDOUT_ENGINE` (= `INNER_WF_ENGINE`) prices ES/IT/FR FTT. `unmodelled_ftt_tickers` now derives the gap
+  from the engine's tax model (members of a purchase-tax country ES/FR/GB/IT that no rule covers) - empty for the
+  25-name EUR sleeve, so the pre-flight warning is gone; the pre-flight prints the rate schedule ("Kaufsteuern (#14 …)");
+  the report keeps `trades_with_unmodelled_ftt_leg` (expected 0) and adds `trades_with_it_fr_leg` (the informative count
+  pre-registered in #13).
+- Economics per 10 000 EUR gross round trip: both legs `.MI` ≈ 10 EUR (2026: ≈ 20 EUR); ENGI.PA/ENEL.MI at β 0.8 ≈ 21 EUR
+  (2026: ≈ 31 EUR) - vs. the dev Ø net of 147.73 EUR per trade. Stage 6 multiplies costs by 3: an IT/IT pair needs 30 bps
+  (after the 2025-12-31 refit 60 bps) more target profit, a FR/FR pair 90 bps (120 bps).
+
+What #14 does not change: any v3.1 threshold, entry 2.4 / exit 0.5 / stop 3.8, time stop, exit frame, capital base
+20 000 EUR, portfolio limits, universe (EUR sleeve, 25 names), gates, DSR criterion, trial log (N = 4, no trial run).
+`SCANNER_SPEC_VERSION` carries "#14: IT/FR FTT in stage 6" (label only, `frozen_spec` unaffected).
+
+Dev window 2017-2019 - verification:
+- By construction: #14 touches only `.MI`/`.PA` names; for every other registered name the #14 and #11 registries give
+  the same rate on every date 2014-2026 (test). The Iberian core pairs of runs 5b-7 (EDP.LS/NTGY.MC, ENG.MC/RED.MC) have
+  no such leg.
+- Local check (snapshot 581badda1f33b9ab, EUR default, dev window only, nothing saved, no PnL printed): inner WF with
+  `INNER_WF_ENGINE` (#14) vs. `INNER_WF_ENGINE_11` (#11): **N = 9 under both, trade frames and daily equity
+  bit-identical**, transaction tax 0, no trade with an IT/FR leg; selected pairs per fold identical (2017 both core pairs,
+  2018 EDP.LS/NTGY.MC only - the known local Yahoo vintage, 2019 both). Stage verdicts of all 73 / 73 / 85 pairs of the
+  refits 2016 / 2017 / 2018 identical under both registries; every IT/FR pair fails at stage 1-4 (EG, BH, β band,
+  β stability) before stage 6 could bind.
+- Binding: the server reproduction on the run-7 snapshot must still print `9 1329.57` (step 1 below).
+
+Reproductions affected: anything with an IT/FR leg under the default registry (run 4: use the pinned engines).
+Diagnostics #10 (`scanner_diagnostics`, default engine `INNER_WF_ENGINE`): count-only N unchanged (taxes change no signal
+or fill); the train-only toxicity screen now charges IT/FR FTT on its 2014-2016 fills (the control pair EDP.LS/ENEL.MI was
+flagged on its hard-stop share, not on PnL). Scanner JSON reports list `tax_rules` = ES_FTT, FR_FTT, IT_FTT, UK_SDRT.
+
+Not modelled (residual, see §5): market-cap exemptions, intraday netting, OTC rates, Belgian TOB, FTT in the hourly
+live engine.
+
+Protocol reading: a cost-only change fixed in #13 as option (a) before any holdout contact. It can only lower the net of
+IT/FR trades, i.e. it makes the holdout test harder, never easier; no dev result it could have been tuned on changes.
+
+Test status of #14: 185 passed (143 existing, 6 of them adapted - registry coverage and `tax_rules` in
+test_cost_model_and_universe, default universe / pre-flight / end-to-end in test_holdout_trial, run-5 engine in
+test_inner_walk_forward; 42 new in `tests/test_it_fr_ftt.py`, synthetic data only) on Python 3.12.14 (uv venv outside
+the repository) with pandas 3.0.6, numpy 2.5.3, statsmodels 0.15.0, pyarrow 25.0.1. Mutation-checked: registry without
+IT/FR (39 fail), step ends known before the successor is enacted (3 fail), FR dated by trade instead of settlement (2 fail).
+
+Server procedure (after `git push origin refactor/decay-stop-risk-engine` from the Mac; replaces the #13 procedure):
 ```bash
 git pull && docker compose restart bot-dashboard bot-scheduler
-docker compose --profile research run --rm bot-research python3 -m pytest -q        # expected: 143 passed
-# 1) reproduction on the run-7 snapshot - dev window only, nothing saved (expected output: 9 1329.57)
+docker compose --profile research run --rm bot-research python3 -m pytest -q        # expected: 185 passed
+# 1) reproduction on the run-7 snapshot - dev window only, nothing saved
+#    expected output:  9 1329.57
+#                      9 1329.57 True     (#11 registry, trade frames identical)
 docker compose --profile research run --rm -T bot-research python3 - <<'EOF'
 from pathlib import Path
-from src.backtest.inner_walk_forward import run_inner_walk_forward
+from src.backtest.inner_walk_forward import INNER_WF_CAPITAL_EUR, INNER_WF_ENGINE_11, run_inner_walk_forward
 from src.data.daily_fetcher import load_snapshot
+from src.portfolio.portfolio_engine import PortfolioConfig
 snapshot = load_snapshot(Path("data/daily/<run-7 snapshot>"))
 r = run_inner_walk_forward(snapshot, include_is_reference=False)
+r11 = run_inner_walk_forward(snapshot, include_is_reference=False,
+                             portfolio=PortfolioConfig(initial_capital_eur=INNER_WF_CAPITAL_EUR, engine=INNER_WF_ENGINE_11))
 print(r.metrics["n_trades"], round(r.metrics["net_pnl_eur"], 2))
+print(r11.metrics["n_trades"], round(r11.metrics["net_pnl_eur"], 2), r.portfolio.trades.equals(r11.portfolio.trades))
 EOF
-# 2) pre-flight - metadata only (expected: "Pre-flight bestanden", exit code 6)
+# 2) pre-flight - metadata only (expected: "Pre-flight bestanden", exit code 6, no FTT warning, "Kaufsteuern (#14 …)")
 docker compose --profile research run --rm bot-research \
     python3 -m src.backtest.holdout_trial --snapshot data/daily/<run-7 snapshot>
 # 3) THE holdout trial 2020-2026 - exactly once; registers N = 5, prints the result only after registration
@@ -762,8 +858,10 @@ closes the EUR-only daily hypothesis - no second run on 2020-2026 with other set
 - Daily universe is today's constituents (survivorship bias documented in `daily_universe.py`). The US sleeve
   (#12) is chosen by 2026 index weights: look-ahead in the universe choice, PCG (Camp Fire / Chapter 11 2018-19)
   not included - its dev folds understate tail risk.
-- Holdout trial A1 (#13): the cost model has no IT/FR FTT; a holdout refit that selects an Italian or French pair
-  under-costs its trades (counted in the report). Open decision before `--confirm-trial`.
+- Purchase taxes (#11, #14): ES/IT/FR FTT and UK SDRT are priced date-exactly. Not modelled: the market-cap
+  exemptions (IT < 500 m EUR average cap, FR ≤ 1 bn EUR - no name of the EUR sleeve concerned; `.MI`/`.PA` are
+  suffix rules), intraday netting (one order per leg and day), OTC rates, the Belgian TOB (levied via the investor's
+  residence / intermediary, not the issuer - ELI.BR untaxed for this book); the hourly live engine prices no FTT.
 - Mixed EUR/US book (#12, deactivated in #13): Sharpe annualised with 252 periods on a union calendar of ≈ 260 days (≈ −1.5 %); FX-hedged
   without hedge cost (≲ 5 EUR per round trip); up to 4.5 h slot overlap when a US exit frees a slot for an EUR entry.
 - OU half-life is measured in bars; since script v3 the holding cap converts it to wall-clock hours
