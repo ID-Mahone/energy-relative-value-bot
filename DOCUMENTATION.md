@@ -32,8 +32,9 @@ src/
 │   ├── roll_spread_crosscheck.py / universe_scanner.py
 ├── risk/ (kill_switch, timing_guard) · monitoring/ (health, code_version) · notifications/ · cli/kill_cli.py
 ├── data/                          # DAILY research path (Phase D1)
-│   ├── daily_universe.py          # EUR sleeve (25, 3 groups) + UK sleeve (3) + US sleeve (11, #12) = DAILY_RESEARCH_UNIVERSE,
-│   │                              # SLEEVES, quote units/FX for stage 0, EXTENSION_CANDIDATES + INCLUSION_RULE, DEV/HOLDOUT
+│   ├── daily_universe.py          # EUR sleeve (25, 3 groups) = DAILY_RESEARCH_UNIVERSE since #13; UK (3) / US (11) sleeves
+│   │                              # deactivated (DAILY_RESEARCH_UNIVERSE_11/_12 = runs 6/7), SLEEVES registry, quote units/FX
+│   │                              # for stage 0, EXTENSION_CANDIDATES + INCLUSION_RULE, REGISTERED_MEMBERS, DEV/HOLDOUT
 │   ├── daily_fetcher.py           # yfinance 1d → split detection, exact total-return adjustment, quote-currency check,
 │   │                              # missing days vs. the currency-sleeve calendar (#12), Parquet + manifest
 │   └── universe_availability.py   # stage-0 availability check of candidates, 2014-2019 only, no price statistics (#11)
@@ -46,6 +47,7 @@ src/
 ├── signals/zscore_engine.py       # Phase D3: daily z-score signals, β-neutral sizing, costs, t+1 fills
 ├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
 ├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
+├── backtest/holdout_trial.py      # #13: registered holdout trial path A1 (EUR anchor) - pre-flight, --confirm-trial, single use
 └── features/ou_spread.py          # AR(1)/OU fit, native OU z-score, round-trip counter
 app.py                             # Dashboard (DuckDB ledger, trial registry, CSS analytics)
 ```
@@ -99,7 +101,7 @@ Pre-registered windows: DEV 2014-01-01 → 2019-12-31 (all design decisions), HO
 
 ```bash
 # D1: snapshot data/daily/<YYYY-MM-DD>/ (raw_ohlcv.parquet, adjusted_ohlcv.parquet, manifest.json);
-#     since #12 the default ticker list is DAILY_RESEARCH_UNIVERSE (25 EUR + 3 UK + 11 US = 39)
+#     default ticker list DAILY_RESEARCH_UNIVERSE: since #13 the 25 EUR names (#12: 25 EUR + 3 UK + 11 US = 39)
 docker compose --profile research run --rm bot-research python3 -m src.data.daily_fetcher
 # #11: stage-0 availability of the pre-registered candidates (downloads 2014-2019 only, prints no prices/returns)
 docker compose --profile research run --rm bot-research python3 -m src.data.universe_availability --save
@@ -260,6 +262,7 @@ docker compose --profile research run --rm bot-research python3 -m src.backtest.
 | 10 | 2026-09-27 | inner WF run 5 (server, reported): entry 2.1 turned EDP.LS/NTGY.MC from +800.49 EUR (run 4, entry 2.4, 100 % win rate) into −957 EUR net; comparison run 5b (v3.1, entry 2.4, reported): 9 trades on 2 pairs per fold, +1 329 EUR net, Sharpe ≈ 0.85-0.90 → G4 ✅, G5 ❌ (9 < 30 trades, ≈ 20 < 50 projected holdout trades) | **Daily entry `DAILY_Z_ENTRY` 2.1 → 2.4** (= live `Z_ENTRY` = runs 1/3/4; scanner stage 6 is priced at the traded entry again); scanner spec v3.1, capital base 20 000 EUR and gates **unchanged**; run 5 reproducible via `INNER_WF_RUN5_ENGINE`. **Diagnostics #10** (no scanner rule change): `scanner_diagnostics --spec v3.1` with a grid fixed in this commit before any real-data run (t½ ≤ 60 d · β (0.3, 2.5) · profit multiple 2.5 / 2.0 · combinations · control q 0.35 = v3), train-only trade projection, count-only inner-WF simulation at entry 2.4 and a train-only toxicity screen of newly admitted pairs (IS net ≤ 0 or ≥ 50 % hard stops). G5 arithmetic (data-free, at the reported 1.5 trades per pair-year, holdout 6.73 years): G5 needs ≥ 6.67 pairs per fold, i.e. 7 in every fold; 4 / 5 / 6 pairs → 18 / 22.5 / 27 expected trades → G5 ❌ unless the added pairs trade ≥ 2.5 / 2.0 / 1.67 times per year. **Server results (code 57500db; diagnostics tool of f5c4251, extended in #10):** no candidate variant admits an additional pair in any fold - every rejected pair fails at stage 2 (BH p > 0.25) or stage 4 (β drift 49-133 % vs. ±45 %), none only at stage 3, 5 or 6, so t½ ≤ 60 d, β (0.3, 2.5) and profit multiple 2.5 / 2.0 (alone or combined) are inert; with identical pair sets the count-only N is 9 in every candidate variant and the toxicity screen has no new pair to screen (control q 0.35: not reported here). The 18-ticker EUR universe (server count) yields exactly 2 core pairs, EDP.LS/NTGY.MC and ENG.MC/RED.MC. Run 5b confirmed with the #10 defaults: N = 9, net +1 329.57 EUR (+6.65 % on 20 000 EUR over 3 years), Sharpe ≈ 0.85-0.90 → G4 ✅, G5 ❌, G6 ✅. No grid threshold is adopted (none changes the pair set); G5 is out of reach in this universe → "G5 universe restriction" and "Holdout paths" below | 57500db (results: docs commit after it) |
 | 11 | 2026-09-27 | #10: G5 universe restriction (2 pairs per fold, G5 needs 7); holdout path decision, before any holdout contact | **Path B, step 1 - no selection threshold of v3.1 changed.** (a) Cost model `src/analysis/cost_model.py`, used by scanner stage 6 *and* the D3/D4 engines: ES FTT 0.2 % on purchases of NTGY.MC, ENG.MC, RED.MC, ELE.MC, IBE.MC, SLR.MC (FER.MC until 2023-06-16) from 2021-01-16 (accrual at T+2 settlement → trade date ≥ 2021-01-14), UK SDRT 0.5 % on every `.L` purchase; long leg taxed at entry, short leg at the cover; stage 6: 1e4·(r_dep + β·r_hedge)/(1 + β) at the highest rate over (window end, +366 d], only taxes enacted by the window end; engines: trade column `transaction_tax`. (b) UK sleeve CNA.L, NG.L, SSE.L (group `uk_utilities`, GBP, quoted in GBp) → `DAILY_RESEARCH_UNIVERSE` (25 EUR + 3 UK) is the default of D1/D2/diagnostics/inner WF; stage-0 liquidity in EUR (GBp → GBP, static conservative FX 1.07 EUR/GBP, 0.71 EUR/USD); no cross-currency pairs; BH per currency sleeve (`fdr_family="currency"`, = one family for the EUR-only runs 1-5b). (c) Fetcher: Yahoo quote currency checked against the declared unit (mismatch = `error`), dividend yields < 0.1 % flagged. (d) `EXTENSION_CANDIDATES` (8 EUR, 4 UK, 29 US) + `INCLUSION_RULE` committed in c0e502b *before* the availability check (`universe_availability`: 2014-2019 only, stage-0 metrics only). Local run: 39/44 names pass stage 0 (all 7 UK and 29 US names, 3 of 8 EUR candidates) - see "Rule change #11" below. No EUR result 2017-2019 changes (no tax in force, same BH family); gates, spec v3.1 thresholds, entry 2.4, capital base unchanged; trial log N = 4 | c0e502b (results: docs commit after it) |
 | 12 | 2026-09-27 | inner WF run 6 (server, reported): UK sleeve (3 names = 3 candidate pairs) selects 0 pairs; EUR pairs as in run 5b (net +1 329.57 EUR, win rate 88.9 %) → G5 ❌ unchanged | **Path B, step 2 - USD sleeve; no selection threshold of v3.1 changed.** (a) `US_UTILITY_UNIVERSE` = NEE, SO, DUK, AEP, SRE, D, EXC, XEL, PEG, ED, WEC (user's choice of liquid XLU top holdings; a subset of the 29 US names registered in #11, all stage-0 eligible there), one group `us_utilities`, USD quotes, 55 within-sleeve pairs; `DAILY_RESEARCH_UNIVERSE` = 25 EUR + 3 UK + 11 US = 39 names is the default of D1/D2/diagnostics/inner WF (#11 default kept as `DAILY_RESEARCH_UNIVERSE_11`; run 6 reproducible with it and `INNER_WF_RUN6_RULES`). (b) BH q = 0.25 in three separate families (EUR, GBP, USD; mechanism of #11). (c) Stage-0 coverage against the currency-sleeve calendar (`calendar_family="currency"`; runs 1-6: universe calendar) - the stage-0 analogue of (b). (d) Fetcher missing-day check against the sleeve calendar. (e) Per-sleeve tables in diagnostics (count only) and inner WF. No US purchase tax (SEC/FINRA fees ≈ 0.2 bps of sales, not modelled). Gates, entry 2.4, capital base, cost model otherwise unchanged; trial log N = 4. Committed before the first scan of any US name | b5d23a8 (results: docs commit after it) |
+| 13 | 2026-09-27 | inner WF run 7 (server, reported): 32 trades, Sharpe 0.28 → G4 ❌; USD sleeve 23 trades, −646.07 EUR, win rate 39.1 %; EUR sleeve unchanged (9 trades, +1 329.57 EUR, win rate 88.9 %) | **Stopping rule of #12 applied: path B abandoned, path A (variant A1) fixed for the one holdout trial - no threshold, engine, cost-model or gate change.** (a) `DAILY_RESEARCH_UNIVERSE` = the EUR sleeve alone (`EU_UTILITY_UNIVERSE`, the universe of runs 1-5b, default of D1/D2/diagnostics/inner WF); UK and US sleeves deactivated, not deleted (`DAILY_RESEARCH_UNIVERSE_12` reproduces run 7, `_11` run 6; `SLEEVES` stays the registry, `ACTIVE_SLEEVES = ("EUR",)`; the fetcher checks the quote unit of every registered name via `REGISTERED_MEMBERS`). (b) Holdout trial `src/backtest/holdout_trial.py` (A1 as pre-registered in #11: annual refit v3.1, entry 2.4, 2020-01-01 → snapshot end, DSR ≥ 95 % with N from the log; pre-flight on metadata only, `--confirm-trial`, expected prior N = 4, single use, registration before any result is shown). (c) Scanner `HoldoutUnlock`: bounded permission for the holdout refit windows, created only by the trial. No dev-window run, no holdout contact; trial log N = 4 | 2534886 |
 
 | Run | Scanner | Test space | Entry | Capital base | Trades | Ø net / trade | Result |
 |---|---|---|---|---|---|---|---|
@@ -270,6 +273,7 @@ docker compose --profile research run --rm bot-research python3 -m src.backtest.
 | 5 | v3.1 | within-group | 2.1 | 20 000 | n/r | n/r | EDP.LS/NTGY.MC −957 EUR net (run 4 at entry 2.4: +800.49 EUR, 100 % win rate) → entry back to 2.4 (#10) (reported; totals and report not archived here) |
 | 5b | v3.1 | within-group | 2.4 | 20 000 | 9 | +147.73 EUR (1 329.57 / 9) | 2 pairs per fold (EDP.LS/NTGY.MC, ENG.MC/RED.MC); net +1 329.57 EUR (+6.65 % on the base over 3 years, ≈ 2.2 % p.a.), Sharpe ≈ 0.85-0.90 → G4 ✅ (margin 0.05-0.10), G5 ❌ (9 < 30 trades ≈ 1.5 per pair-year; 20.2 < 50 projected holdout trades), G6 ✅; EDP.LS/NTGY.MC ≈ +800 EUR ≈ 60 % of net → plan check "no pair > 40 %" ❌ (informative). Confirmed on the server with the #10 defaults (57500db; count-only baseline = inner WF); report not archived here |
 | 6 | v3.1 + #11 | within-group, EUR + UK | 2.4 | 20 000 | 9 (EUR) | +147.73 EUR (EUR) | UK sleeve 0 pairs (3 names = 3 candidate pairs); EUR pairs as in 5b: net +1 329.57 EUR, win rate 88.9 % (= 8/9) → G5 ❌ unchanged (reported on the server; report not archived here) |
+| 7 | v3.1 + #12 | within-group, EUR + UK + US | 2.4 | 20 000 | 32 (EUR 9, GBP 0, USD 23) | +21.36 EUR (683.50 / 32); EUR +147.73, USD −28.09 | Sharpe 0.28 → **G4 ❌** (stopping rule of #12 → #13, path A). **EUR sleeve: 9 trades, +1 329.57 EUR, win rate 88.9 % (8/9)** - identical to 5b/6. **USD sleeve: 23 trades, −646.07 EUR, win rate 39.1 % (9/23).** GBP 0 pairs. Portfolio net +683.50 EUR (+3.42 % on the base over 3 years), win rate 53.1 % (17/32); G5 count criterion met (32 ≥ 30; 32/3 × 6.73 ≈ 72 ≥ 50 projected); G6 not reported. First PnL look at the USD sleeve, eighth look at EUR 2017-2019 (reported on the server; report not archived here) |
 
 Assessment: #4 was fixed before any result was seen. #5 and #6 were made after seeing results of the same
 validation window 2017-2019, so every further run is another look at it and a gate pass is weaker evidence than
@@ -352,7 +356,7 @@ the #10 grid (stages 3, 5, 6) bind no pair, so no admissible relaxation adds a t
   FTTs (already in force in the dev window) are missing too but touch neither core pair. Fix before the trial.
   → Done for Spain (and UK SDRT added) in #11; IT/FR still open (see #11).
 
-#### Holdout paths (decided in #11: path B; the holdout stays untouched until the extended design passes G4-G6)
+#### Holdout paths (decided in #11: path B; path B failed in run 7 → #13: path A, variant A1)
 Common to both: one registered holdout trial (`dsr_trial_log.json` N 4 → 5), spec v3.1, entry 2.4, capital base
 20 000 EUR, gates and DSR criterion (holdout Sharpe ≈ 1.09 for DSR ≥ 95 %, N = 5, T ≈ 1 700) unchanged, Spanish
 FTT in the cost model. The holdout is single-use: a second trial on 2020-2026 after the first has been seen is
@@ -634,6 +638,115 @@ Reading (no rule change chosen from this output):
   (`inner_walk_forward --save` on the server's new snapshot). Its N can differ from 32 by Yahoo revisions.
   Universe-choice bias (2026 weights, no PCG) applies to every run-7 number.
 
+#### Rule change #13 - path A after inner WF run 7 (holdout trial prepared, not run)
+Result of run 7 (server, #12 defaults on the 39-name snapshot, reported):
+
+| Sleeve | Trades | Net PnL | Ø net / trade | Win rate |
+|---|---|---|---|---|
+| EUR (EDP.LS/NTGY.MC, ENG.MC/RED.MC) | 9 | **+1 329.57 EUR** | +147.73 EUR | 88.9 % (8/9) |
+| USD (11 US utilities) | 23 | **−646.07 EUR** | −28.09 EUR | 39.1 % (9/23) |
+| GBP | 0 | – | – | – |
+| Portfolio | 32 | +683.50 EUR (+3.42 % on 20 000 EUR, 3 years) | +21.36 EUR | 53.1 % (17/32) |
+
+Portfolio Sharpe 0.28 → G4 ❌ (> 0.8 needed). The USD sleeve closed the count gap of G5 (32 ≥ 30) and moved the failure
+from breadth (G5) to quality (G4). The EUR rows equal runs 5b/6 to the cent - the per-sleeve BH family and stage-0
+calendar of #11/#12 kept the EUR selection isolated, as designed.
+
+Decision (stopping rule proposed in #12 before run 7, applied now): no further threshold or universe change on
+2017-2019. Path B is abandoned; the single-use holdout is evaluated once on path A, variant A1 (pre-registered in #11).
+
+Reading (senior-quant view, recorded before any holdout contact):
+- The USD sleeve was the only first-look test of the frozen spec v3.1 (v3.1 was shaped on the EUR folds over eight
+  looks). On names it had not been tuned on, it selected pairs (BH p 0.05-0.24) that lost after costs: −28.09 EUR
+  per trade, 39.1 % winners. That is evidence against the selection method itself, not only against US utilities;
+  the EUR +1 329.57 EUR rests on two Iberian pairs, 9 trades and the eighth look at the same window. The prior for
+  path A is lower after run 7 than before it.
+- Dropping the USD sleeve after its loss adds no degree of freedom: path A ("EUR universe as is", A1) was defined in
+  #11 and the stopping rule in #12, both before run 7, and the EUR sleeve is the universe of runs 1-5b. What it
+  cannot undo: the EUR dev result is known and was tuned on. The holdout is the first clean test.
+- Power (unchanged since #11): ≈ 20 expected trades; even at the optimistic dev Sharpe 0.85-0.90,
+  P(holdout Sharpe ≥ 1.09) ≈ 30-34 %. G5 is recorded ❌ (knowingly underpowered), not waived. A DSR fail cannot
+  separate "no edge" from "too few trades" - by pre-registration it closes the EUR-only daily hypothesis anyway.
+- Fragile anchor: on the local snapshot (581badda1f33b9ab) RED.MC/ENG.MC misses fold 2018 at stage 2 (BH p 0.352);
+  its selection sits near the BH threshold and moves with Yahoo revisions. A1 refits every year and may lose it.
+
+What #13 changes (code 2534886):
+- `DAILY_RESEARCH_UNIVERSE = EU_UTILITY_UNIVERSE` (25 names). UK/US sleeves stay defined but inactive:
+  `DAILY_RESEARCH_UNIVERSE_12` (EUR + UK + US, run 7 with default rules), `DAILY_RESEARCH_UNIVERSE_11` (+ `INNER_WF_RUN6_RULES`,
+  run 6), `SLEEVES` registry, `ACTIVE_SLEEVES = ("EUR",)`. `REGISTERED_MEMBERS` (#12 universe + candidates) feeds the
+  fetcher's quote-unit and sleeve-calendar check, so a 39-name snapshot stays verifiable. Fetcher default: 25 tickers.
+- `HoldoutUnlock(until, trial)` in `daily_scanner`: `validate_window` / `window_data` / `scan_window` accept it and
+  then allow windows up to `until`; without it everything stays locked at DEV_END (the scanner CLI never unlocks).
+- `src/backtest/holdout_trial.py` - the trial (below).
+
+What #13 does not change: any v3.1 threshold, entry 2.4 / exit 0.5 / stop 3.8, time stop 2·t½, frozen exit frame,
+capital base 20 000 EUR, portfolio limits (3 pairs, 2 per ticker), cost model (ES FTT, UK SDRT; IT/FR still open),
+gates, DSR criterion, trial log (N = 4). On any snapshot the EUR-only default reproduces the EUR sleeve of runs 6/7
+exactly (per-sleeve BH family and stage-0 calendar); on the server snapshots of 5b-7 that is 9 trades, +1 329.57 EUR.
+Tests: 143 passed (134 existing, 4 of them switched to the `DAILY_RESEARCH_UNIVERSE_12` constant; 9 new in
+`tests/test_holdout_trial.py`, synthetic data only - no test reads a real snapshot).
+Mutation-checked: an unbounded unlock, printing before registration and a disabled trial-count check each fail a test.
+
+**Holdout trial A1 (`src/backtest/holdout_trial.py`) - specification as pre-registered:**
+- Universe `HOLDOUT_UNIVERSE` = `EU_UTILITY_UNIVERSE` (pinned, independent of later defaults), within-group, spec v3.1.
+- Annual refit at year-end 2019 … 2025 on the expanding window 2014-01-01 → (Y−1)-12-31; trading year Y =
+  2020 … 2026 (2026 until the snapshot's last date). Entries of fold Y only in Y; open positions run with their own
+  model until exit; END_OF_DATA liquidation on the last date. Engine/portfolio = inner WF (`INNER_WF_ENGINE`, 20 000 EUR,
+  max 3 pairs by |Z|, max 2 per ticker, t+1 close fills, full cost matrix incl. ES FTT from 2021-01-14; stage 6 of
+  every refit prices the taxes enacted by its window end).
+- Binding criterion: DSR ≥ 95 % on the net daily MtM returns, N = entries in `data/dsr_trial_log.json` incl. this
+  trial (pre-registered 4 + 1 = 5), V[SR_n] = 1/(T−1) (the logged hourly trials ran on other data, their dispersion
+  is not used). Hurdle at T = 1 700: Sharpe ≥ 1.09 (`required_sharpe` reproduces it; test). Informative: G5 ≥ 50
+  holdout trades, G6 MaxDD < 15 %, PSR (N = 1), trades with an IT/FR leg.
+- Fail-safes: without `--confirm-trial` only the pre-flight runs (exit 6) - snapshot integrity, all 25 tickers
+  present, holdout ≥ 1 year, spec/engine frozen, trial-log count = `--expected-prior-trials` (default 4), holdout not
+  consumed; it reads snapshot metadata only, never a holdout price (test: price accessors raise). Single use: a logged
+  entry with `metrics.protocol = "daily-holdout-A1-eur-anchor"` or an existing `holdout_trial_A1.json` blocks every
+  further run (exit 8). Order: simulate → `register_trial` → save report → print; if registration fails, nothing is
+  shown (exit 5). Exit codes: 0 DSR ≥ 95 % · 1 DSR < 95 % · 3 snapshot · 4 spec · 5 trial log · 6 pre-flight only ·
+  7 trial count ≠ expected · 8 consumed.
+- Local pre-flight on the local snapshot 2026-09-27 (metadata only): window 2020-01-01 → 2026-09-25 (6.73 years,
+  T ≈ 1 697, hurdle 1.09), refits 2019 … 2025, 25/25 tickers present - and **refused with exit 7**: the repository
+  copy of the trial log holds 2 entries, not the 4 registered on the server. The trial can only run on the server.
+
+Open before `--confirm-trial` (decide, then run exactly once):
+1. **IT/FR FTT** (research plan, open item 4: "own row before the holdout"). A1 refits on the whole EUR sleeve; 10 of
+   its 25 names are Italian or French (ENGI.PA, ENEL.MI, A2A.MI, IRE.MI, ACE.MI, HER.MI, TRN.MI, SRG.MI, IG.MI,
+   ERG.MI). v3.1 never selected such a pair in the dev folds, but a holdout refit may, and its trades would be
+   under-costed (IT 0.1 % on purchases, doubled from 2026; FR 0.3 %, 0.4 % since 2025-04-01 - ≈ 10-30 EUR per
+   10 000 EUR round trip vs. the dev Ø net of 147.73 EUR). Options: (a) model both date-exactly as rule change #14
+   before the trial (recommended; in the dev window it changes only reproductions with IT/FR pairs, i.e.
+   EDP.LS/ENEL.MI in run 4); (b) accept the gap and read `trades_with_unmodelled_ftt_leg` in the report. The
+   pre-flight prints the gap as a warning and does not block.
+2. **Snapshot:** use the server snapshot of run 7 (contains all 25 EUR names; the dev EUR result is known on it)
+   rather than a new download - a new Yahoo vintage can move RED.MC/ENG.MC across the BH threshold (local vs.
+   server). Reproduce first (dev window only, nothing saved): EUR-only default → `9 1329.57`.
+3. **Trial log:** run where `data/dsr_trial_log.json` holds the 4 registered trials (server); do not commit a log
+   with fewer entries over it.
+
+Server procedure (after `git push origin refactor/decay-stop-risk-engine` from the Mac):
+```bash
+git pull && docker compose restart bot-dashboard bot-scheduler
+docker compose --profile research run --rm bot-research python3 -m pytest -q        # expected: 143 passed
+# 1) reproduction on the run-7 snapshot - dev window only, nothing saved (expected output: 9 1329.57)
+docker compose --profile research run --rm -T bot-research python3 - <<'EOF'
+from pathlib import Path
+from src.backtest.inner_walk_forward import run_inner_walk_forward
+from src.data.daily_fetcher import load_snapshot
+snapshot = load_snapshot(Path("data/daily/<run-7 snapshot>"))
+r = run_inner_walk_forward(snapshot, include_is_reference=False)
+print(r.metrics["n_trades"], round(r.metrics["net_pnl_eur"], 2))
+EOF
+# 2) pre-flight - metadata only (expected: "Pre-flight bestanden", exit code 6)
+docker compose --profile research run --rm bot-research \
+    python3 -m src.backtest.holdout_trial --snapshot data/daily/<run-7 snapshot>
+# 3) THE holdout trial 2020-2026 - exactly once; registers N = 5, prints the result only after registration
+docker compose --profile research run --rm bot-research \
+    python3 -m src.backtest.holdout_trial --snapshot data/daily/<run-7 snapshot> --confirm-trial
+```
+After step 3: commit the server's `data/dsr_trial_log.json` (N = 5) and archive `holdout_trial_A1.json`; a DSR fail
+closes the EUR-only daily hypothesis - no second run on 2020-2026 with other settings.
+
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
   Trials #1/#2 ran on the unaligned grid: every VER.VI pair mixed prices ~55 min apart and its
@@ -649,7 +762,9 @@ Reading (no rule change chosen from this output):
 - Daily universe is today's constituents (survivorship bias documented in `daily_universe.py`). The US sleeve
   (#12) is chosen by 2026 index weights: look-ahead in the universe choice, PCG (Camp Fire / Chapter 11 2018-19)
   not included - its dev folds understate tail risk.
-- Mixed EUR/US book: Sharpe annualised with 252 periods on a union calendar of ≈ 260 days (≈ −1.5 %); FX-hedged
+- Holdout trial A1 (#13): the cost model has no IT/FR FTT; a holdout refit that selects an Italian or French pair
+  under-costs its trades (counted in the report). Open decision before `--confirm-trial`.
+- Mixed EUR/US book (#12, deactivated in #13): Sharpe annualised with 252 periods on a union calendar of ≈ 260 days (≈ −1.5 %); FX-hedged
   without hedge cost (≲ 5 EUR per round trip); up to 4.5 h slot overlap when a US exit frees a slot for an EUR entry.
 - OU half-life is measured in bars; since script v3 the holding cap converts it to wall-clock hours
   (H = 2.5 · t½_bars · mean h/bar). Trials #2/#3 used the bars value as hours (cap ≈ 0.7–1.4 t½).
