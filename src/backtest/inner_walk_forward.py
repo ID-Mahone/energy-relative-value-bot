@@ -58,6 +58,11 @@ Runs (dev window only, no holdout contact; protocol in DOCUMENTATION.md §4d)
            Reproducible with ``universe=DAILY_RESEARCH_UNIVERSE_12`` (rules = defaults).
     #13    stopping rule of #12 applied, path B abandoned: default universe = EUR sleeve alone (path A, the universe of
            runs 1-5b). No threshold, engine or gate changed. The holdout trial lives in ``holdout_trial.py``.
+    #14    final cost lock before the holdout: IT FTT (0.1 %, 0.2 % from 2026) and FR FTT (0.2 %, 0.3 % from 2017,
+           0.4 % from 2025-04-01) join ``DEFAULT_TAX_MODEL`` (stage 6 and booked costs of ``INNER_WF_ENGINE``). Runs
+           5b-7 selected no pair with an IT/FR leg, so their results are unchanged; ``INNER_WF_ENGINE_11`` is the engine
+           they ran with (tax registry ``TAX_MODEL_11`` of #11-#13). The run-4/5 engines are pinned to ``TAX_MODEL_11``
+           (run 4 traded EDP.LS/ENEL.MI); runs 1/2 need ``EngineConfig(z_entry=2.4 / 2.0, tax_model=TAX_MODEL_11)``.
 
 Usage (research container)::
 
@@ -78,6 +83,7 @@ from typing import Any, Final
 
 import pandas as pd
 
+from src.analysis.cost_model import TAX_MODEL_11
 from src.analysis.daily_scanner import (
     SCANNER_SPEC_V2_RULES, SCANNER_SPEC_V3_RULES, SCANNER_SPEC_VERSION, SELECTED, ScanReport, SelectionRules,
     scan_window,
@@ -103,12 +109,15 @@ LINE: Final[str] = "=" * 118
 # ``Z_ENTRY``) and a capital base of 20 000 EUR. Run 5 (spec v3.1, entry ±2.1) stays reproducible via
 # ``INNER_WF_RUN5_ENGINE``, run 4 (spec v3, entry ±2.4) via ``INNER_WF_RUN4_RULES`` and ``INNER_WF_RUN4_ENGINE``,
 # run 3 (spec v2, cross-group, entry ±2.4) via ``INNER_WF_RUN3_RULES`` and the same engine.
+# Rule change #14: ``INNER_WF_ENGINE`` prices the IT/FR FTT (``DEFAULT_TAX_MODEL``); the historical engines keep the
+# tax registry they ran with (``TAX_MODEL_11``: ES FTT, UK SDRT - it taxes no EUR pair in 2017-2019).
 INNER_WF_RULES: Final[SelectionRules] = SelectionRules()
 INNER_WF_RUN3_RULES: Final[SelectionRules] = replace(SCANNER_SPEC_V2_RULES, within_group_only=False)
 INNER_WF_RUN4_RULES: Final[SelectionRules] = SCANNER_SPEC_V3_RULES
 INNER_WF_ENGINE: Final[EngineConfig] = EngineConfig(z_entry=DAILY_Z_ENTRY)
-INNER_WF_RUN4_ENGINE: Final[EngineConfig] = EngineConfig(z_entry=2.4)
-INNER_WF_RUN5_ENGINE: Final[EngineConfig] = EngineConfig(z_entry=2.1)
+INNER_WF_ENGINE_11: Final[EngineConfig] = EngineConfig(z_entry=DAILY_Z_ENTRY, tax_model=TAX_MODEL_11)   # runs 5b-7
+INNER_WF_RUN4_ENGINE: Final[EngineConfig] = EngineConfig(z_entry=2.4, tax_model=TAX_MODEL_11)
+INNER_WF_RUN5_ENGINE: Final[EngineConfig] = EngineConfig(z_entry=2.1, tax_model=TAX_MODEL_11)
 # Run 6 (#11, EUR + UK = ``DAILY_RESEARCH_UNIVERSE_11``) used the universe calendar at stage 0 (#12: per sleeve).
 INNER_WF_RUN6_RULES: Final[SelectionRules] = SelectionRules(calendar_family="global")
 INNER_WF_CAPITAL_EUR: Final[float] = DEFAULT_CAPITAL_BASE_EUR
@@ -356,7 +365,8 @@ def run_inner_walk_forward(
     within-group pairs) and a portfolio with ``INNER_WF_ENGINE`` (entry ±2.4) on ``INNER_WF_CAPITAL_EUR``
     (20 000 EUR). Pass ``rules`` / ``portfolio`` explicitly to reproduce runs 1/2 (``SCANNER_SPEC_V1_RULES``,
     30 000 EUR), run 3 (``INNER_WF_RUN3_RULES``, entry ±2.4), run 4 (``INNER_WF_RUN4_RULES``,
-    ``INNER_WF_RUN4_ENGINE``) or run 5 (``INNER_WF_RUN5_ENGINE``, entry ±2.1).
+    ``INNER_WF_RUN4_ENGINE``) or run 5 (``INNER_WF_RUN5_ENGINE``, entry ±2.1); ``INNER_WF_ENGINE_11`` is the
+    engine of runs 5b-7 (tax registry of #11-#13, without the IT/FR FTT of #14).
 
     Raises:
         ValueError: if a validation year reaches into the holdout.

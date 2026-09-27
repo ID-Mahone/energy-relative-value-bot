@@ -51,11 +51,14 @@ Costs per round trip
                 leg on the traded notional, at entry and at exit
     commission  2.50 EUR per order, 4 orders (2 legs × entry/exit)
     borrow      50 bps p.a. on the short leg notional, calendar days held / 365
-    tax         purchase taxes of :mod:`src.analysis.cost_model` (rule change #11):
-                the long leg at entry and the short cover at exit, each at the
-                rate in force on its fill date (ES FTT 0.2 % from 2021-01-14
-                trade date, UK SDRT 0.5 % on ``.L``); 0 for every EUR pair in the
-                dev window 2014-2019, so runs 1-5b are unchanged
+    tax         purchase taxes of :mod:`src.analysis.cost_model` (rule changes #11,
+                #14): the long leg at entry and the short cover at exit, each at
+                the rate in force on its fill date (settlement T+2): ES FTT 0.2 %
+                from 2021-01-14 trade date, UK SDRT 0.5 % on ``.L``, IT FTT on
+                ``.MI`` 0.1 % (0.2 % from 2025-12-30 trade date), FR FTT on ``.PA``
+                0.2 % / 0.3 % from 2016-12-29 / 0.4 % from 2025-03-28 trade date.
+                In the dev window only IT/FR legs are taxed, so the Iberian core
+                pairs of runs 5b-7 are unchanged (runs 1-5: ``TAX_MODEL_11``)
 """
 
 from __future__ import annotations

@@ -84,11 +84,11 @@ def test_tax_rule_validation() -> None:
         TransactionTaxRule("X", 0.002, TS("2021-01-01"), TS("2020-01-01"))                        # no scope
 
 
-def test_registry_covers_every_spanish_and_uk_member_of_the_research_universe() -> None:
+def test_registry_covers_every_taxed_member_of_the_research_universe() -> None:
     covered = DEFAULT_TAX_MODEL.taxed_tickers(m.ticker for m in DAILY_RESEARCH_UNIVERSE_12)
     for member in DAILY_RESEARCH_UNIVERSE_12:
-        expected = {"ES": ["ES_FTT"], "GB": ["UK_SDRT"]}.get(member.country, [])
-        assert covered[member.ticker] == expected, member.ticker          # IT/FR FTT: documented gap (#11)
+        expected = {"ES": ["ES_FTT"], "GB": ["UK_SDRT"], "IT": ["IT_FTT"], "FR": ["FR_FTT"]}.get(member.country, [])
+        assert covered[member.ticker] == expected, member.ticker          # IT/FR FTT since #14 (gap of #11 closed)
 
 
 # --- engines ----------------------------------------------------------------------------------
@@ -262,7 +262,7 @@ def test_scanner_converts_gbp_liquidity_and_prices_uk_stamp_duty(tmp_path: Path)
         assert row["cost_basis_bps"] == pytest.approx(max(8.0, row["round_trip_bps"]))
     untaxed = scan_window(snapshot, DEV_START, DEV_END, universe=universe, tax_model=NO_TAX_MODEL)
     assert untaxed.pairs.set_index("pair").at["NG.L/SSE.L", "tax_bps"] == 0.0
-    assert report.to_json_dict()["tax_rules"] == ["ES_FTT", "UK_SDRT"]
+    assert report.to_json_dict()["tax_rules"] == ["ES_FTT", "FR_FTT", "IT_FTT", "UK_SDRT"]   # IT/FR since #14
 
 
 def test_adding_a_sleeve_does_not_change_the_eur_bh_family(tmp_path: Path) -> None:

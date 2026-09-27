@@ -14,7 +14,7 @@ models at once and adds the portfolio constraints of the live engine:
 
 Timing and costs are those of the single-pair engine: signal at the close of
 bar t, fill at the close of the pair's next bar, cost inputs from the close
-before the fill, purchase taxes at the rate of the fill date (#11), END_OF_DATA
+before the fill, purchase taxes at the rate of the fill date (#11, IT/FR since #14), END_OF_DATA
 liquidation at the end of the run. Exits and
 entries that fill on the same close are processed exits first, so a slot freed
 by an exit can be reused on that close. With unlimited capacity a single

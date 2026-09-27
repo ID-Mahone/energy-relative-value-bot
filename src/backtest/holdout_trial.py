@@ -12,7 +12,9 @@ trial of path A, variant A1, exactly as pre-registered:
   the procedure the inner walk-forward validated (a core pair may drop out, e.g. on β drift).
 * Trading 2020-01-01 → the snapshot's last date: entry ±2.4 / exit ±0.5 / stop ±3.8, time stop 2·t½,
   frozen exit frame, t+1 close fills, max 3 pairs by |Z|, max 2 pairs per ticker, 10 000 EUR gross per
-  trade, capital base 20 000 EUR, full cost matrix incl. the Spanish FTT (0.2 % from 2021-01-14).
+  trade, capital base 20 000 EUR, full cost matrix incl. the purchase taxes of ``DEFAULT_TAX_MODEL``: ES FTT
+  (0.2 % from 2021-01-14) and, since rule change #14 (final cost lock), IT FTT (0.1 %, 0.2 % from 2026) and
+  FR FTT (0.3 %, 0.4 % from 2025-04-01), each at the rate of the settlement date (T+2).
   Entries of fold Y only inside Y; open positions run with their own model until they exit; everything
   still open on the last date is liquidated there (END_OF_DATA).
 * Decision criterion (binding): DSR ≥ 95 % (Bailey & López de Prado 2014) on the net daily MtM returns,
@@ -56,6 +58,7 @@ from typing import Any, Final
 
 import pandas as pd
 
+from src.analysis.cost_model import PURCHASE_TAX_COUNTRIES, TransactionTaxModel
 from src.analysis.daily_scanner import SCANNER_SPEC_VERSION, HoldoutUnlock, SelectionRules, scan_window
 from src.backtest.inner_walk_forward import (
     INNER_WF_CAPITAL_EUR, INNER_WF_ENGINE, INNER_WF_RULES, FoldResult, GateThresholds, compute_metrics, fold_models,
@@ -79,16 +82,16 @@ HOLDOUT_PROTOCOL: Final[str] = "daily-holdout-A1-eur-anchor"      # single-use k
 DESCRIPTION_PREFIX: Final[str] = "HOLDOUT daily path A1"
 HOLDOUT_UNIVERSE: Final[tuple[UniverseMember, ...]] = EU_UTILITY_UNIVERSE   # pinned: independent of later defaults
 HOLDOUT_RULES: Final[SelectionRules] = INNER_WF_RULES                       # frozen scanner spec v3.1
-HOLDOUT_ENGINE: Final[EngineConfig] = INNER_WF_ENGINE                       # entry 2.4, ES FTT in the tax model
+HOLDOUT_ENGINE: Final[EngineConfig] = INNER_WF_ENGINE                       # entry 2.4, ES/IT/FR FTT (#14)
 HOLDOUT_CAPITAL_EUR: Final[float] = INNER_WF_CAPITAL_EUR                    # 20 000 EUR
 PREREGISTERED_PRIOR_TRIALS: Final[int] = 4                                  # N before this trial (server log)
 DSR_PASS_PROBABILITY: Final[float] = 0.95
 MIN_HOLDOUT_YEARS: Final[float] = 1.0
 REPORT_FILE: Final[str] = "holdout_trial_A1.json"
-# Markets with a financial transaction tax that the cost model does not price yet (DOCUMENTATION.md #11, open item):
-# IT FTT 0.1 % on-exchange (doubled from 2026), FR FTT 0.3 % (0.4 % since 2025-04-01). A selected pair with such a
-# leg is under-costed; the report counts its trades.
-UNMODELLED_FTT_COUNTRIES: Final[frozenset[str]] = frozenset({"IT", "FR"})
+# Informative count of the pre-registration (#13): trades with an Italian or French leg. Their FTT is priced since
+# rule change #14; a member of a purchase-tax country that the engine's tax model does not cover is still counted
+# as under-costed (``unmodelled_ftt_tickers``).
+IT_FR_COUNTRIES: Final[frozenset[str]] = frozenset({"IT", "FR"})
 
 EXIT_PASS: Final[int] = 0
 EXIT_FAIL: Final[int] = 1
@@ -204,9 +207,21 @@ def holdout_consumed(log: Sequence[dict[str, Any]]) -> bool:
     return False
 
 
-def unmodelled_ftt_tickers(universe: Sequence[UniverseMember]) -> list[str]:
-    """Universe members listed in a market whose FTT the cost model does not price."""
-    return [m.ticker for m in universe if m.country in UNMODELLED_FTT_COUNTRIES]
+def unmodelled_ftt_tickers(universe: Sequence[UniverseMember],
+                           tax_model: TransactionTaxModel = HOLDOUT_ENGINE.tax_model) -> list[str]:
+    """Members of a purchase-tax country (``PURCHASE_TAX_COUNTRIES``) that no rule of ``tax_model`` covers.
+
+    Empty for the holdout universe since rule change #14; with the #11 registry (``TAX_MODEL_11``) it lists the
+    10 Italian and French names.
+    """
+    return [m.ticker for m in universe if m.country in PURCHASE_TAX_COUNTRIES and not tax_model.covers(m.ticker)]
+
+
+def pair_trade_count(trades: pd.DataFrame, tickers: set[str]) -> int:
+    """Number of trades whose pair has at least one leg in ``tickers``."""
+    if trades.empty:
+        return 0
+    return int(sum(any(t in tickers for t in str(key).split("/")) for key in trades["pair_key"]))
 
 
 def preflight(snapshot: DailySnapshot, *, log_path: Path = TRIAL_LOG_PATH,
@@ -246,9 +261,9 @@ def preflight(snapshot: DailySnapshot, *, log_path: Path = TRIAL_LOG_PATH,
     commit = read_git_commit()
     if commit is None:
         warnings.append("Git-Commit nicht lesbar - wird im Trial-Log als unbekannt vermerkt.")
-    ftt = unmodelled_ftt_tickers(universe)
+    ftt = unmodelled_ftt_tickers(universe, engine.tax_model)
     if ftt:
-        warnings.append(f"IT/FR-FTT nicht im Kostenmodell ({len(ftt)} Ticker: {', '.join(ftt)}) - ein Paar mit "
+        warnings.append(f"FTT nicht im Kostenmodell ({len(ftt)} Ticker: {', '.join(ftt)}) - ein Paar mit "
                         "solchem Bein ist unterkostet; der Report zählt dessen Trades.")
     return HoldoutPlan(
         snapshot_id=str(snapshot.manifest.get("snapshot_id", snapshot.directory.name)), fingerprint=snapshot.fingerprint,
@@ -335,9 +350,10 @@ def run_holdout(snapshot: DailySnapshot, *, universe: Sequence[UniverseMember] =
     metrics["holdout_years"] = years
     metrics["trades_per_year"] = n_trades / years if years > 0 else float("nan")
     metrics["annualised_return"] = metrics["return_on_capital"] / years if years > 0 else float("nan")
-    ftt = set(unmodelled_ftt_tickers(universe))
-    metrics["trades_with_unmodelled_ftt_leg"] = int(sum(
-        any(t in ftt for t in str(key).split("/")) for key in trades["pair_key"])) if n_trades else 0
+    metrics["trades_with_unmodelled_ftt_leg"] = pair_trade_count(
+        trades, set(unmodelled_ftt_tickers(universe, portfolio.engine.tax_model)))
+    metrics["trades_with_it_fr_leg"] = pair_trade_count(
+        trades, {m.ticker for m in universe if m.country in IT_FR_COUNTRIES})
     pair_stats, year_stats = trade_statistics(trades)
     return HoldoutResult(
         snapshot_id=str(snapshot.manifest.get("snapshot_id", snapshot.directory.name)), fingerprint=snapshot.fingerprint,
@@ -413,6 +429,17 @@ def _fmt(value: Any, pattern: str = "{:.2f}") -> str:
     return pattern.format(value)
 
 
+def tax_schedule(model: TransactionTaxModel, universe: Sequence[UniverseMember]) -> str:
+    """Rate steps of every tax that touches ``universe`` (for the pre-flight printout), e.g. ``FR_FTT 0.2 % ab …``."""
+    tickers = [m.ticker for m in universe]
+    parts: list[str] = []
+    for name in dict.fromkeys(r.name for r in model.rules):
+        steps = [r for r in model.rules if r.name == name and any(r.covers(t) for t in tickers)]
+        if steps:
+            parts.append(f"{name} " + " / ".join(f"{r.rate:.2%} ab {r.in_force.date()}" for r in steps))
+    return " | ".join(parts) or "keine Steuern"
+
+
 def print_plan(plan: HoldoutPlan) -> None:
     """Pre-flight summary (no result, no holdout price)."""
     print("\n" + LINE)
@@ -425,6 +452,8 @@ def print_plan(plan: HoldoutPlan) -> None:
     print(f"  Trial-Log: {plan.prior_trials if plan.prior_trials is not None else '?'} Einträge "
           f"(erwartet {plan.expected_prior_trials}) → dieser Trial N = {plan.expected_prior_trials + 1} | "
           f"Commit {plan.commit or 'unbekannt'}")
+    print(f"  Kaufsteuern (#14, Stichtag = Settlement T+2): "
+          f"{tax_schedule(HOLDOUT_ENGINE.tax_model, HOLDOUT_UNIVERSE)}")
     t_est = int(round(plan.holdout_years * TRADING_DAYS_PER_YEAR))
     print(f"  Kriterium: DSR ≥ {DSR_PASS_PROBABILITY:.0%} → bei T ≈ {t_est}, N = {plan.expected_prior_trials + 1} "
           f"(normal) Sharpe ≥ {_fmt(required_sharpe(plan.expected_prior_trials + 1, t_est))}")
@@ -466,7 +495,8 @@ def print_report(result: HoldoutResult, dsr: DsrVerdict) -> None:
           f"{m['exit_reasons']}")
     print(f"  Kosten: Spread {costs['spread_cost']:,.2f} | Kommission {costs['commission']:,.2f} | Leihe "
           f"{costs['borrow_cost']:,.2f} | Steuern {costs['transaction_tax']:,.2f} EUR | Trades mit IT/FR-Bein "
-          f"(FTT nicht modelliert): {m['trades_with_unmodelled_ftt_leg']}")
+          f"{m.get('trades_with_it_fr_leg', 'n/a')} | Trades mit nicht modellierter FTT: "
+          f"{m['trades_with_unmodelled_ftt_leg']}")
     print("\n🧮 Deflated Sharpe Ratio (Bailey & López de Prado 2014, V[SR_n] = 1/(T-1))")
     print(f"  T {dsr.n_obs} | Skew {dsr.skewness:+.2f} | Kurtosis {dsr.kurtosis:.2f} | N {dsr.num_trials} | "
           f"SR0 ann. {_fmt(dsr.sr0_annualised)} | benötigte Sharpe {_fmt(dsr.required_sharpe)}")

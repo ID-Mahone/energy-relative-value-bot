@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from src.analysis.cost_model import TAX_MODEL_11
 from src.analysis.daily_scanner import HoldoutAccessError, HoldoutUnlock, SelectionRules, scan_window
 from src.analysis.scanner_diagnostics import run_diagnostics
 from src.backtest import holdout_trial as ht
@@ -42,7 +43,8 @@ def test_default_universe_is_the_eur_sleeve_after_rule_change_13() -> None:
     assert ht.HOLDOUT_UNIVERSE is EU_UTILITY_UNIVERSE                                 # pinned, not the default
     assert ht.HOLDOUT_RULES == SelectionRules() and ht.HOLDOUT_ENGINE.z_entry == 2.4
     assert ht.HOLDOUT_CAPITAL_EUR == 20_000.0 and ht.PREREGISTERED_PRIOR_TRIALS == 4
-    assert set(ht.unmodelled_ftt_tickers(EU_UTILITY_UNIVERSE)) == {
+    assert ht.unmodelled_ftt_tickers(EU_UTILITY_UNIVERSE) == []                     # #14: IT/FR FTT priced
+    assert set(ht.unmodelled_ftt_tickers(EU_UTILITY_UNIVERSE, TAX_MODEL_11)) == {    # the gap of #11-#13
         "ENGI.PA", "ENEL.MI", "A2A.MI", "IRE.MI", "ACE.MI", "HER.MI", "TRN.MI", "SRG.MI", "IG.MI", "ERG.MI"}
 
 
@@ -84,7 +86,7 @@ def _history(log_close: np.ndarray, rng: np.random.Generator) -> pd.DataFrame:
 def synthetic(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, list[UniverseMember]]:
     rng = np.random.default_rng(11)
     logs: dict[str, tuple[str, str, np.ndarray]] = {}
-    for g, country in enumerate(("ES", "PT", "IT")):             # g2 carries an (unmodelled) IT FTT
+    for g, country in enumerate(("ES", "PT", "IT")):     # g0/g2: ES/IT names outside the ES list / ``.MI`` rule
         base = math.log(20.0) + np.cumsum(rng.normal(0.0, 0.012, len(DATES)))
         logs[f"B{g}"] = (f"g{g}", country, base)
         logs[f"A{g}"] = (f"g{g}", country, 0.3 + 0.9 * base + _ar1(rng, 8.0, 0.03))
@@ -142,7 +144,7 @@ def test_preflight_reads_no_prices_and_blocks_every_protocol_violation(
     ok = ht.preflight(snapshot, log_path=_log(tmp_path / "ok.json", 4), universe=universe)
     assert ok.ok and ok.exit_code == ht.EXIT_PREFLIGHT_ONLY
     assert ok.years == (2020, 2021) and ok.data_end == TS("2021-06-30") and ok.prior_trials == 4
-    assert any("IT/FR-FTT" in w for w in ok.warnings)                                 # g2 is Italian
+    assert any("FTT nicht im Kostenmodell" in w and "A2" in w and "A0" in w for w in ok.warnings)   # g0/g2 uncovered
     cases = {
         ht.EXIT_TRIAL_COUNT: dict(log_path=_log(tmp_path / "local.json", 2)),        # stale local log (N = 2)
         ht.EXIT_CONSUMED: dict(log_path=_log(tmp_path / "used.json", 3, holdout=True)),
@@ -195,7 +197,9 @@ def test_holdout_trial_end_to_end_registers_once(synthetic: tuple[Path, list[Uni
     assert pd.to_datetime(trades["exit_date"]).max() <= TS("2021-06-30")
     assert (pd.to_datetime(trades["entry_signal_date"]).dt.year.astype(str) == trades["schedule"]).all()
     italian = trades["pair_key"].str.contains("A2|B2", regex=True).sum()
-    assert report["metrics"]["trades_with_unmodelled_ftt_leg"] == italian
+    uncovered = trades["pair_key"].str.contains("A0|B0|A2|B2", regex=True).sum()     # ES/IT names outside the rules
+    assert report["metrics"]["trades_with_unmodelled_ftt_leg"] == uncovered
+    assert report["metrics"]["trades_with_it_fr_leg"] == italian
     out = capsys.readouterr().out
     assert "Deflated Sharpe Ratio" in out and "Trial N = 5" in out
     # single use: a second run is refused, nothing is registered or overwritten

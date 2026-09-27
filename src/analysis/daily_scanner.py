@@ -61,7 +61,12 @@ Stage 6  Economic viability: target profit per trade
          1e4·(r_dep + β·r_hedge)/(1 + β) with the highest rate of each leg over
          the trading horizon (window end, window end + 366 days], counting only
          taxes enacted by the window end - ES FTT 0.2 % (from 2021-01-14 trade
-         date, i.e. 0 for every dev-window scan), UK SDRT 0.5 % (always).
+         date, i.e. 0 for every dev-window scan), UK SDRT 0.5 % (always) and
+         since #14 IT FTT on ``.MI`` (0.1 %; 0.2 % for trades from 2025-12-30,
+         priced by refits from 2025-12-31 on) and FR FTT on ``.PA`` (0.3 % over
+         2017-2025, 0.4 % for trades from 2025-03-28, priced by refits from
+         2025-12-31 on). A dev-window scan prices IT/FR pairs at 0.1 % / 0.3 %
+         per purchase leg; pairs without a ``.MI``/``.PA`` leg are unchanged.
          Z_entry is the live ``src.config.Z_ENTRY`` (2.4); the daily
          ``DAILY_Z_ENTRY`` equals it again since #10 (run 5 entered at 2.1,
          i.e. at (2.1 - 0.5)/(2.4 - 0.5) ≈ 84 % of the stage-6 figure).
@@ -143,7 +148,8 @@ EG_MODE_LABELS: Final[dict[str, str]] = {
 SCANNER_SPEC_VERSION: Final[str] = ("daily-scanner-v3.1 (frozen 2026-09-27 for inner WF run 5: within-group, "
                                      "min_bonferroni, 2 m EUR, q=0.25, beta (0.4, 2.2), beta stability 45 %; "
                                      "#11: BH per currency sleeve, no cross-currency pairs, purchase taxes "
-                                     "in stage 6; #12: stage-0 calendar per currency sleeve)")
+                                     "in stage 6; #12: stage-0 calendar per currency sleeve; #14: IT/FR FTT "
+                                     "in stage 6)")
 SCANNER_SPEC_V3_VERSION: Final[str] = ("daily-scanner-v3 (frozen 2026-09-27 for inner WF run 4: within-group, "
                                         "min_bonferroni, 2 m EUR, q=0.35, beta (0.4, 2.2), beta stability 45 %)")
 SCANNER_SPEC_V2_VERSION: Final[str] = ("daily-scanner-v2 (frozen 2026-09-26 for inner WF run 3: within-group, "

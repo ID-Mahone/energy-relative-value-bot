@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import math
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
+from src.analysis.cost_model import TAX_MODEL_11
 from src.analysis.daily_scanner import SCANNER_SPEC_V1_RULES, SelectionRules
 from src.backtest.inner_walk_forward import (
     INNER_WF_ENGINE, INNER_WF_RULES, INNER_WF_RUN3_RULES, INNER_WF_RUN4_ENGINE, INNER_WF_RUN4_RULES,
@@ -137,7 +139,10 @@ def test_run_five_specification_is_reproducible(tmp_path: Path) -> None:
     assert report["engine"]["z_entry"] == 2.1 and report["scanner_deviations"] == {}
     run5b = run_inner_walk_forward(snapshot, universe=universe, include_is_reference=False)
     assert [f.models for f in run5.folds] == [f.models for f in run5b.folds]           # same pairs, only the entry differs
-    assert run5b.portfolio.config.engine == INNER_WF_RUN4_ENGINE == INNER_WF_ENGINE    # #10 = entry of run 4
+    assert run5b.portfolio.config.engine == INNER_WF_ENGINE                            # #10 = entry of run 4
+    # #14: the historical engines keep the tax registry of #11-#13, the default prices the IT/FR FTT on top
+    assert replace(INNER_WF_RUN4_ENGINE, tax_model=INNER_WF_ENGINE.tax_model) == INNER_WF_ENGINE
+    assert INNER_WF_RUN4_ENGINE.tax_model == INNER_WF_RUN5_ENGINE.tax_model == TAX_MODEL_11
 
 
 def test_validation_years_in_the_holdout_are_refused(tmp_path: Path) -> None:
