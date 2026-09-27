@@ -43,8 +43,11 @@ src/
 │   ├── power_zone_mapping.py      # bidding zones as EIC segments (DE-AT-LU → DE-LU 2018) + 25 EUR tickers → zone (§4f)
 │   ├── intraday_fetcher.py        # FRONTIER 1: yfinance 1h (730 d) + official 1d bars (auctions, dividends) of the 8 core
 │   │                              # generators + ^STOXX50E, Europe/Berlin as delivered (VER hh:55), merge, manifest (§4i)
-│   └── commodity_fetcher.py       # FUNDAMENTAL: EUR daily TTF (TTF=F), EUA (SendeCO2, ICAP cross-check), API2 coal
-│                                  # (MTF=F USD → EUR via ECB), ffill ≤ 3 trading days, available 18:00 CET, as-of join (§4h)
+│   ├── commodity_fetcher.py       # FUNDAMENTAL: EUR daily TTF (TTF=F), EUA (SendeCO2, ICAP cross-check), API2 coal
+│   │                              # (MTF=F USD → EUR via ECB), ffill ≤ 3 trading days, available 18:00 CET, as-of join (§4h)
+│   └── futures_fetcher.py         # FRONTIER 2: continuous daily futures series from the verified stores (offline): TTF
+│                                  # front-month + API2 (roll-window changes neutralised), EUA spot as front-Dec proxy,
+│                                  # DE-LU day-ahead baseload as power proxy (tradeable = False), trading grid, manifest (§4j)
 ├── analysis/cost_model.py         # purchase taxes (ES/IT/FR FTT, UK SDRT), settlement-date/ticker exact -
 │                                  # stage 6 AND engines (#11; IT/FR since #14 = final cost lock before the holdout)
 ├── analysis/daily_scanner.py      # 7-stage pair scanner on log prices (Phase D2, dev window only, frozen spec v3.1,
@@ -60,6 +63,9 @@ src/
 │                                  # P80/P20 margin-shock event study CAR [−1,+5], BH (§4h)
 ├── analysis/intraday_auction_impulse.py # FRONTIER 1, exploratory (no trial): DA auction 13:00, x_T = B(T+1)/MA10 − 1,
 │                                  # ±20 % → 1h drift 13:00 → 17:30 / T+1 open, costs, placebo, pre-registered verdict (§4i)
+├── analysis/commodity_futures_engine.py # FRONTIER 2, exploratory dev backtest (no trial): futures-level CSS / CDS and
+│                                  # TTF↔EUA log spread, rolling z (20/60/120), entry 2.0, futures costs, 60/40 + embargo,
+│                                  # DSR (N = 14), leg decomposition, tradeability + power check, pre-registered verdict (§4j)
 ├── signals/zscore_engine.py       # Phase D3: daily z-score signals, β-neutral sizing, costs, t+1 fills
 ├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
 ├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
@@ -1263,6 +1269,81 @@ dividend, sign ignored, no date clustering, publication check off, benchmark bef
 mutations (no Berlin conversion, ceil re-stamping, uncapped bar_end, incomplete sessions kept, merge overwriting the
 vintage, no checksum, aligned instead of positional copy) each fail the suite. Full suite 391 passed.
 
+### 4j. Frontier 2 - commodity futures spread engine: TTF / EUA / coal / power proxy (branch `feature/fundamental-power-signals`)
+**Status (2026-09-27): pre-registered - specification frozen and committed before the first run on real prices.**
+Exploratory dev backtest, **not a registered DSR trial** (`data/dsr_trial_log.json` untouched - the repository copy is
+stale, §4d); DSR at N = 14 = 5 registered trials (server log) + the 9 variants of this study. Motivation: the equity
+sleeve delivers no alpha (hedged generators, FTT, §4d/§4g-§4i) → trade the commodity legs directly (futures: no FTT).
+
+```bash
+docker compose --profile research run --rm bot-research python3 -m src.data.futures_fetcher            # stores → parquet + manifest
+docker compose --profile research run --rm bot-research python3 -m src.data.futures_fetcher --verify   # checksum + schema, offline
+docker compose --profile research run --rm bot-research python3 -m src.analysis.commodity_futures_engine --plumbing 7     # synthetic
+docker compose --profile research run --rm bot-research python3 -m src.analysis.commodity_futures_engine --power-check 20 # synthetic
+docker compose --profile research run --rm bot-research python3 -m src.analysis.commodity_futures_engine                # → JSON + report
+docker compose --profile research run --rm bot-research python3 -m pytest -q tests/test_futures_fetcher.py tests/test_commodity_futures_engine.py
+```
+
+Data layer (`src/data/futures_fetcher.py`, no network; storage `data/fundamental/futures/futures_continuous_daily.parquet`
+gitignored, `manifest.json` versioned with the SHA-256 of every upstream file): trading grid = weekdays with an own TTF
+**and** EUA print (2 222 days 2017-10-23 → 2026-09-25); row t = settlements of t (18:00 CET, coal 20:30) and the
+day-ahead baseload of delivery day t (published t−1 13:00, checked per row); changes between consecutive grid days.
+
+| Leg | Series in the repo | Stands for | Lot | Tradeable | Roll window (f = first weekday of the month) |
+|---|---|---|---|---|---|
+| `ttf` | Yahoo TTF=F (§4h) | ICE Endex TTF Month | 730 MWh | yes | f−2 … f neutralised (311 changes) |
+| `eua` | SendeCO2 (§4h) = **spot** | ICE EUA Dec (front December) | 1 000 t | yes (carry not modelled) | – |
+| `coal` | Yahoo MTF=F, USD → EUR (§4h), ends 2025-12-31 | ICE Rotterdam Coal (API2) Month | 1 000 t | yes | f−1 … f+1 neutralised (277 changes) |
+| `power` | ENTSO-E DE_LU day-ahead baseload (§4f) | EEX Phelix-DE Base Month - **not in the data** | 730 MWh | **no** | – |
+
+Data-layer findings before the freeze (price levels only, no spread traded):
+- **TTF=F is spliced at expiry**: the switch to the next contract shows on the last weekday of the month (2019-07 … 10:
+  +11.7 / +17.7 / +31.7 / +15.8 %, 2020-05 +22.3 %); raw |Δln| 4.1 % in the window vs. 3.3 % otherwise, the neutralised
+  changes sum to +112 log-% - an MR backtest on the raw series would book the contango of the curve as PnL.
+- **MTF=F switches at the start of the month** (|Δ| 4.2 % on the first weekday vs. 0.4-1.2 % at month end).
+- **SendeCO2 is spot, not the December future**: SendeCO2/ICAP − 1 is a carry saw-tooth (2023-2026 −3.3 % in January
+  → ≈ 0 in December; ≈ 0 in 2014-2021) → front-December proxy without roll gap, carry (≤ 3.5 % p.a.) not modelled.
+- **No power futures series exists in the repository** (EEX settlements are paid data). The day-ahead baseload is the
+  spot price of a non-storable commodity: each price belongs to one delivery day, its day-to-day change is not the PnL
+  of any position. Kept as requested, flagged `tradeable = False`, reported per leg.
+
+Study (`src/analysis/commodity_futures_engine.py`, `SPEC` `futures-v1-2026-09-27`, SHA-256 `160a46aaf721…`, pinned in
+`test_specification_is_frozen`):
+- Spreads: CSS = P − G/0.50 − 0.375·E, CDS = P − (C/6.978)/0.38 − 0.85·E (EUR/MWh_el, quoted levels), TTF↔EUA
+  s = ln G − β·ln E with β from the TRAIN log-OLS (Engle-Granger p on TRAIN). z_W over W ∈ {20, 60, 120} grid days.
+- Rule: entry 2.0 ≤ |z| < 3.8 (z > 0 → short spread = short power / long gas + EUA; ttf_eua short TTF / long EUA),
+  reversal |z| ≤ 0.5, hard stop 3.8, time stop clip(⌈2.5·t½⌉, 5, 120) grid days (OU t½ on TRAIN); signal at the
+  settlement of t, fill at the settlement of the next grid day; one position per variant; window end closes.
+- Size: gross notional 1 000 000 EUR at entry (css/cds physical formula ratio, ttf_eua β-neutral), capital 1 000 000
+  EUR; daily PnL = Σ q·Δp (roll-neutralised); Sharpe √252 on net daily MtM returns.
+- Costs: 2.0 bps round trip per leg (half per fill), 1.25 EUR per lot, leg and fill (fractional lots), FTT 0;
+  sensitivity 0 / 2 / 5 / 10 / 25 bps, break-even spread.
+- Protocol: 2018-01-02 → 2026-09-25 (CDS to the last coal print), 60/40 chronological, embargo = longest possible
+  holding (max time stop + 1), W* per family = best TRAIN net Sharpe (ties → larger W), TEST from a flat book.
+- Verdict per family (W*): PASS ⇔ every leg tradeable · premise (ttf_eua: EG p ≤ 0.05, β ≥ 0.05) · TEST net Sharpe > 0 ·
+  TEST DSR ≥ 95 % (N = 14, V[SR] = max(cross-variant variance, 1/(T−1))) · TEST net PnL > 0 at 10 bps · FULL net PnL
+  outside 2022 > 0. Reading: FAIL with TEST Sharpe ≤ 0 = falsified; FAIL on the DSR alone = not proven. With the power
+  proxy CSS/CDS cannot PASS by construction - the tradeability diagnostics (lag-1…5 autocorrelation of every leg's
+  changes, leg decomposition of every variant) quantify how much of their PnL is the non-tradeable spot leg.
+- Power of the rule (synthetic, real calendar, `--power-check 20`, before any real run): martingale prices pass in 0 %
+  of runs (all families); an injected tradeable TTF↔EUA OU edge (t½ 5 days, sd 8 %, median TEST net Sharpe 1.82) passes
+  in 15 % - the DSR hurdle at N = 14 on ≈ 3 years of TEST needs a net Sharpe ≈ 2.4. Plumbing (martingale seeds 1-4):
+  no PASS, TEST Sharpe scattered around 0.
+
+Tests: `tests/test_futures_fetcher.py` (14) and `tests/test_commodity_futures_engine.py` (21), offline on synthetic
+frames: roll calendar (month anchor, holiday gap), neutralisation, grid without forward-filled days, power proxy =
+delivery day t published t−1 13:00, incomplete power days, unit/currency, validation (unneutralised roll, late power
+publication, ffill grid day), EUA carry basis, store/load/checksum; formulas by hand, z inclusive of t and invariant to
+later prices, direction-aware exits, fill at the next settlement and MtM timeline by hand, roll day without PnL,
+window-end close, costs and sizing by hand (incl. negative power price), trades invariant to later prices, metrics
+arithmetic, DSR with the variance floor, W* ties, verdict rule by rule, injected OU edge recovered while CSS/CDS fail on
+tradeability, martingales never pass, power check, report/JSON round trip, no trial-log access. Mutation-checked: 22
+mutations (fill at the signal-day price, entry on the last day, full spread per fill, half commission, direction-blind
+hard stop, entry beyond the stop, tradeability ignored, DSR without the study variants / without the floor, W* ties to
+the smaller window, z with look-ahead, no window-end close, sizing on signed power, zero embargo, stress check at the
+primary cost, roll not neutralised, roll flag off by one, ffill days on the grid, power proxy of day t+1, publication
+check off, incomplete power days kept, time stop off by one) each fail the suite. Full suite 426 passed.
+
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
   Trials #1/#2 ran on the unaligned grid: every VER.VI pair mixed prices ~55 min apart and its
@@ -1293,6 +1374,9 @@ vintage, no checksum, aligned instead of positional copy) each fail the suite. F
   decoupling days publish later - the E2 variant covers ≈ 1 h of delay); Yahoo 1h bars only (730 days, no 2022 crisis,
   no quotes, VER.VI hh:55 stamps, EDP.LS without its first hour, closing auction missing in 6 of 8 last bars); the
   1h files are not reproducible from the API (vintage 2026-09-27, back up `data/intraday/`).
+- Frontier 2 (§4j): no power futures series (power leg = day-ahead spot proxy, not tradeable), EUA = spot (December
+  carry not modelled), TTF/API2 front-month series spliced by Yahoo (roll windows neutralised by calendar rule, not by
+  per-contract data), costs from the task (2 bps, 1.25 EUR/lot) - power futures quote wider, 2022 far wider.
 - OU half-life is measured in bars; since script v3 the holding cap converts it to wall-clock hours
   (H = 2.5 · t½_bars · mean h/bar). Trials #2/#3 used the bars value as hours (cap ≈ 0.7–1.4 t½).
 

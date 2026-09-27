@@ -36,3 +36,7 @@ data/fundamental/commodities/raw/
 data/intraday/1h/*.parquet
 data/intraday/1d/*.parquet
 data/intraday/**/*.tmp
+
+# Frontier 2 continuous futures series (reproducible via src.data.futures_fetcher from the stores above; manifest.json stays versioned)
+data/fundamental/futures/*.parquet
+data/fundamental/futures/*.tmp

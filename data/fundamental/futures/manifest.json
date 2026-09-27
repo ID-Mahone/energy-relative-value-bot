@@ -1,0 +1,223 @@
+{
+ "schema_version": 1,
+ "generated_at_utc": "2026-09-27T19:29:27+00:00",
+ "file": "futures_continuous_daily.parquet",
+ "sha256": "296216063633b56d02bddb97a958b8db7b1dfa40a9670277d8a312c67342371d",
+ "content_sha256": "3b8f85aa9720b7539d30cb5f31110f6af4c3ae8861d49072ef13ae0c1b39006a",
+ "window": {
+  "first_day": "2017-10-23",
+  "last_day": "2026-09-25",
+  "n_trading_days": 2222,
+  "first_grid_day": "2017-10-23",
+  "last_grid_day": "2026-09-25"
+ },
+ "power_zone": "DE_LU",
+ "grid_rule": "weekdays with an own TTF and EUA print (quality ok)",
+ "instruments": {
+  "ttf": {
+   "key": "ttf",
+   "label": "TTF Gas Front-Month",
+   "unit": "EUR/MWh",
+   "lot_size": 730.0,
+   "lot_unit": "MWh",
+   "tradeable": true,
+   "roll_offsets": [
+    -2,
+    -1,
+    0
+   ],
+   "source": "commodity_fetcher['ttf'] = Yahoo TTF=F (NYMEX Dutch TTF month, ICE Endex settlement)",
+   "contract": "ICE Endex Dutch TTF Gas Month Future (1 MW x hours of the month, ~730 MWh)",
+   "caveat": "front-month series spliced at expiry: changes in the roll window (last two weekdays of the month and the first weekday of the next) are neutralised; no per-contract history"
+  },
+  "eua": {
+   "key": "eua",
+   "label": "EUA Carbon Front-December (spot proxy)",
+   "unit": "EUR/t",
+   "lot_size": 1000.0,
+   "lot_unit": "t",
+   "tradeable": true,
+   "roll_offsets": [],
+   "source": "commodity_fetcher['eua'] = SendeCO2 EUA (EUR/t)",
+   "contract": "ICE Endex EUA Futures, front December (1,000 t)",
+   "caveat": "the series is the spot price: December future = spot x (1 + r*tau), carry (<= 3.5 % p.a. in 2023-2026) not modelled; no roll gap"
+  },
+  "coal": {
+   "key": "coal",
+   "label": "Coal API2 CIF ARA Front-Month",
+   "unit": "EUR/t",
+   "lot_size": 1000.0,
+   "lot_unit": "t",
+   "tradeable": true,
+   "roll_offsets": [
+    -1,
+    0,
+    1
+   ],
+   "source": "commodity_fetcher['coal'] = Yahoo MTF=F (USD) at the ECB rate of the day",
+   "contract": "ICE Rotterdam Coal (API2) Month Future (1,000 t)",
+   "caveat": "monthly averaging contract spliced at the start of the month (window neutralised); USD -> EUR on the level (FX of the notional included); Yahoo stops 2025-12-26"
+  },
+  "power": {
+   "key": "power",
+   "label": "DE-LU Baseload Power (day-ahead proxy)",
+   "unit": "EUR/MWh",
+   "lot_size": 730.0,
+   "lot_unit": "MWh",
+   "tradeable": false,
+   "roll_offsets": [],
+   "source": "entsoe_fetcher DE_LU: SDAC day-ahead baseload of delivery day t (complete CET/CEST days)",
+   "contract": "EEX Phelix-DE Base Month Future (1 MW x hours, ~730 MWh) - NOT in the data",
+   "caveat": "spot price of a non-storable commodity: each day-ahead price belongs to one delivery day, no position can be carried from day t to t+1 - the change of the proxy is not an attainable PnL (tradeable = False)"
+  }
+ },
+ "coverage": {
+  "ttf": {
+   "n_price": 2222,
+   "first": "2017-10-23",
+   "last": "2026-09-25",
+   "quality": {
+    "ok": 2222
+   }
+  },
+  "eua": {
+   "n_price": 2222,
+   "first": "2017-10-23",
+   "last": "2026-09-25",
+   "quality": {
+    "ok": 2222
+   }
+  },
+  "coal": {
+   "n_price": 2039,
+   "first": "2017-10-23",
+   "last": "2025-12-31",
+   "quality": {
+    "ok": 2032,
+    "missing": 183,
+    "ffill": 7
+   }
+  },
+  "power": {
+   "n_price": 2222,
+   "first": "2017-10-23",
+   "last": "2026-09-25",
+   "quality": {
+    "ok": 2222
+   }
+  }
+ },
+ "roll": {
+  "ttf": {
+   "roll_offsets": [
+    -2,
+    -1,
+    0
+   ],
+   "n_roll_changes": 311,
+   "n_other_changes": 1910,
+   "mean_abs_logchg_roll_pct": 4.127130689244666,
+   "mean_abs_logchg_other_pct": 3.272051117339303,
+   "sum_neutralised_logchg_pct": 112.33062715458131
+  },
+  "coal": {
+   "roll_offsets": [
+    -1,
+    0,
+    1
+   ],
+   "n_roll_changes": 277,
+   "n_other_changes": 1761,
+   "mean_abs_logchg_roll_pct": 2.8591280716738883,
+   "mean_abs_logchg_other_pct": 1.1720986417674213,
+   "sum_neutralised_logchg_pct": 57.35633459795494
+  }
+ },
+ "eua_basis_vs_icap_pct": {
+  "2014": {
+   "jan": -0.279,
+   "jun": -0.085,
+   "dec": 0.038
+  },
+  "2015": {
+   "jan": -0.136,
+   "jun": -0.183,
+   "dec": 0.013
+  },
+  "2016": {
+   "jan": 0.155,
+   "jun": -0.006,
+   "dec": -0.016
+  },
+  "2017": {
+   "jan": -0.059,
+   "jun": 0.297,
+   "dec": -0.025
+  },
+  "2018": {
+   "jan": -0.024,
+   "jun": 0.016,
+   "dec": -0.089
+  },
+  "2019": {
+   "jan": -0.8,
+   "jun": -0.28,
+   "dec": -0.003
+  },
+  "2020": {
+   "jan": -0.413,
+   "jun": -0.314,
+   "dec": -0.02
+  },
+  "2021": {
+   "jan": -0.32,
+   "jun": -0.252,
+   "dec": 0.26
+  },
+  "2022": {
+   "jan": -0.366,
+   "jun": -0.576,
+   "dec": -0.127
+  },
+  "2023": {
+   "jan": -3.299,
+   "jun": -2.303,
+   "dec": 0.199
+  },
+  "2024": {
+   "jan": -3.461,
+   "jun": -2.076,
+   "dec": -0.211
+  },
+  "2025": {
+   "jan": -2.674,
+   "jun": -1.174,
+   "dec": -0.192
+  },
+  "2026": {
+   "jan": -2.331,
+   "jun": -1.432,
+   "dec": null
+  }
+ },
+ "inputs": {
+  "commodities": {
+   "ttf": "a91dfbb227c6945f43bf5ebc8f7e77f39ecf39430a8b5e0bf2fd9a586ea64542",
+   "eua": "e4075e1f640e1a11005a4ca1e23aeb846591e74717a991c6fccce933563e24af",
+   "coal": "5de7a67ca09841eb61ff73e295e833a9292fb9416841a91fbf0aeb0a4b491448",
+   "eua_icap": "67cb44bd239c17738e726ffee553f8a4e7cb76e8ae4caa1da143f1013d15f35c"
+  },
+  "power": {
+   "DE_LU": {
+    "file": "DE_LU_day_ahead_2014_2026.parquet",
+    "sha256": "4b2250c8f1089a5a43433f47fc737c94009c19b57ac45a47191e36e21c1eebbd"
+   }
+  }
+ },
+ "library_versions": {
+  "python": "3.12.14",
+  "pandas": "3.0.6",
+  "numpy": "2.5.3",
+  "pyarrow": "25.0.1"
+ }
+}
