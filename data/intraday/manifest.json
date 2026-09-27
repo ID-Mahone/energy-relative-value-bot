@@ -1,0 +1,791 @@
+{
+  "schema_version": 1,
+  "timezone": "Europe/Berlin",
+  "tickers": {
+    "RWE.DE": {
+      "1h": {
+        "file": "1h/RWE.DE_1h.parquet",
+        "rows": 4526,
+        "request": {
+          "start": "2024-09-28",
+          "end_exclusive": "2026-09-28"
+        },
+        "merge": null,
+        "report": {
+          "n_bars": 4526,
+          "n_sessions": 504,
+          "first_session": "2024-09-30",
+          "last_session": "2026-09-25",
+          "bars_per_session": {
+            "5": 2,
+            "7": 1,
+            "9": 501
+          },
+          "modal_bars_per_session": 9,
+          "sessions_below_modal": 3,
+          "minute_offsets": {
+            "0": 504
+          },
+          "first_bar_local": {
+            "09:00": 503,
+            "11:00": 1
+          },
+          "last_bar_local": {
+            "17:00": 502,
+            "13:00": 2
+          },
+          "ohlc_inconsistent_bars": 0,
+          "zero_volume_bars": 466,
+          "currency": "EUR"
+        },
+        "content_sha256": "d141a6ae01ebd15ef1b4382df41986bbe5c3ec3ad004098422e9e1af0166a9c1",
+        "sha256": "a7b0afafef86862fcc47ba972fedfb0398ca014ec271c54d70375ec3291b76ab"
+      },
+      "1d": {
+        "file": "1d/RWE.DE_1d.parquet",
+        "rows": 537,
+        "request": {
+          "start": "2024-08-14",
+          "end_exclusive": "2026-09-28"
+        },
+        "merge": null,
+        "report": {
+          "n_sessions": 537,
+          "first_session": "2024-08-14",
+          "last_session": "2026-09-25",
+          "dividends": {
+            "2025-05-02": 1.1,
+            "2026-05-04": 1.2
+          },
+          "splits": {},
+          "ohlc_inconsistent_days": 0,
+          "currency": "EUR"
+        },
+        "content_sha256": "5107b504c6ec7a99ec3585de4de148f134b0591ced388bd247cb5e1bb0a610b7",
+        "sha256": "bf9300603a3274d3b56f08a23e33b31e83e2a67c063e8cfb32e31e9f55aba26f"
+      },
+      "crosscheck": {
+        "sessions_hourly": 504,
+        "sessions_daily_in_window": 504,
+        "sessions_only_hourly": [],
+        "sessions_only_daily": [],
+        "first_1h_open_vs_official_open": {
+          "n": 504,
+          "share_identical": 0.9900793650793651,
+          "median_abs_bps": 0.0,
+          "p90_abs_bps": 0.0,
+          "max_abs_bps": 99.18483309854676
+        },
+        "last_1h_close_vs_official_close": {
+          "n": 504,
+          "share_identical": 0.08134920634920635,
+          "median_abs_bps": 13.678472970156674,
+          "p90_abs_bps": 35.740759765589324,
+          "max_abs_bps": 90.22547657005053
+        }
+      },
+      "fetched_at_utc": "2026-09-27T18:16:26+00:00"
+    },
+    "IBE.MC": {
+      "1h": {
+        "file": "1h/IBE.MC_1h.parquet",
+        "rows": 4544,
+        "request": {
+          "start": "2024-09-28",
+          "end_exclusive": "2026-09-28"
+        },
+        "merge": null,
+        "report": {
+          "n_bars": 4544,
+          "n_sessions": 508,
+          "first_session": "2024-09-30",
+          "last_session": "2026-09-25",
+          "bars_per_session": {
+            "1": 1,
+            "3": 1,
+            "6": 4,
+            "7": 1,
+            "9": 501
+          },
+          "modal_bars_per_session": 9,
+          "sessions_below_modal": 7,
+          "minute_offsets": {
+            "0": 508
+          },
+          "first_bar_local": {
+            "09:00": 505,
+            "17:00": 1,
+            "15:00": 1,
+            "11:00": 1
+          },
+          "last_bar_local": {
+            "17:00": 504,
+            "14:00": 4
+          },
+          "ohlc_inconsistent_bars": 0,
+          "zero_volume_bars": 506,
+          "currency": "EUR"
+        },
+        "content_sha256": "0ff2e3b4525b54453e5894478a9e50f7e64db516b25f0472b243f038016827f8",
+        "sha256": "fe9fa10ab592a2fb107ad24a4b97ff45659d71735d31d8b2ad0691b5f891e78c"
+      },
+      "1d": {
+        "file": "1d/IBE.MC_1d.parquet",
+        "rows": 541,
+        "request": {
+          "start": "2024-08-14",
+          "end_exclusive": "2026-09-28"
+        },
+        "merge": null,
+        "report": {
+          "n_sessions": 541,
+          "first_session": "2024-08-14",
+          "last_session": "2026-09-25",
+          "dividends": {
+            "2025-01-10": 0.231,
+            "2025-05-22": 0.005,
+            "2025-07-04": 0.409,
+            "2026-01-12": 0.253,
+            "2026-05-21": 0.005,
+            "2026-07-06": 0.427
+          },
+          "splits": {},
+          "ohlc_inconsistent_days": 0,
+          "currency": "EUR"
+        },
+        "content_sha256": "cd3d19fc77a4db8135c56753b1152962987ccbcc0743acb213828d996b07d69a",
+        "sha256": "07ae0c05ecd4c24e15ab11581ceb52a4a6ad0c6c53fa608eca24d32716ac249f"
+      },
+      "crosscheck": {
+        "sessions_hourly": 508,
+        "sessions_daily_in_window": 508,
+        "sessions_only_hourly": [],
+        "sessions_only_daily": [],
+        "first_1h_open_vs_official_open": {
+          "n": 508,
+          "share_identical": 0.9901574803149606,
+          "median_abs_bps": 0.0,
+          "p90_abs_bps": 0.0,
+          "max_abs_bps": 115.28429638481884
+        },
+        "last_1h_close_vs_official_close": {
+          "n": 508,
+          "share_identical": 0.10236220472440945,
+          "median_abs_bps": 11.175715825528233,
+          "p90_abs_bps": 28.782499821520258,
+          "max_abs_bps": 108.20929991905092
+        }
+      },
+      "fetched_at_utc": "2026-09-27T18:16:26+00:00"
+    },
+    "ENGI.PA": {
+      "1h": {
+        "file": "1h/ENGI.PA_1h.parquet",
+        "rows": 4558,
+        "request": {
+          "start": "2024-09-28",
+          "end_exclusive": "2026-09-28"
+        },
+        "merge": null,
+        "report": {
+          "n_bars": 4558,
+          "n_sessions": 508,
+          "first_session": "2024-09-30",
+          "last_session": "2026-09-25",
+          "bars_per_session": {
+            "6": 4,
+            "7": 1,
+            "9": 503
+          },
+          "modal_bars_per_session": 9,
+          "sessions_below_modal": 5,
+          "minute_offsets": {
+            "0": 508
+          },
+          "first_bar_local": {
+            "09:00": 507,
+            "11:00": 1
+          },
+          "last_bar_local": {
+            "17:00": 504,
+            "14:00": 4
+          },
+          "ohlc_inconsistent_bars": 0,
+          "zero_volume_bars": 504,
+          "currency": "EUR"
+        },
+        "content_sha256": "384de9287e98bf87f4619b0e4063704861caccfc980f7364a7c8a0865941aae9",
+        "sha256": "c08a16d71c3c6af842c1cd7955efa3c2ea7dd66a76ffda77077d1bdb18e08399"
+      },
+      "1d": {
+        "file": "1d/ENGI.PA_1d.parquet",
+        "rows": 541,
+        "request": {
+          "start": "2024-08-14",
+          "end_exclusive": "2026-09-28"
+        },
+        "merge": null,
+        "report": {
+          "n_sessions": 541,
+          "first_session": "2024-08-14",
+          "last_session": "2026-09-25",
+          "dividends": {
+            "2025-04-25": 1.48,
+            "2026-04-30": 1.35
+          },
+          "splits": {},
+          "ohlc_inconsistent_days": 0,
+          "currency": "EUR"
+        },
+        "content_sha256": "ef0d0745fb0a55f83e835ff4a56fa52188bd2de01d1480c56b1a94cabc86f270",
+        "sha256": "f3bb4afba0eaca1313e7d7fb2fc407b66cade3942462e1c0654783f67f27a2ec"
+      },
+      "crosscheck": {
+        "sessions_hourly": 508,
+        "sessions_daily_in_window": 508,
+        "sessions_only_hourly": [],
+        "sessions_only_daily": [],
+        "first_1h_open_vs_official_open": {
+          "n": 508,
+          "share_identical": 0.9921259842519685,
+          "median_abs_bps": 0.0,
+          "p90_abs_bps": 0.0,
+          "max_abs_bps": 192.46653381828293
+        },
+        "last_1h_close_vs_official_close": {
+          "n": 508,
+          "share_identical": 0.08070866141732283,
+          "median_abs_bps": 12.76688569930795,
+          "p90_abs_bps": 34.580966386329905,
+          "max_abs_bps": 114.34874915643212
+        }
+      },
+      "fetched_at_utc": "2026-09-27T18:16:26+00:00"
+    },
+    "ENEL.MI": {
+      "1h": {
+        "file": "1h/ENEL.MI_1h.parquet",
+        "rows": 4525,
+        "request": {
+          "start": "2024-09-28",
+          "end_exclusive": "2026-09-28"
+        },
+        "merge": null,
+        "report": {
+          "n_bars": 4525,
+          "n_sessions": 503,
+          "first_session": "2024-09-30",
+          "last_session": "2026-09-25",
+          "bars_per_session": {
+            "7": 1,
+            "9": 502
+          },
+          "modal_bars_per_session": 9,
+          "sessions_below_modal": 1,
+          "minute_offsets": {
+            "0": 503
+          },
+          "first_bar_local": {
+            "09:00": 502,
+            "11:00": 1
+          },
+          "last_bar_local": {
+            "17:00": 503
+          },
+          "ohlc_inconsistent_bars": 0,
+          "zero_volume_bars": 497,
+          "currency": "EUR"
+        },
+        "content_sha256": "d6e3a918f1ec75baf59c2594e7f1330524e55a7172f7c1598b1829e86fc5888c",
+        "sha256": "8b233d9553a0e5d1885f2e2e3a5459b311b0110838b80a14267f66d3b3feb4bf"
+      },
+      "1d": {
+        "file": "1d/ENEL.MI_1d.parquet",
+        "rows": 535,
+        "request": {
+          "start": "2024-08-14",
+          "end_exclusive": "2026-09-28"
+        },
+        "merge": null,
+        "report": {
+          "n_sessions": 535,
+          "first_session": "2024-08-14",
+          "last_session": "2026-09-25",
+          "dividends": {
+            "2025-01-20": 0.215,
+            "2025-07-21": 0.255,
+            "2026-01-19": 0.23,
+            "2026-07-20": 0.26
+          },
+          "splits": {},
+          "ohlc_inconsistent_days": 0,
+          "currency": "EUR"
+        },
+        "content_sha256": "11045f32b586645ede0e7e899c8ed3674134c34adb387f3d680105e9b77f7c19",
+        "sha256": "d401beb00993feae191720a582582b41b188201351c909bef3714cf4b60b4445"
+      },
+      "crosscheck": {
+        "sessions_hourly": 503,
+        "sessions_daily_in_window": 503,
+        "sessions_only_hourly": [],
+        "sessions_only_daily": [],
+        "first_1h_open_vs_official_open": {
+          "n": 503,
+          "share_identical": 0.9920477137176938,
+          "median_abs_bps": 0.0,
+          "p90_abs_bps": 0.0,
+          "max_abs_bps": 37.30964467005049
+        },
+        "last_1h_close_vs_official_close": {
+          "n": 503,
+          "share_identical": 0.04771371769383698,
+          "median_abs_bps": 12.326521984531436,
+          "p90_abs_bps": 32.323823642913766,
+          "max_abs_bps": 60.947971682114854
+        }
+      },
+      "fetched_at_utc": "2026-09-27T18:16:26+00:00"
+    },
+    "EDP.LS": {
+      "1h": {
+        "file": "1h/EDP.LS_1h.parquet",
+        "rows": 4055,
+        "request": {
+          "start": "2024-09-28",
+          "end_exclusive": "2026-09-28"
+        },
+        "merge": null,
+        "report": {
+          "n_bars": 4055,
+          "n_sessions": 508,
+          "first_session": "2024-09-30",
+          "last_session": "2026-09-25",
+          "bars_per_session": {
+            "6": 4,
+            "7": 1,
+            "8": 503
+          },
+          "modal_bars_per_session": 8,
+          "sessions_below_modal": 5,
+          "minute_offsets": {
+            "0": 508
+          },
+          "first_bar_local": {
+            "10:00": 503,
+            "09:00": 4,
+            "11:00": 1
+          },
+          "last_bar_local": {
+            "17:00": 504,
+            "14:00": 4
+          },
+          "ohlc_inconsistent_bars": 0,
+          "zero_volume_bars": 8,
+          "currency": "EUR"
+        },
+        "content_sha256": "de49fadf210e7cf4089c279e63e80f46e8d15068f58e7c0dc4c87051b9f83b3f",
+        "sha256": "d1c3b0f3a1bdf95f7f1cfd9dd5e7c34f28c004d296d6b991564230fbff34946e"
+      },
+      "1d": {
+        "file": "1d/EDP.LS_1d.parquet",
+        "rows": 541,
+        "request": {
+          "start": "2024-08-14",
+          "end_exclusive": "2026-09-28"
+        },
+        "merge": null,
+        "report": {
+          "n_sessions": 541,
+          "first_session": "2024-08-14",
+          "last_session": "2026-09-25",
+          "dividends": {
+            "2025-05-02": 0.2,
+            "2026-05-05": 0.205
+          },
+          "splits": {},
+          "ohlc_inconsistent_days": 0,
+          "currency": "EUR"
+        },
+        "content_sha256": "7fe117047bb217fcce93d4dbe969bd122e15359a583da7eb29284db39d0067d2",
+        "sha256": "c3a18325523f2e94aca4f18ecdbaef6fcc2af95442e07a1037146c2e211e288c"
+      },
+      "crosscheck": {
+        "sessions_hourly": 508,
+        "sessions_daily_in_window": 508,
+        "sessions_only_hourly": [],
+        "sessions_only_daily": [],
+        "first_1h_open_vs_official_open": {
+          "n": 508,
+          "share_identical": 0.023622047244094488,
+          "median_abs_bps": 42.84930037950385,
+          "p90_abs_bps": 130.89875074260425,
+          "max_abs_bps": 438.3116682055499
+        },
+        "last_1h_close_vs_official_close": {
+          "n": 508,
+          "share_identical": 1.0,
+          "median_abs_bps": 0.0,
+          "p90_abs_bps": 0.0,
+          "max_abs_bps": 0.0
+        }
+      },
+      "fetched_at_utc": "2026-09-27T18:16:26+00:00"
+    },
+    "FORTUM.HE": {
+      "1h": {
+        "file": "1h/FORTUM.HE_1h.parquet",
+        "rows": 4471,
+        "request": {
+          "start": "2024-09-28",
+          "end_exclusive": "2026-09-28"
+        },
+        "merge": null,
+        "report": {
+          "n_bars": 4471,
+          "n_sessions": 497,
+          "first_session": "2024-09-30",
+          "last_session": "2026-09-25",
+          "bars_per_session": {
+            "7": 1,
+            "9": 496
+          },
+          "modal_bars_per_session": 9,
+          "sessions_below_modal": 1,
+          "minute_offsets": {
+            "0": 497
+          },
+          "first_bar_local": {
+            "09:00": 496,
+            "11:00": 1
+          },
+          "last_bar_local": {
+            "17:00": 497
+          },
+          "ohlc_inconsistent_bars": 0,
+          "zero_volume_bars": 495,
+          "currency": "EUR"
+        },
+        "content_sha256": "14008cfd1388257c1d3c0f926fbfc70f413fec9481490b61956d5863b84c8d7b",
+        "sha256": "17c9cd6b711b58526e609f0b6647695952dc9190e251601722bfdf8b849e4b9c"
+      },
+      "1d": {
+        "file": "1d/FORTUM.HE_1d.parquet",
+        "rows": 530,
+        "request": {
+          "start": "2024-08-14",
+          "end_exclusive": "2026-09-28"
+        },
+        "merge": null,
+        "report": {
+          "n_sessions": 530,
+          "first_session": "2024-08-14",
+          "last_session": "2026-09-25",
+          "dividends": {
+            "2024-10-01": 0.57,
+            "2025-04-02": 1.4,
+            "2026-04-01": 0.74
+          },
+          "splits": {},
+          "ohlc_inconsistent_days": 0,
+          "currency": "EUR"
+        },
+        "content_sha256": "cab34e25fbf1aa7a401e4a7c1eedf18db03287209cc6b6265e22f11e8011ed55",
+        "sha256": "1f9b4fe4a7ca3bf85264586e18a5841c489af1b36371e184534a348658050979"
+      },
+      "crosscheck": {
+        "sessions_hourly": 497,
+        "sessions_daily_in_window": 497,
+        "sessions_only_hourly": [],
+        "sessions_only_daily": [],
+        "first_1h_open_vs_official_open": {
+          "n": 497,
+          "share_identical": 0.9979879275653923,
+          "median_abs_bps": 0.0,
+          "p90_abs_bps": 0.0,
+          "max_abs_bps": 93.72106912342248
+        },
+        "last_1h_close_vs_official_close": {
+          "n": 497,
+          "share_identical": 0.9537223340040242,
+          "median_abs_bps": 0.0,
+          "p90_abs_bps": 0.0,
+          "max_abs_bps": 508.96353123744296
+        }
+      },
+      "fetched_at_utc": "2026-09-27T18:16:26+00:00"
+    },
+    "ELE.MC": {
+      "1h": {
+        "file": "1h/ELE.MC_1h.parquet",
+        "rows": 4550,
+        "request": {
+          "start": "2024-09-28",
+          "end_exclusive": "2026-09-28"
+        },
+        "merge": null,
+        "report": {
+          "n_bars": 4550,
+          "n_sessions": 508,
+          "first_session": "2024-09-30",
+          "last_session": "2026-09-25",
+          "bars_per_session": {
+            "1": 1,
+            "6": 4,
+            "7": 1,
+            "9": 502
+          },
+          "modal_bars_per_session": 9,
+          "sessions_below_modal": 6,
+          "minute_offsets": {
+            "0": 508
+          },
+          "first_bar_local": {
+            "09:00": 506,
+            "17:00": 1,
+            "11:00": 1
+          },
+          "last_bar_local": {
+            "17:00": 504,
+            "14:00": 4
+          },
+          "ohlc_inconsistent_bars": 0,
+          "zero_volume_bars": 506,
+          "currency": "EUR"
+        },
+        "content_sha256": "a19c61ccafa8b6d8b4c1b54ad2ee961eb70c285b4231498717701da3eba5e8dc",
+        "sha256": "d2f3a3c23e17b90b438fd3bc80b93828652fedb6ce02318a875d73ba60a9beca"
+      },
+      "1d": {
+        "file": "1d/ELE.MC_1d.parquet",
+        "rows": 541,
+        "request": {
+          "start": "2024-08-14",
+          "end_exclusive": "2026-09-28"
+        },
+        "merge": null,
+        "report": {
+          "n_sessions": 541,
+          "first_session": "2024-08-14",
+          "last_session": "2026-09-25",
+          "dividends": {
+            "2025-01-06": 0.5,
+            "2025-06-27": 0.8177,
+            "2026-01-08": 0.5,
+            "2026-07-08": 1.084
+          },
+          "splits": {},
+          "ohlc_inconsistent_days": 0,
+          "currency": "EUR"
+        },
+        "content_sha256": "ea0891f0287dc789e11aad3bc59ec879a6cd34357daea5d6975656f29f7650e9",
+        "sha256": "29d399519409d626bddb334cea3f5684cbf0e2f1dee3bdc884a3d10d8c4f2ad6"
+      },
+      "crosscheck": {
+        "sessions_hourly": 508,
+        "sessions_daily_in_window": 508,
+        "sessions_only_hourly": [],
+        "sessions_only_daily": [],
+        "first_1h_open_vs_official_open": {
+          "n": 508,
+          "share_identical": 0.9881889763779528,
+          "median_abs_bps": 0.0,
+          "p90_abs_bps": 0.0,
+          "max_abs_bps": 112.41206877282583
+        },
+        "last_1h_close_vs_official_close": {
+          "n": 508,
+          "share_identical": 0.0688976377952756,
+          "median_abs_bps": 14.849682243445184,
+          "p90_abs_bps": 31.73005766271875,
+          "max_abs_bps": 79.33390329341039
+        }
+      },
+      "fetched_at_utc": "2026-09-27T18:16:26+00:00"
+    },
+    "VER.VI": {
+      "1h": {
+        "file": "1h/VER.VI_1h.parquet",
+        "rows": 4527,
+        "request": {
+          "start": "2024-09-28",
+          "end_exclusive": "2026-09-28"
+        },
+        "merge": null,
+        "report": {
+          "n_bars": 4527,
+          "n_sessions": 504,
+          "first_session": "2024-09-30",
+          "last_session": "2026-09-25",
+          "bars_per_session": {
+            "6": 2,
+            "7": 1,
+            "8": 1,
+            "9": 500
+          },
+          "modal_bars_per_session": 9,
+          "sessions_below_modal": 4,
+          "minute_offsets": {
+            "55": 504
+          },
+          "first_bar_local": {
+            "08:55": 502,
+            "10:55": 1,
+            "09:55": 1
+          },
+          "last_bar_local": {
+            "16:55": 502,
+            "13:55": 2
+          },
+          "ohlc_inconsistent_bars": 0,
+          "zero_volume_bars": 529,
+          "currency": "EUR"
+        },
+        "content_sha256": "02081cfe6a2d567f00e19e106f593a5f9a0b93d621b0162238c4d1449a622d12",
+        "sha256": "e9931f14580f2a2169fa790dc4bd74433389e2270c2ea11654009603382ed282"
+      },
+      "1d": {
+        "file": "1d/VER.VI_1d.parquet",
+        "rows": 537,
+        "request": {
+          "start": "2024-08-14",
+          "end_exclusive": "2026-09-28"
+        },
+        "merge": null,
+        "report": {
+          "n_sessions": 537,
+          "first_session": "2024-08-14",
+          "last_session": "2026-09-25",
+          "dividends": {
+            "2025-05-06": 2.8,
+            "2026-04-28": 3.15
+          },
+          "splits": {},
+          "ohlc_inconsistent_days": 0,
+          "currency": "EUR"
+        },
+        "content_sha256": "8d3e2ffd16decaff8c6c529181b26f1aa20e78b317e2d15d02799fb3cd7102d0",
+        "sha256": "b14f2984e4d9455da70a04cdda97f5d44826d8998b88c096a232bd5e7ae6941a"
+      },
+      "crosscheck": {
+        "sessions_hourly": 504,
+        "sessions_daily_in_window": 504,
+        "sessions_only_hourly": [],
+        "sessions_only_daily": [],
+        "first_1h_open_vs_official_open": {
+          "n": 504,
+          "share_identical": 0.9940476190476191,
+          "median_abs_bps": 0.0,
+          "p90_abs_bps": 0.0,
+          "max_abs_bps": 192.30780987109176
+        },
+        "last_1h_close_vs_official_close": {
+          "n": 504,
+          "share_identical": 0.06944444444444445,
+          "median_abs_bps": 27.493609596468403,
+          "p90_abs_bps": 68.89847538863158,
+          "max_abs_bps": 250.21583155297566
+        }
+      },
+      "fetched_at_utc": "2026-09-27T18:16:26+00:00"
+    },
+    "^STOXX50E": {
+      "1h": {
+        "file": "1h/IDX_STOXX50E_1h.parquet",
+        "rows": 4471,
+        "request": {
+          "start": "2024-09-28",
+          "end_exclusive": "2026-09-28"
+        },
+        "merge": null,
+        "report": {
+          "n_bars": 4471,
+          "n_sessions": 497,
+          "first_session": "2024-09-30",
+          "last_session": "2026-09-25",
+          "bars_per_session": {
+            "7": 1,
+            "9": 496
+          },
+          "modal_bars_per_session": 9,
+          "sessions_below_modal": 1,
+          "minute_offsets": {
+            "0": 497
+          },
+          "first_bar_local": {
+            "09:00": 496,
+            "11:00": 1
+          },
+          "last_bar_local": {
+            "17:00": 497
+          },
+          "ohlc_inconsistent_bars": 0,
+          "zero_volume_bars": 4471,
+          "currency": "EUR"
+        },
+        "content_sha256": "737f0ebd1841c66d09ef3b643b6e887b355484c82307b8f123fdb3c4ff1ccd50",
+        "sha256": "2a3828027c5af75a15388b8d5500be98967b1fefaf2d792d80f7c52ea573daab"
+      },
+      "1d": {
+        "file": "1d/IDX_STOXX50E_1d.parquet",
+        "rows": 530,
+        "request": {
+          "start": "2024-08-14",
+          "end_exclusive": "2026-09-28"
+        },
+        "merge": null,
+        "report": {
+          "n_sessions": 530,
+          "first_session": "2024-08-14",
+          "last_session": "2026-09-25",
+          "dividends": {},
+          "splits": {},
+          "ohlc_inconsistent_days": 0,
+          "currency": "EUR"
+        },
+        "content_sha256": "690ac01b0605b512e184929953c6ab7bc89fce407c596bccb5231e27cd91a58c",
+        "sha256": "d5dcad67299b90c27a2c62894f0c311b9c5e99adc9fec5bd53a2bd059388612f"
+      },
+      "crosscheck": {
+        "sessions_hourly": 497,
+        "sessions_daily_in_window": 497,
+        "sessions_only_hourly": [],
+        "sessions_only_daily": [],
+        "first_1h_open_vs_official_open": {
+          "n": 497,
+          "share_identical": 0.9778672032193159,
+          "median_abs_bps": 0.0,
+          "p90_abs_bps": 0.0,
+          "max_abs_bps": 112.83553990188544
+        },
+        "last_1h_close_vs_official_close": {
+          "n": 497,
+          "share_identical": 0.05835010060362173,
+          "median_abs_bps": 5.862551431909946,
+          "p90_abs_bps": 15.08035745643066,
+          "max_abs_bps": 38.47647916143559
+        }
+      },
+      "fetched_at_utc": "2026-09-27T18:16:26+00:00"
+    }
+  },
+  "session_close_local": "17:30",
+  "updated_at_utc": "2026-09-27T18:16:26+00:00",
+  "as_of": "2026-09-27",
+  "request": {
+    "source": "yfinance",
+    "hourly_history_days": 729,
+    "yahoo_hourly_limit_days": 730,
+    "daily_lead_days": 45,
+    "auto_adjust": false,
+    "prepost": false,
+    "repair": false,
+    "actions_daily": true
+  },
+  "library_versions": {
+    "python": "3.12.14",
+    "pandas": "3.0.6",
+    "numpy": "2.5.3",
+    "pyarrow": "25.0.1",
+    "yfinance": "1.7.0"
+  }
+}

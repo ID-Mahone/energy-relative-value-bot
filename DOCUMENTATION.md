@@ -41,6 +41,8 @@ src/
 │   ├── entsoe_fetcher.py          # FUNDAMENTAL: ENTSO-E A44 day-ahead prices per zone 2014-2026 → hourly UTC grid,
 │   │                              # SDAC sequence only, quality flags, publication schedule, Parquet + manifest (§4f)
 │   ├── power_zone_mapping.py      # bidding zones as EIC segments (DE-AT-LU → DE-LU 2018) + 25 EUR tickers → zone (§4f)
+│   ├── intraday_fetcher.py        # FRONTIER 1: yfinance 1h (730 d) + official 1d bars (auctions, dividends) of the 8 core
+│   │                              # generators + ^STOXX50E, Europe/Berlin as delivered (VER hh:55), merge, manifest (§4i)
 │   └── commodity_fetcher.py       # FUNDAMENTAL: EUR daily TTF (TTF=F), EUA (SendeCO2, ICAP cross-check), API2 coal
 │                                  # (MTF=F USD → EUR via ECB), ffill ≤ 3 trading days, available 18:00 CET, as-of join (§4h)
 ├── analysis/cost_model.py         # purchase taxes (ES/IT/FR FTT, UK SDRT), settlement-date/ticker exact -
@@ -56,6 +58,8 @@ src/
 │                                  # MARGIN_LINKS ticker → margin (§4h)
 ├── analysis/css_lead_lag_analysis.py # FUNDAMENTAL, exploratory (no trial): margin z20/ΔM vs. returns T+1…T+3,
 │                                  # P80/P20 margin-shock event study CAR [−1,+5], BH (§4h)
+├── analysis/intraday_auction_impulse.py # FRONTIER 1, exploratory (no trial): DA auction 13:00, x_T = B(T+1)/MA10 − 1,
+│                                  # ±20 % → 1h drift 13:00 → 17:30 / T+1 open, costs, placebo, pre-registered verdict (§4i)
 ├── signals/zscore_engine.py       # Phase D3: daily z-score signals, β-neutral sizing, costs, t+1 fills
 ├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
 ├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
@@ -1168,6 +1172,72 @@ Tests: `tests/test_clean_spark_spread.py`, 26 offline tests (currency/unit enfor
 cross-check, ffill cap, DST availability, strict as-of, fuel dates per weekday, future-fuel invariance, formulas by hand,
 23-h day, causal percentiles, injected lead-lag recovered at lag 2 only, report/JSON round trip, isolation). Mutation-
 checked (9 mutations, each fails the suite). Full suite 349 passed.
+
+
+### 4i. Frontier 1 - intraday post-auction impulse 13:00-17:30 CET (branch `feature/fundamental-power-signals`)
+**Status (2026-09-27): specification frozen, not yet run on real equity returns.** Exploratory dev measurement, **not a
+DSR trial** (`data/dsr_trial_log.json` untouched): the 730-day Yahoo 1h window (2024-09-30 → 2026-09-25) lies inside the
+consumed holdout of the EUR sleeve (§4d), so this is dev work; Sharpe, PSR and DSR (N = 6) are informational only. Blind
+protocol as in §4g/§4h: `intraday_auction_impulse.SPEC` (`intraday-v1-2026-09-27`, SHA-256 `cfe622f339e8…`, pinned in
+`test_specification_is_frozen`) is committed before the first run on real returns; the only runs so far used synthetic
+prices on the real bar timestamps (`--plumbing`; 30 seeds: pooled E1→A t mean 0.09, sd 0.83, 0 of 30 with |t| > 1.96).
+Not the pair branch of §4e: single-name directional trades on the 8 core generators (RWE, IBE, ENGI, ENEL, EDP, FORTUM,
+ELE, VER - all `integrated` in `power_zone_mapping`).
+
+```bash
+docker compose --profile research run --rm bot-research python3 -m src.data.intraday_fetcher            # 8 names + ^STOXX50E (merge)
+docker compose --profile research run --rm bot-research python3 -m src.data.intraday_fetcher --verify   # offline checksums + schema
+docker compose --profile research run --rm bot-research python3 -m src.analysis.intraday_auction_impulse --plumbing 7   # synthetic
+docker compose --profile research run --rm bot-research python3 -m src.analysis.intraday_auction_impulse                # → JSON + report
+docker compose --profile research run --rm bot-research python3 -m pytest -q tests/test_intraday_fetcher.py tests/test_intraday_auction_impulse.py
+```
+
+Data layer (`src/data/intraday_fetcher.py`): per ticker yfinance 1h (`auto_adjust=False`, `prepost=False`, 729 days back
+from the as-of date; Yahoo serves 730) plus the official daily bars (opening/closing auction prices, dividends, splits;
+45 days of lead). Stamps are converted to Europe/Berlin and stored **as delivered** - never re-stamped onto the hour;
+`bar_end` = min(start + 1 h, 17:30); only complete sessions (close + 30 min). Storage
+`data/intraday/{1h,1d}/<TICKER>_<interval>.parquet` (gitignored; `^STOXX50E` → `IDX_STOXX50E`) + versioned
+`data/intraday/manifest.json` (SHA-256 and content hash per file, request, soft report, 1h-vs-official cross-check,
+library versions). Yahoo drops hourly history after 730 days, so the stored files are the vintage: a rerun **merges**
+(stored sessions keep their first vintage, only new sessions are appended, overlap differences reported), `--refresh`
+replaces. The files are not reproducible from the API - back them up.
+Vintage 2026-09-27 18:16 UTC: 497-508 sessions per name, no split, dividends on their ex-dates. Structural findings
+(timestamps and session prices only, no signal contact):
+- VER.VI stamps its bars at hh:55 (08:55 … 16:55) → the first causal post-auction price is the 13:55 open.
+- EDP.LS has no 1h bar for the first trading hour (first stamp 10:00 CET; first 1h open ≠ official open in 98 % of sessions).
+- The last 1h bar lacks the closing auction on Xetra, BME, Euronext Paris, Borsa Italiana and Wiener Börse (last 1h close
+  = official close in 5-10 % of sessions, median gap 11-15 bps, VER 27 bps); Lisbon and Helsinki include it → session
+  open/close are taken from the official daily bars, the 1h bars carry entry and path.
+- The first 1h bar reports volume 0 on most venues (Yahoo quirk; prices valid).
+
+Study design (`src/analysis/intraday_auction_impulse.py`, all hard-checked per row, `ImpulseDataError`):
+- Signal day T = session of the ticker whose next session is the next calendar day (auction T 13:00 prices trading day
+  T+1; Fridays / pre-holidays excluded). x_T = B(T+1)/MA10 − 1, B = complete CET/CEST delivery-day baseload, MA10 over
+  the 10 sessions before T+1 (all published by T−1 13:00), MA ≥ 5 EUR/MWh; spike x_T > +20 % → long, drop < −20 % → short.
+- E1 = open of the first 1h bar starting at or after 13:00 (≤ 14:00; VER 13:55), E2 = close of that bar (latency variant);
+  path checkpoints 14:00/15:00/16:00 = last close ending by then; Exit A = official close T (17:30 auction), variant =
+  last 1h close; Exit B = official open T+1 (dividend/split adjusted). Placebo = official open → last close by 12:00 (the
+  SDAC results usually appear ≈ 12:42-12:57, 13:00 is the deadline); the publication hour 12:00 → E1 is reported apart.
+- Costs per round trip: spread 35 bps (project reference, band 30-40) or causal EDGE (20 sessions of 1h bars), commission
+  2 × 2.50 EUR at 5 000 EUR = 10 bps (2 500 / 10 000 EUR as sensitivity), FTT only on overnight trades (purchase leg via
+  `cost_model`: long at T, short cover at T+1; ES/IT/FR tax the net daily purchase → a day trade is untaxed).
+- Market model vs. EURO STOXX 50 1h (β from the same window of the 60 prior sessions, ≥ 40, [0, 2]); inference on the
+  mean per signal day (Newey-West 5 lags, Wilcoxon), per ticker × sign BH q = 5 %; control event vs. non-event days;
+  sub-periods by delivery day: hourly MTU (≤ 2025-09-30) vs. 15-min MTU (≥ 2025-10-01); thresholds ±10 %/±30 % reported only.
+- Verdict per entry × exit (pre-registered): PASS ⇔ pooled signed gross mean > 0 with t ≥ 1.96, mean net per trade at the
+  primary cost > 0, spikes and drops each > 0, both sub-periods > 0. PASS would only qualify a pre-registered forward
+  paper trial (N ≥ 6), never a live signal.
+
+Tests: `tests/test_intraday_fetcher.py` (16) and `tests/test_intraday_auction_impulse.py` (26), offline on synthetic
+Yahoo-shaped frames: time zones incl. DST (Lisbon/Helsinki/hh:55), bar_end cap, incomplete sessions, currency, merge
+vintage, checksum round trip, retry backoff, signal calendar (Fridays/holidays), MA without the target day, look-ahead
+invariance, late publication, E1 never before 13:00 (VER 13:55), placebo end, dividend-adjusted Exit B, benchmark timing,
+costs/FTT dates, causal EDGE and β, date clustering, cap-3 selection, injected post-auction jump recovered (PASS) and
+no/small effect (FAIL), report round trip, no trial-log access. Mutation-checked: 13 study mutations (entry before the
+publication, MA incl. target, Fridays, FTT on day trades, short FTT at T, placebo to 13:00, unlagged β, EDGE incl. T, no
+dividend, sign ignored, no date clustering, publication check off, benchmark before the ticker time) and 7 data-layer
+mutations (no Berlin conversion, ceil re-stamping, uncapped bar_end, incomplete sessions kept, merge overwriting the
+vintage, no checksum, aligned instead of positional copy) each fail the suite. Full suite 391 passed.
 
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.

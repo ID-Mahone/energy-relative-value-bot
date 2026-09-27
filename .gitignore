@@ -30,3 +30,9 @@ data/fundamental/power_prices/raw/
 data/fundamental/commodities/*.parquet
 data/fundamental/commodities/*.tmp
 data/fundamental/commodities/raw/
+
+# Intraday 1h/1d bars (src.data.intraday_fetcher; manifest.json stays versioned). NOT reproducible from the API:
+# Yahoo drops hourly history after 730 days - the stored files are the vintage, back them up.
+data/intraday/1h/*.parquet
+data/intraday/1d/*.parquet
+data/intraday/**/*.tmp
