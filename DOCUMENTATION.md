@@ -1034,13 +1034,30 @@ delivery days, no A03 expansion, linear backoff, unredacted token, partial-hour 
 each fail the suite. Full suite 301 passed (Python 3.12.14, pandas 3.0.6, numpy 2.5.3, pyarrow 25.0.1, requests 2.34.2).
 
 ### 4g. Power lead-lag & event study (branch `feature/fundamental-power-signals`)
-**Status (2026-09-27): specification registered, not yet run on real data.** `src/analysis/power_lead_lag_analysis.py`
+**Status (2026-09-27): run once on real data - no robust lead-lag (result below, report `docs/POWER_LEAD_LAG_RESULTS.md`).** `src/analysis/power_lead_lag_analysis.py`
 is the first module that lays day-ahead prices (§4f) against equity returns. It is an exploratory measurement, **not a DSR
 trial** (no trading rule, no Sharpe, no parameter search; `data/dsr_trial_log.json` untouched). Blind protocol: the whole
 specification `SPEC` (`v1-2026-09-27`, SHA-256 `bfe26bddfadb1e8c…`, pinned in `test_specification_is_frozen`) was committed
 and pushed before the first run; the only runs so far used synthetic equity prices on the real calendar and real power
 data (plumbing check: 0 of 500 per-ticker tests BH-significant, 5.4 % nominal p < 0.05). Changing `SPEC` after the first
 real run is a research decision of its own (new version, documented).
+
+Result of the single real run (2026-09-27, code `e52f40a` = the pushed pre-registration, spec unchanged; 2 565 signal
+days, 1 381 declustered zone events, 3 062 ticker-events; JSON `data/fundamental/lead_lag_summary.json`):
+- Cross-correlation: **0 of 500** per-ticker tests survive BH (smallest adjusted p 0.21; 8-19 nominal hits per family at
+  6.25 expected). Pooled x_T ↔ raw return at T+1 / T+2 / T+3: generators −0.004 / +0.010 / −0.003, networks −0.015 /
+  −0.009 / −0.014 (all |t| < 1.2). Only lag 0 is nominally significant and **negative** (networks −0.036, t −2.50) - and
+  the pre-publication placebo lag −1 is as large (all names relative −0.012, t −2.34): a common factor, not a reaction
+  to the auction.
+- Event study (market model vs. leave-region-out sleeve), CAR [−1,+5]: spikes > +30 % generators +0.27 % (t 1.72),
+  networks −0.29 % (t −1.59), all +0.19 % (t 1.42); drops < −30 % generators −0.14 % (t −0.69), networks +0.04 %
+  (t 0.14). Day 0 |CAAR| ≤ 0.07 %; **0 of 40** group tests survive BH; thresholds ±20 % / ±50 % and the constant-mean
+  model agree. Within-zone contrast generators − networks: spikes +0.53 % (p 0.042, nominal), drops +0.33 % (wrong sign).
+- 2015-2019: nothing (|t| < 1.9 pooled, < 1.2 events). 2020-2026: a negative co-movement at lags −1, 0, 2, 3 (all relative,
+  t −2.1 … −2.9; lag +1 −0.7) with an equally strong placebo → crisis regime, not lead-lag.
+- Verdict: the daily lead-lag hypothesis "DA price leads utility returns by 1-3 days" is rejected (exploratory, no trial);
+  the largest point estimates (≤ 0.5 %) are below a pair round trip (≈ 60-80 bps spread + FTT). No signal or veto
+  changes. The 1 076 tests count as prior exploration for any future trial. Numbers re-computed with independent code.
 
 ```bash
 docker compose --profile research run --rm bot-research python3 -m src.analysis.power_lead_lag_analysis             # → JSON + report

@@ -209,3 +209,10 @@ und 10/2025 = 15-min-Ära): centgenau identisch auf allen vollständigen Stunden
 EUR-Versorger (explorativ, kein DSR-Trial). Spezifikation `v1-2026-09-27` (SHA-256 `bfe26bdd…`) vor dem ersten Lauf
 auf echten Aktienrenditen committet (blind); bisher nur Plumbing-Lauf mit synthetischen Aktienkursen. Details
 DOCUMENTATION.md §4g.
+
+**Schritt 4 (27.09.2026) - erster und einziger Lauf auf echten Daten:** kein belastbarer Lead-Lag. 0/500 Einzel-
+Korrelationen und 0/40 Event-Study-Gruppentests BH-signifikant; gepoolt (Rohrenditen) T+1…T+3 alle |t| < 1.2; Tag-0-Reaktion auf
+Spikes/Drops ≤ 0.07 %; CAR [−1,+5] Spikes: Erzeuger +0.27 %, Netze −0.29 %; Drops −0.14 % / +0.04 % (alle |t| < 1.8).
+Der einzige nominale Gleichlauf (negativ, Lag 0) ist im Placebo Lag −1 gleich stark und nur 2020-2026 vorhanden →
+Krisen-Regime, kein Informationsvorsprung der Auktion. Kein Signal, kein Veto, kein Trial. Bericht:
+`docs/POWER_LEAD_LAG_RESULTS.md`.
