@@ -20,3 +20,8 @@ venv/
 
 # Daily research snapshots (large, reproducible via src.data.daily_fetcher)
 data/daily/
+
+# Fundamental power prices (reproducible via src.data.entsoe_fetcher; manifest.json stays versioned)
+data/fundamental/power_prices/*.parquet
+data/fundamental/power_prices/*.tmp
+data/fundamental/power_prices/raw/

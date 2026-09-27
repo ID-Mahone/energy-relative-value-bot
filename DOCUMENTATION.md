@@ -37,7 +37,10 @@ src/
 │   │                              # for stage 0, EXTENSION_CANDIDATES + INCLUSION_RULE, REGISTERED_MEMBERS, DEV/HOLDOUT
 │   ├── daily_fetcher.py           # yfinance 1d → split detection, exact total-return adjustment, quote-currency check,
 │   │                              # missing days vs. the currency-sleeve calendar (#12), Parquet + manifest
-│   └── universe_availability.py   # stage-0 availability check of candidates, 2014-2019 only, no price statistics (#11)
+│   ├── universe_availability.py   # stage-0 availability check of candidates, 2014-2019 only, no price statistics (#11)
+│   ├── entsoe_fetcher.py          # FUNDAMENTAL: ENTSO-E A44 day-ahead prices per zone 2014-2026 → hourly UTC grid,
+│   │                              # SDAC sequence only, quality flags, publication schedule, Parquet + manifest (§4f)
+│   └── power_zone_mapping.py      # bidding zones as EIC segments (DE-AT-LU → DE-LU 2018) + 25 EUR tickers → zone (§4f)
 ├── analysis/cost_model.py         # purchase taxes (ES/IT/FR FTT, UK SDRT), settlement-date/ticker exact -
 │                                  # stage 6 AND engines (#11; IT/FR since #14 = final cost lock before the holdout)
 ├── analysis/daily_scanner.py      # 7-stage pair scanner on log prices (Phase D2, dev window only, frozen spec v3.1,
@@ -927,6 +930,98 @@ Preconditions, fixed in a new pre-registration before any data contact (rule cha
 6. Start from the hourly engine and research path (§3, §4, trials #1-#4); the pre-registration states which of its known
    failure modes (spread vetoes, ratio-spread β-mismatch, bar alignment) are fixed and how.
 
+### 4f. Fundamental data: ENTSO-E day-ahead prices (branch `feature/fundamental-power-signals`)
+**Status (2026-09-27): data layer only.** No signal, veto or strategy uses it; no equity series has been compared with
+it; `data/dsr_trial_log.json` unchanged. Rebuilt from scratch - `src/legacy_fundamentals/` (quarantine) and the live
+`src/data_fetchers/cached_entsoe.py` are neither imported nor changed.
+
+```bash
+docker compose --profile research run --rm bot-research python3 -m src.data.entsoe_fetcher            # DE_LU ES FR IT_NORD PT
+docker compose --profile research run --rm bot-research python3 -m src.data.entsoe_fetcher --zones AT BE FI IT_CSUD IT_SUD
+docker compose --profile research run --rm bot-research python3 -m src.data.entsoe_fetcher --verify   # checksums + schema
+```
+```python
+from src.data.entsoe_fetcher import load_power_prices
+from src.data.power_zone_mapping import zone_for_ticker
+df = load_power_prices(zone_for_ticker("RWE.DE"), "2019-01-01", "2019-12-31 23:00", as_of=decision_time_utc)
+```
+
+Storage: `data/fundamental/power_prices/<ZONE>_day_ahead_2014_2026.parquet` (gitignored, reproducible) + `manifest.json`
+(versioned: SHA-256 and content hash per file, per-batch raw SHA-256, coverage and quality report, request parameters
+without token, library versions). Raw API answers are cached gzip-compressed in `raw/<ZONE>/` (gitignored): reruns and
+`--verify` need no token, and the cache pins the ENTSO-E vintage (`--refresh` re-downloads).
+
+Schema (index `timestamp_utc` = hour start, UTC, gap-free hourly grid over the requested delivery days):
+`price_eur_mwh` (NaN if missing) · `quality` `ok`/`ffill`/`missing` · `n_mtu`, `resolution_min` (0 unless ok) ·
+`zone`, `eic` (EIC in force for that hour) · `delivery_day` (CET/CEST date) · `gate_closure_utc` (D−1 12:00 CET/CEST) ·
+`published_by_utc` (D−1 13:00 CET/CEST, DST-aware). `load_power_prices(..., as_of=t)` keeps hours with
+`published_by_utc ≤ t` (point-in-time); start/end bounds are inclusive on `timestamp_utc`, naive values are UTC.
+
+Rules:
+- Request: A44 with `contract_MarketAgreement.type = A01`, one request per CET calendar year and EIC segment (DE_LU: 14);
+  pacing 0.25 s, up to 5 attempts with backoff 2·2^(n−1) s (cap 120 s, `Retry-After` honoured) on timeouts, connection
+  errors and HTTP 429/5xx; 401/403 and other 4xx fail immediately; "No matching data" = empty. Token only from
+  `ENTSOE_API_KEY`, redacted from every message.
+- Parsing: own namespace-agnostic XML parser. Only SDAC prices: classification sequence 1 or untagged; curve type A03
+  expanded (omitted position = previous value, nothing before position 1 invented); unit EUR/MWH and `in_Domain` = the
+  requested EIC enforced.
+- Hourly: mean over **complete** hours only (SDAC resolution preferred: 60 min before delivery day 2025-10-01, 15 min
+  from then); an hour with a missing MTU is missing, conflicting duplicate MTUs are missing.
+- Gaps: interior NaN runs ≤ 2 h inside one EIC segment are forward-filled (`quality = "ffill"`); longer runs and
+  leading/trailing runs stay NaN as a whole. No substitute values of any kind.
+- Hard validation on fetch and on every load (`PowerPriceDataError`): gap-free hourly UTC index, flags consistent with
+  NaN/MTU columns, fills ≤ 2 h and equal to the last price of the same segment, `eic` = segment register,
+  `delivery_day`/`gate_closure_utc`/`published_by_utc` = schedule, lead from publication to delivery within 11-35 h, no
+  price retrieved before its auction was published. Soft report: missing days, price bounds [−500, 4000] (warning only),
+  stale runs ≥ 24 h, 23/25-hour days, periods not spanning one delivery day, dropped sequences.
+
+Live findings (2026-09-27) that shaped the design:
+- The task spec's EICs `10Y1001A1001A83F` (Germany, country) and `10YIT-GRTN-----B` (Italy, control area) return
+  "No matching data" for A44. DE_LU = DE-AT-LU `10Y1001A1001A63L` up to delivery day 2018-09-30 and DE-LU
+  `10Y1001A1001A82H` from 2018-10-01 (switch at 2018-09-30 22:00 UTC, no gap, no overlap). Italy has no national A44
+  zone (the PUN is a GME index): `IT_NORD` `10Y1001A1001A73I` is the reference zone (explicit aliases `IT`, `IT_NORTH`).
+- **ENTSO-E has (almost) no day-ahead prices for 2014:** DE-AT-LU, FR and IT_NORD start with delivery day 2015-01-05
+  (Transparency Platform go-live), ES with 2014-12-11, PT with 2014-12-10. Those hours are stored as NaN.
+- DE-LU/DE-AT-LU documents also carry classification sequence 2, a local 15-min auction with different prices
+  (2024-01-02 00:00 CET: 74.93 vs. the SDAC 30.59 EUR/MWh) - 2 917 such series dropped for DE_LU.
+- FR (from 2025-09-30) and IT_NORD (from 2025-01-01) publish the hourly SDAC price as four equal 15-min values before
+  the 15-min go-live; 0 hours with intra-hour variation before 2025-10-01 in all zones.
+- The API has no historical publication time (`createdDateTime` = request time), so publication is schedule-derived.
+
+Coverage (delivery days 2014-01-01 → 2026-09-25 = 111 623 hours per zone; no hour needed a fill):
+
+| Zone | EIC | First day | ok h | missing before start | missing after start | 15-min h | min / max EUR/MWh (CET) | neg. h |
+|---|---|---|---|---|---|---|---|---|
+| DE_LU | …A63L → …A82H | 2015-01-05 | 102 767 | 8 856 | 0 | 8 640 | −500.00 (2023-07-02) / 936.28 (2024-12-12 17:00) | 3 004 |
+| ES | 10YES-REE------0 | 2014-12-11 | 103 367 | 8 256 | 0 | 8 640 | −15.00 / 700.00 (2022-03-08) | 1 546 |
+| FR | 10YFR-RTE------C | 2015-01-05 | 102 767 | 8 856 | 0 | 8 664 | −496.86 / 2 987.78 (2022-04-04) | 1 785 |
+| IT_NORD | 10Y1001A1001A73I | 2015-01-05 | 102 767 | 8 856 | 0 | 15 191 | 0.00 / 871.00 (2022-08-29) | 0 |
+| PT | 10YPT-REN------W | 2014-12-10 | 103 343 | 8 232 | 48 (2015-03-27, 2015-09-13: whole days not served) | 8 640 | −9.83 / 651.00 | 994 |
+
+Independent cross-check against `entsoe-py` 0.8.1 (its own parser, SDAC sequence 1): 20 zone-years (2015, 2018, 2022,
+2025 × 5 zones) - identical to the cent on every common hour. The only differences are the first hour of 31 December
+(2022-12-30 / 2025-12-30 23:00 UTC), which `entsoe-py` drops or truncates at its internal year-block boundary; a
+short-window `entsoe-py` query returns exactly our values (DE_LU 2025: 88.0825 = mean of 94.87 / 90.31 / 86.19 / 80.96).
+
+Zone mapping (`power_zone_mapping.py`, registered before any price was laid against an equity series): one primary
+zone per ticker of the EUR sleeve with an exposure category and a fit (`high` / `partial` / `reference` = regulated
+grid, no direct day-ahead exposure). Task spec: RWE.DE, EOAN.DE → DE_LU; IBE.MC, ELE.MC, NTGY.MC → ES; ENGI.PA → FR;
+ENEL.MI → IT_NORD; EDP.LS → PT. Further: A2A/IRE/HER → IT_NORD, ACE.MI → IT_CSUD (Lazio), ERG.MI → IT_SUD, EDPR.LS/SLR.MC
+→ ES, VER.VI/EVN.VI → AT (DE-AT-LU until 2018-09-30), FORTUM.HE → FI, ELI.BR → BE; grids TRN/SRG/IG → IT_NORD,
+RED/ENG → ES, RENE → PT (all `reference`). AT, BE, FI, IT_CSUD and IT_SUD are registered but not in the default
+download. Primary zones only - multi-zone weights (Fortum FI/SE, EDPR ES/PT/US, ERG IT/abroad) are open.
+
+Limitations: `published_by_utc` is the regular deadline, not a measurement - partial decoupling days (second auctions,
+later publication) are not modelled; 2014 needs another source (exchange data) if ever required; the hourly mean hides
+the 15-min shape after 2025-10-01; the Italian zones were re-cut on 2021-01-01 (IT_NORD unaffected); ENTSO-E revisions
+after the cached vintage are not tracked.
+
+Tests: `tests/test_entsoe_fetcher.py` - 75 offline tests on synthetic A44 documents (mapping, DST schedule, batching,
+parser incl. sequence/contract filter and A03, hourly aggregation, gap rule, validation, retry/backoff/pacing/token
+redaction, cache, round trip, CLI). Mutation-checked: accepting sequence 2, partial fills of long gaps, UTC-date
+delivery days, no A03 expansion, linear backoff, unredacted token, partial-hour means and fills across the 2018 split
+each fail the suite. Full suite 301 passed (Python 3.12.14, pandas 3.0.6, numpy 2.5.3, pyarrow 25.0.1, requests 2.34.2).
+
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
   Trials #1/#2 ran on the unaligned grid: every VER.VI pair mixed prices ~55 min apart and its
@@ -934,7 +1029,9 @@ Preconditions, fixed in a new pre-registration before any data contact (rule cha
 - Weather veto backtest uses realised weather as a perfect 48h forecast (look-ahead) → use Open-Meteo Previous-Runs API.
 - Default CSS in research is the legacy equity proxy (comparability with trials #1/#2); `--css-source entsoe` gives live parity.
 - Live CSS carries no CO2 term (`co2_factor=0.35` but no CO2 series is passed) and uses TTF=F futures, not EGSI spot;
-  one zone (DE-LU) for every pair. No historical fundamental data is persisted in the repo (docs/FUNDAMENTAL_AUDIT.md).
+  one zone (DE-LU) for every pair. No historical fundamental data is persisted in the repo (docs/FUNDAMENTAL_AUDIT.md);
+  since 2026-09-27 the fundamental branch holds ENTSO-E day-ahead prices 2015-2026 for 5 zones as data (§4f) - no live
+  or research path uses them yet.
 - β-mismatch (trials #1–#4): pairs are selected by Engle-Granger on price levels and t½ is measured on the
   log-OLS residual, but the traded series is A/B (β = 1). ln(A/B) = s_t + (β−1)·ln B carries an I(1) term
   whenever β ≠ 1. The `--is-only` spread-specification table quantifies it per pair (β_IS, EG_p_log,

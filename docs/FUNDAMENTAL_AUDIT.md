@@ -119,6 +119,10 @@ IT_NORD, IT_CNOR, IT_CSUD, IT_SUD, IT_SICI, IT_SARD, IT_CALA, DK_1 (10YDK-1-----
 | ENEL.MI, A2A.MI, IRE.MI, ACE.MI, HER.MI, ERG.MI | IT | ✗ ungültig (nur ENEL) | FRANCE_CENTRAL (nur ENEL) | `IT_*` – sieben Zonen, Zuordnung je Erzeugungsschwerpunkt offen |
 | TRN.MI, SRG.MI, IG.MI, RED.MC, ENG.MC, ELI.BR, RENE.LS | IT/ES/BE/PT | – | – | regulierte Netze: geringe direkte DA-Exposition (Hypothese) |
 
+**Nachtrag 27.09.2026:** Die Zuordnung ist als `src/data/power_zone_mapping.py` registriert (vor jedem Kontakt
+Strompreis ↔ Aktie), siehe §9. Abweichend vom Vorschlag oben: IT-Titel nach Erzeugungsschwerpunkt (A2A/IRE/HER
+→ `IT_NORD`, ACE → `IT_CSUD`, ERG → `IT_SUD`), EDPR → `ES` (Sitz Madrid), Netze als `reference` ohne direkte DA-Exposition.
+
 ## 6. Kausales Timing (Event-Time vs. Publish-Time)
 
 | Reihe | Veröffentlichung | Befund im Code |
@@ -164,3 +168,33 @@ docker compose --profile research run --rm bot-research python3 -m src.legacy_fu
    braucht einen Forward-/Paper-Test, da 2020–2026 für die EUR-Namen verbraucht ist.
 6. **Sofort behebbar (eigener Commit, eigener Test):** fehlende CO₂-Übergabe im Live-CSS, Dashboard-Gas-Stempel,
    z-Fenster in Stunden statt Zeilen.
+
+## 9. Neuaufbau Schritt 1: ENTSO-E Day-Ahead-Preise (27.09.2026)
+
+Neue Module `src/data/entsoe_fetcher.py` und `src/data/power_zone_mapping.py` (Details, Schema, Regeln: DOCUMENTATION.md
+§4f). Legacy-Quarantäne und Live-`cached_entsoe.py` unverändert; kein Signal, kein Veto, kein Kontakt mit Aktienrenditen,
+`data/dsr_trial_log.json` unverändert.
+
+Live-Befunde, die Punkt 8.1 präzisieren:
+- Die EICs der Aufgabenstellung liefern keine A44-Preise: `10Y1001A1001A83F` ist Deutschland (Land), `10YIT-GRTN-----B`
+  die italienische Regelzone. Verwendet: DE-AT-LU `10Y1001A1001A63L` bis Liefertag 2018-09-30, danach DE-LU
+  `10Y1001A1001A82H` (lückenloser Wechsel 2018-09-30 22:00 UTC); Italien = Referenzzone `IT_NORD` `10Y1001A1001A73I`.
+- **2014 ist bei ENTSO-E nicht verfügbar:** DE-AT-LU, FR, IT_NORD ab Liefertag 2015-01-05, ES ab 2014-12-11, PT ab
+  2014-12-10. Diese Stunden stehen als NaN (`quality = "missing"`) in den Dateien - keine Ersatzwerte (die Legacy-50-€-
+  Defaults aus §3 gibt es hier nicht).
+- DE-LU-Dokumente enthalten zusätzlich Sequenz 2 (lokale 15-min-Auktion mit anderen Preisen); nur SDAC (Sequenz 1)
+  wird übernommen. Wer `query_day_ahead_prices` ohne Sequenzfilter nutzt, mischt beide Auktionen.
+- Der Veröffentlichungszeitpunkt ist nicht Teil der API-Antwort; `published_by_utc` (D−1 13:00 CET/CEST) und
+  `gate_closure_utc` (D−1 12:00) sind aus dem Auktionsplan abgeleitet und DST-korrekt - damit ist die in §3 belegte
+  UTC-Tages-Leakage von `backtest_day_ahead` strukturell ausgeschlossen (`load_power_prices(..., as_of=t)`).
+
+Ergebnis (Liefertage 2014-01-01 → 2026-09-25, 111.623 Stunden je Zone): DE_LU, ES, FR, IT_NORD, PT vollständig ab
+Datenbeginn - einzige Lücken nach Datenbeginn: PT 2015-03-27 und 2015-09-13 (ganze Tage, 48 h, bleiben NaN); keine
+Stunde brauchte einen Forward-Fill. Unabhängiger Abgleich mit `entsoe-py` 0.8.1 über 20 Zonenjahre: centgenau identisch
+bis auf ein Artefakt von `entsoe-py` an seiner internen Jahresgrenze (erste Stunde des 31.12.). Plausibilität gegen
+bekannte Ereignisse: FR 2.987,78 €/MWh (04.04.2022), ES 700 (08.03.2022), IT_NORD 871 (29.08.2022), DE-LU −500
+(02.07.2023) und 936,28 (Dunkelflaute 12.12.2024).
+
+Offen (nächste Schritte laut §8): Last-/Wind-/Solarprognosen (A65/A69) mit Publish-Time, echte Gas-/CO₂-Quellen,
+Mehrzonen-Gewichte je Ticker, AT/BE/FI/IT_CSUD/IT_SUD herunterladen (`--zones AT BE FI IT_CSUD IT_SUD`), jede
+Fundamental-Hypothese als neuer DSR-Trial (N ≥ 6) mit Forward-Test.
