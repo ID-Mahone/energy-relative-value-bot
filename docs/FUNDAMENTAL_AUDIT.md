@@ -204,3 +204,8 @@ alle 10 Zonen im Manifest, `--verify` grün, **alle 25 EUR-Titel auf einer aktiv
 Import-Check in `power_zone_mapping`). Datenbeginn 05.01.2015 (FI 12.12.2014), keine Lücke nach Datenbeginn außer FI
 13.-16.12.2014; AT verwirft wie DE_LU 2 827 Sequenz-2-Serien. Abgleich mit `entsoe-py` 0.8.1 (je Zone 03/2016, 08/2022
 und 10/2025 = 15-min-Ära): centgenau identisch auf allen vollständigen Stunden.
+
+**Schritt 3 (27.09.2026):** `src/analysis/power_lead_lag_analysis.py` - Lead-Lag- und Event-Study-Modul DA-Preis ↔
+EUR-Versorger (explorativ, kein DSR-Trial). Spezifikation `v1-2026-09-27` (SHA-256 `bfe26bdd…`) vor dem ersten Lauf
+auf echten Aktienrenditen committet (blind); bisher nur Plumbing-Lauf mit synthetischen Aktienkursen. Details
+DOCUMENTATION.md §4g.

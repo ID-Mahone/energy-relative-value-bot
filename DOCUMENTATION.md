@@ -48,6 +48,8 @@ src/
 │                                  # #12: stage-0 coverage calendar per currency sleeve)
 ├── analysis/scanner_diagnostics.py# near misses per inner fold, exact threshold re-evaluation, unlock analysis,
 │                                  # G5 trade projection / count-only simulation (#10, --spec v3.1), per-sleeve counts (#12)
+├── analysis/power_lead_lag_analysis.py # FUNDAMENTAL, exploratory (no trial): DA price x_T = B(T+1)/MA20 − 1 vs. EUR
+│                                  # sleeve returns - lead-lag lags −1…+3, event study CAR [−1,+5], firm types (§4g)
 ├── signals/zscore_engine.py       # Phase D3: daily z-score signals, β-neutral sizing, costs, t+1 fills
 ├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
 ├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
@@ -1030,6 +1032,53 @@ parser incl. sequence/contract filter and A03, hourly aggregation, gap rule, val
 redaction, cache, round trip, CLI). Mutation-checked: accepting sequence 2, partial fills of long gaps, UTC-date
 delivery days, no A03 expansion, linear backoff, unredacted token, partial-hour means and fills across the 2018 split
 each fail the suite. Full suite 301 passed (Python 3.12.14, pandas 3.0.6, numpy 2.5.3, pyarrow 25.0.1, requests 2.34.2).
+
+### 4g. Power lead-lag & event study (branch `feature/fundamental-power-signals`)
+**Status (2026-09-27): specification registered, not yet run on real data.** `src/analysis/power_lead_lag_analysis.py`
+is the first module that lays day-ahead prices (§4f) against equity returns. It is an exploratory measurement, **not a DSR
+trial** (no trading rule, no Sharpe, no parameter search; `data/dsr_trial_log.json` untouched). Blind protocol: the whole
+specification `SPEC` (`v1-2026-09-27`, SHA-256 `bfe26bddfadb1e8c…`, pinned in `test_specification_is_frozen`) was committed
+and pushed before the first run; the only runs so far used synthetic equity prices on the real calendar and real power
+data (plumbing check: 0 of 500 per-ticker tests BH-significant, 5.4 % nominal p < 0.05). Changing `SPEC` after the first
+real run is a research decision of its own (new version, documented).
+
+```bash
+docker compose --profile research run --rm bot-research python3 -m src.analysis.power_lead_lag_analysis             # → JSON + report
+docker compose --profile research run --rm bot-research python3 -m src.analysis.power_lead_lag_analysis --no-write
+docker compose --profile research run --rm bot-research python3 -m pytest -q tests/test_power_lead_lag_analysis.py
+```
+Outputs: `data/fundamental/lead_lag_summary.json` (spec + hash, input checksums, code commit, all aggregates, event list,
+test counts) and `docs/POWER_LEAD_LAG_RESULTS.md` (generated tables; only the block between `MANUAL-BEGIN`/`MANUAL-END`
+is hand-written and survives regeneration).
+
+Causal timing (checked row by row, `LeadLagDataError` on any violation):
+- SDAC price of delivery day D published by D−1 13:00 CET/CEST (`published_by_utc`); equity close 17:30 CET/CEST on all
+  eight venues of the sleeve. Grid = EUR sleeve calendar (≥ 50 % of the 25 names printed; 3 242 days 2014-2026).
+- Signal day T = a trading day whose next trading day T⁺ is the next calendar day: the price "for trading day T+1" is then
+  public at T 13:00, 4.5 h before the close of T. **Fridays and days before an exchange holiday are no signal days** (the
+  next trading day's price is published on Sunday / the holiday, after the close) - 2 565 of 3 242 grid days (79 %).
+- x_T = B(T⁺)/MA20(T⁺) − 1 with B = baseload of complete CET/CEST delivery days and MA20 over the 20 trading days before T⁺
+  (weekday deliveries only - no weekend artefact; all inputs published before T 13:00; MA ≥ 5 EUR/MWh). Secondary signal
+  d_T = B(T⁺)/B(T) − 1. Look-ahead test: rewriting every price after a cut leaves all earlier signals bit-identical.
+- Returns: simple total returns of the adjusted close on the grid; a non-trading day of a name is NaN and its move lands
+  on the next live day (gap ≤ 5). Lag k = return of the k-th grid day after T; k = 0 contains the 13:00 publication,
+  k = −1 is a pre-publication placebo.
+
+Statistics: per ticker × signal × return type (raw / relative to the leave-region-out sleeve) × lag −1…+3 Pearson,
+Spearman, Newey-West t (5 lags), Benjamini-Hochberg q = 5 % per family (125 tests); pooled per firm type with
+Driscoll-Kraay errors. Event study: |x_T| ≥ 30 % (sensitivity 20 % / 50 %), declustered per zone (≥ 7 grid days), day 0 = T,
+market model on [−260, −11] (≥ 120 obs) against the equal-weighted sleeve outside the event's power region (DE_LU+AT,
+ES+PT, IT zones, FR, BE, FI) - primary; constant-mean model secondary; CAR [−1,+5], [−1,−1], [0,0], [0,+1], [+1,+5]
+(the last = drift tradable at the close of T); inference clustered by event date; within-zone contrast generators −
+networks; sub-periods 2015-2019 / 2020-2026. Firm types from `power_zone_mapping` (registered before data contact):
+generators = integrated + renewables (17), networks = power/gas grids (7), grid_retail = E.ON (1).
+
+Tests: `tests/test_power_lead_lag_analysis.py`, 22 offline tests on synthetic data (timing incl. DST/holidays, look-ahead,
+price floor, returns across holidays, benchmark, injected reactions at lag 0/2 recovered, injected abnormal returns
+recovered by the market model, declustering, date clustering, end-to-end run + report, frozen spec, no trial-log contact).
+Mutation-checked: Fridays as signal days, MA including the target day, lag off by one, benchmark including the own region,
+disabled publication check, disabled declustering, estimation window without minimum size and zero instead of NaN on
+holidays each fail the suite. Full suite 323 passed.
 
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
