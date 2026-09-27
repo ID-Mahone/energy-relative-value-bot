@@ -259,7 +259,7 @@ docker compose --profile research run --rm bot-research python3 -m src.backtest.
 | 9 | 2026-09-27 | inner WF run 4 (server): EDP.LS/NTGY.MC 100 % win rate, +800.49 EUR net; EDP.LS/ENEL.MI (fold 2017, BH p > 0.25, admitted only by q = 0.35) −377.84 EUR and lowers the Sharpe ratio | **scanner spec v3.1:** BH q 0.35 → 0.25 (level of v1/v2); β stability ±45 %, within-group, β ∈ (0.4, 2.2), `min_bonferroni`, 2 m EUR unchanged (v3.1 = v2 with β stability ±45 %). Daily entry `DAILY_Z_ENTRY` 2.4 → 2.1 (live `Z_ENTRY` 2.4 unchanged; scanner stage 6 still priced at 2.4); capital base 20 000 EUR unchanged. Goal: more trades on the two core pairs towards G5 without the margin loss of run 2 (entry 2.0). Run 4 reproducible via `INNER_WF_RUN4_RULES` + `INNER_WF_RUN4_ENGINE` | ac768ce |
 | 10 | 2026-09-27 | inner WF run 5 (server, reported): entry 2.1 turned EDP.LS/NTGY.MC from +800.49 EUR (run 4, entry 2.4, 100 % win rate) into −957 EUR net; comparison run 5b (v3.1, entry 2.4, reported): 9 trades on 2 pairs per fold, +1 329 EUR net, Sharpe ≈ 0.85-0.90 → G4 ✅, G5 ❌ (9 < 30 trades, ≈ 20 < 50 projected holdout trades) | **Daily entry `DAILY_Z_ENTRY` 2.1 → 2.4** (= live `Z_ENTRY` = runs 1/3/4; scanner stage 6 is priced at the traded entry again); scanner spec v3.1, capital base 20 000 EUR and gates **unchanged**; run 5 reproducible via `INNER_WF_RUN5_ENGINE`. **Diagnostics #10** (no scanner rule change): `scanner_diagnostics --spec v3.1` with a grid fixed in this commit before any real-data run (t½ ≤ 60 d · β (0.3, 2.5) · profit multiple 2.5 / 2.0 · combinations · control q 0.35 = v3), train-only trade projection, count-only inner-WF simulation at entry 2.4 and a train-only toxicity screen of newly admitted pairs (IS net ≤ 0 or ≥ 50 % hard stops). G5 arithmetic (data-free, at the reported 1.5 trades per pair-year, holdout 6.73 years): G5 needs ≥ 6.67 pairs per fold, i.e. 7 in every fold; 4 / 5 / 6 pairs → 18 / 22.5 / 27 expected trades → G5 ❌ unless the added pairs trade ≥ 2.5 / 2.0 / 1.67 times per year. **Server results (code 57500db; diagnostics tool of f5c4251, extended in #10):** no candidate variant admits an additional pair in any fold - every rejected pair fails at stage 2 (BH p > 0.25) or stage 4 (β drift 49-133 % vs. ±45 %), none only at stage 3, 5 or 6, so t½ ≤ 60 d, β (0.3, 2.5) and profit multiple 2.5 / 2.0 (alone or combined) are inert; with identical pair sets the count-only N is 9 in every candidate variant and the toxicity screen has no new pair to screen (control q 0.35: not reported here). The 18-ticker EUR universe (server count) yields exactly 2 core pairs, EDP.LS/NTGY.MC and ENG.MC/RED.MC. Run 5b confirmed with the #10 defaults: N = 9, net +1 329.57 EUR (+6.65 % on 20 000 EUR over 3 years), Sharpe ≈ 0.85-0.90 → G4 ✅, G5 ❌, G6 ✅. No grid threshold is adopted (none changes the pair set); G5 is out of reach in this universe → "G5 universe restriction" and "Holdout paths" below | 57500db (results: docs commit after it) |
 | 11 | 2026-09-27 | #10: G5 universe restriction (2 pairs per fold, G5 needs 7); holdout path decision, before any holdout contact | **Path B, step 1 - no selection threshold of v3.1 changed.** (a) Cost model `src/analysis/cost_model.py`, used by scanner stage 6 *and* the D3/D4 engines: ES FTT 0.2 % on purchases of NTGY.MC, ENG.MC, RED.MC, ELE.MC, IBE.MC, SLR.MC (FER.MC until 2023-06-16) from 2021-01-16 (accrual at T+2 settlement → trade date ≥ 2021-01-14), UK SDRT 0.5 % on every `.L` purchase; long leg taxed at entry, short leg at the cover; stage 6: 1e4·(r_dep + β·r_hedge)/(1 + β) at the highest rate over (window end, +366 d], only taxes enacted by the window end; engines: trade column `transaction_tax`. (b) UK sleeve CNA.L, NG.L, SSE.L (group `uk_utilities`, GBP, quoted in GBp) → `DAILY_RESEARCH_UNIVERSE` (25 EUR + 3 UK) is the default of D1/D2/diagnostics/inner WF; stage-0 liquidity in EUR (GBp → GBP, static conservative FX 1.07 EUR/GBP, 0.71 EUR/USD); no cross-currency pairs; BH per currency sleeve (`fdr_family="currency"`, = one family for the EUR-only runs 1-5b). (c) Fetcher: Yahoo quote currency checked against the declared unit (mismatch = `error`), dividend yields < 0.1 % flagged. (d) `EXTENSION_CANDIDATES` (8 EUR, 4 UK, 29 US) + `INCLUSION_RULE` committed in c0e502b *before* the availability check (`universe_availability`: 2014-2019 only, stage-0 metrics only). Local run: 39/44 names pass stage 0 (all 7 UK and 29 US names, 3 of 8 EUR candidates) - see "Rule change #11" below. No EUR result 2017-2019 changes (no tax in force, same BH family); gates, spec v3.1 thresholds, entry 2.4, capital base unchanged; trial log N = 4 | c0e502b (results: docs commit after it) |
-| 12 | 2026-09-27 | inner WF run 6 (server, reported): UK sleeve (3 names = 3 candidate pairs) selects 0 pairs; EUR pairs as in run 5b (net +1 329.57 EUR, win rate 88.9 %) → G5 ❌ unchanged | **Path B, step 2 - USD sleeve; no selection threshold of v3.1 changed.** (a) `US_UTILITY_UNIVERSE` = NEE, SO, DUK, AEP, SRE, D, EXC, XEL, PEG, ED, WEC (user's choice of liquid XLU top holdings; a subset of the 29 US names registered in #11, all stage-0 eligible there), one group `us_utilities`, USD quotes, 55 within-sleeve pairs; `DAILY_RESEARCH_UNIVERSE` = 25 EUR + 3 UK + 11 US = 39 names is the default of D1/D2/diagnostics/inner WF (#11 default kept as `DAILY_RESEARCH_UNIVERSE_11`; run 6 reproducible with it and `INNER_WF_RUN6_RULES`). (b) BH q = 0.25 in three separate families (EUR, GBP, USD; mechanism of #11). (c) Stage-0 coverage against the currency-sleeve calendar (`calendar_family="currency"`; runs 1-6: universe calendar) - the stage-0 analogue of (b). (d) Fetcher missing-day check against the sleeve calendar. (e) Per-sleeve tables in diagnostics (count only) and inner WF. No US purchase tax (SEC/FINRA fees ≈ 0.2 bps of sales, not modelled). Gates, entry 2.4, capital base, cost model otherwise unchanged; trial log N = 4. Committed before the first scan of any US name | code + pre-registration: first #12 commit (results: docs commit after it) |
+| 12 | 2026-09-27 | inner WF run 6 (server, reported): UK sleeve (3 names = 3 candidate pairs) selects 0 pairs; EUR pairs as in run 5b (net +1 329.57 EUR, win rate 88.9 %) → G5 ❌ unchanged | **Path B, step 2 - USD sleeve; no selection threshold of v3.1 changed.** (a) `US_UTILITY_UNIVERSE` = NEE, SO, DUK, AEP, SRE, D, EXC, XEL, PEG, ED, WEC (user's choice of liquid XLU top holdings; a subset of the 29 US names registered in #11, all stage-0 eligible there), one group `us_utilities`, USD quotes, 55 within-sleeve pairs; `DAILY_RESEARCH_UNIVERSE` = 25 EUR + 3 UK + 11 US = 39 names is the default of D1/D2/diagnostics/inner WF (#11 default kept as `DAILY_RESEARCH_UNIVERSE_11`; run 6 reproducible with it and `INNER_WF_RUN6_RULES`). (b) BH q = 0.25 in three separate families (EUR, GBP, USD; mechanism of #11). (c) Stage-0 coverage against the currency-sleeve calendar (`calendar_family="currency"`; runs 1-6: universe calendar) - the stage-0 analogue of (b). (d) Fetcher missing-day check against the sleeve calendar. (e) Per-sleeve tables in diagnostics (count only) and inner WF. No US purchase tax (SEC/FINRA fees ≈ 0.2 bps of sales, not modelled). Gates, entry 2.4, capital base, cost model otherwise unchanged; trial log N = 4. Committed before the first scan of any US name | b5d23a8 (results: docs commit after it) |
 
 | Run | Scanner | Test space | Entry | Capital base | Trades | Ø net / trade | Result |
 |---|---|---|---|---|---|---|---|
@@ -545,6 +545,8 @@ Known biases and caveats (recorded before the scan):
   adjusts splits and dividends, not spin-offs, so EXC's series shows the spin-off as a price drop (outlier flag,
   and a hard stop for any EXC pair open then); NEE 4:1 split 10/2020 (split detection - check the manifest
   action); D sold its gas transmission business and cut its dividend in 2020.
+  *Corrected by the D1 run below:* Yahoo books the CEG spin-off as a 1.402 "split" on 2022-02-02 and delivers
+  EXC's history already adjusted - no artificial drop.
 
 G5 arithmetic for #12 (data-free; 1.5 trades per pair-year, holdout 6.74 years): G5 needs 30 / (3 · 1.5) = 6.67,
 i.e. 7 pairs in every fold. With 2 EUR and 0 UK pairs per fold the USD sleeve must deliver ≥ 5 pairs per fold
@@ -580,6 +582,57 @@ Server check for #12 (dev window only, nothing touches the holdout):
 Test status of #12: 134 passed (122 existing unchanged + 12 new in `tests/test_usd_sleeve.py`) on Python 3.12.14
 (uv venv outside the repository) with pandas 3.0.6, numpy 2.5.3, statsmodels 0.15.0, pyarrow 25.0.1,
 yfinance 1.7.0, polars 1.44.2, duckdb 1.1.0.
+
+**Results of #12 - local run on b5d23a8 (2026-09-27, dev window only; diagnostics count only, no PnL/Sharpe
+looked at; the server run is binding):**
+- D1 snapshot `data/daily/2026-09-27` (local, fingerprint 581badda1f33b9ab): 39/39 tickers, status 5 ok / 34 warn /
+  0 error; Yahoo unit USD for all 11 US names; sleeve calendars EUR 3 242 / GBP 3 217 / USD 3 202 days
+  (2014-01-02 → 2026-09-25); missing days of the US names 0.00 % (XEL 0.03 %) against the USD calendar. Splits:
+  NEE 4:1 (2020-10-27) and SRE 2:1 (2023-08-22) `already_adjusted`; EXC: the CEG spin-off appears as a 1.402 split on
+  2022-02-02, history already adjusted by Yahoo (log jump +3.8 %, `already_adjusted`, no outlier) - EXC's series is
+  continuous, its pre-2022 part carries the CEG shares as if reinvested in EXC (a holdout-only effect; the annual
+  refit and stage 4 see it). Aside for the UK sleeve (no USD impact): the Yahoo Adj-Close cross-check deviates by
+  41-51 % on CNA.L/NG.L/SSE.L while no dividend is flagged (per-event yields inside 0.1-15 %) - Yahoo's Adj Close of
+  the `.L` names is apparently not dividend-adjusted; our total-return factor is plausible. Recheck on the server.
+- Stage 0 (all three folds): EUR 18-19/25, GBP 3/3, USD 11/11 eligible; tested pairs m = EUR 73-85, GBP 3, USD 55.
+- Isolation on real data: the fold-2018 EUR selection is identical for the 39-name universe with the sleeve
+  calendar, the 39-name universe with the universe calendar, the run-6 universe (28 names, universe calendar) and
+  the EUR sleeve alone (18 eligible, m = 73, same BH p for every EUR pair).
+- `scanner_diagnostics --spec v3.1 --targets 5 7 9 11 --simulate --verify --save` (verification exact):
+
+| Fold | EUR | GBP | USD (BH p) | total |
+|---|---|---|---|---|
+| 2017 | EDP.LS/NTGY.MC, RED.MC/ENG.MC | – | AEP/ED 0.103, XEL/ED 0.156, AEP/XEL 0.244, DUK/D 0.244 | 6 |
+| 2018 | EDP.LS/NTGY.MC | – | NEE/D 0.050, AEP/ED 0.074, AEP/XEL 0.143, D/ED 0.143, DUK/SRE 0.143, SRE/EXC 0.217 | 7 |
+| 2019 | EDP.LS/NTGY.MC, RED.MC/ENG.MC | – | AEP/XEL 0.103 | 3 |
+
+  USD stage verdicts per fold: 2017 - 27 × stage 1, 11 × stage 2, 2 × stage 3, 10 × stage 4, 1 × stage 7, 4 selected;
+  2018 - 33 / 9 / 0 / 0 / 7 (ticker limit) / 6; 2019 - 38 × stage 1, 16 × stage 2, 1 selected. Half-lives of the
+  selected USD pairs 14.7-30.9 days.
+- **Simulated trade count, inner WF 2017-2019 at entry 2.4 (count only): N = 32** (EUR 9, GBP 0, USD 23) on 16
+  pair-years = 2.00 trades per pair-year, 10.67 per year → projected holdout trades 71.8 (6.73 years). Per pair:
+  RED.MC/ENG.MC 6, AEP/ED 5, AEP/XEL 4, DUK/SRE 4, ED/XEL 4, EDP.LS/NTGY.MC 3, NEE/D 2, EXC/SRE 2, D/DUK 1, D/ED 1.
+  35 entry-signal days, 3 blocked by the 3-pair cap, 0 by the ticker limit. The count includes the forced
+  END_OF_DATA liquidation on 2019-12-31, as in every inner WF.
+- #10 grid: every candidate variant (t½ ≤ 60 d, β (0.3, 2.5), multiple 2.5 / 2.0, combinations) is inert again -
+  identical pair sets, N = 32. Control q 0.35 re-admits EDP.LS/ENEL.MI (fold 2017, BH p 0.2595); the train-only
+  screen flags it `toxisch` (hard-stop share 50 %) - the screen recognises the one pair known to be toxic.
+- EUR on this local snapshot: RED.MC/ENG.MC misses fold 2018 at stage 2 (BH p 0.352; run 5b on the server snapshot:
+  selected in every fold) - independent of #12 (same result EUR-only, see isolation), i.e. Yahoo revisions between
+  the two snapshots move a core pair across the BH threshold. EUR N stays 9.
+
+Reading (no rule change chosen from this output):
+- **G5 count criterion met in the dev folds - with a margin of 2 trades** (32 ≥ 30; 71.8 ≥ 50). The USD sleeve
+  delivers 23 of 32 trades, and its pairs trade faster than the EUR pairs (≈ 2.1 vs. 1.8 per pair-year).
+- Fragile breadth: only AEP/XEL is selected in all three folds; fold 2019 has 1 USD pair (38 of 55 pairs fail
+  EG at the raw level). The holdout projection assumes the 2017-2019 rate of 10.7 trades a year; with the 2019
+  fold's 3 pairs the rate would be ≈ 6 a year (≈ 40 holdout trades, G5b ❌).
+- Weak discoveries: the selected USD pairs have BH p 0.05-0.24 against q = 0.25 - up to a quarter of them may be
+  false discoveries in expectation. Concentration: 6 of the 8 distinct USD pairs (11 pair-years) share AEP, ED, XEL
+  or D; their trades are correlated, so N overstates the independent evidence.
+- Counts say nothing about G4/G6: the first PnL look at the USD sleeve is inner WF run 7 on the server
+  (`inner_walk_forward --save` on the server's new snapshot). Its N can differ from 32 by Yahoo revisions.
+  Universe-choice bias (2026 weights, no PCG) applies to every run-7 number.
 
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
