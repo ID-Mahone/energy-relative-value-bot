@@ -51,6 +51,11 @@ Costs per round trip
                 leg on the traded notional, at entry and at exit
     commission  2.50 EUR per order, 4 orders (2 legs × entry/exit)
     borrow      50 bps p.a. on the short leg notional, calendar days held / 365
+    tax         purchase taxes of :mod:`src.analysis.cost_model` (rule change #11):
+                the long leg at entry and the short cover at exit, each at the
+                rate in force on its fill date (ES FTT 0.2 % from 2021-01-14
+                trade date, UK SDRT 0.5 % on ``.L``); 0 for every EUR pair in the
+                dev window 2014-2019, so runs 1-5b are unchanged
 """
 
 from __future__ import annotations
@@ -63,6 +68,7 @@ from typing import TYPE_CHECKING, Any, Final, Literal
 import numpy as np
 import pandas as pd
 
+from src.analysis.cost_model import DEFAULT_TAX_MODEL, TransactionTaxModel
 from src.config import COMMISSION_PER_TRADE, HARD_STOP_LOSS_Z, Z_EXIT
 from src.features.microstructure import corwin_schultz_spread_series
 from src.features.ou_spread import OUParams
@@ -115,6 +121,7 @@ class EngineConfig:
     borrow_fee_bps_pa: float = 50.0
     spread_smoothing_bars: int = 21
     close_open_at_end: bool = True
+    tax_model: TransactionTaxModel = DEFAULT_TAX_MODEL
 
     def __post_init__(self) -> None:
         if not 0.0 < self.z_exit < self.z_entry < self.z_stop:
@@ -262,6 +269,19 @@ def borrow_cost_eur(short_notional: float, calendar_days: float, fee_bps_pa: flo
     return short_notional * fee_bps_pa / 1e4 * max(calendar_days, 0.0) / CALENDAR_DAYS_PER_YEAR
 
 
+def entry_tax_eur(model: PairModel, size: PositionSize, trade_date: pd.Timestamp, taxes: TransactionTaxModel) -> float:
+    """Purchase tax at the entry fill: the long leg is bought (the short leg is sold, untaxed)."""
+    return (taxes.order_tax_eur(model.dependent, size.notional_dep, trade_date)
+            + taxes.order_tax_eur(model.hedge_leg, size.notional_hedge, trade_date))
+
+
+def exit_tax_eur(model: PairModel, value_dep: float, value_hedge: float, trade_date: pd.Timestamp,
+                 taxes: TransactionTaxModel) -> float:
+    """Purchase tax at the exit fill: the short leg (negative signed value) is bought back."""
+    return (taxes.order_tax_eur(model.dependent, -value_dep, trade_date)
+            + taxes.order_tax_eur(model.hedge_leg, -value_hedge, trade_date))
+
+
 # ---------------------------------------------------------------------------
 # Simulation
 # ---------------------------------------------------------------------------
@@ -292,7 +312,7 @@ TRADE_COLUMNS: Final[tuple[str, ...]] = (
     "pair", "direction", "entry_signal_date", "entry_date", "exit_signal_date", "exit_date", "reason",
     "bars_held", "calendar_days", "z_entry", "z_exit", "notional_dep", "notional_hedge", "shares_dep",
     "shares_hedge", "price_dep_entry", "price_hedge_entry", "price_dep_exit", "price_hedge_exit", "gross_pnl",
-    "spread_cost", "commission", "borrow_cost", "net_pnl", "net_return",
+    "spread_cost", "commission", "borrow_cost", "transaction_tax", "net_pnl", "net_return",
 )
 
 
@@ -371,7 +391,10 @@ def simulate_pair(frame: pd.DataFrame, model: PairModel, config: EngineConfig | 
         commission = 2 * ORDERS_PER_SIDE * config.commission_per_order_eur
         calendar_days = float((dates[exit_idx] - dates[pos.entry_idx]).days)
         borrow = borrow_cost_eur(size.short_notional, calendar_days, config.borrow_fee_bps_pa)
-        net = gross - spread_cost - commission - borrow
+        tax = (entry_tax_eur(model, size, dates[pos.entry_idx], config.tax_model)
+               + exit_tax_eur(model, size.notional_dep * growth_dep, size.notional_hedge * growth_hedge,
+                              dates[exit_idx], config.tax_model))
+        net = gross - spread_cost - commission - borrow - tax
         trades.append({
             "pair": model.pair_id, "direction": size.direction.value,
             "entry_signal_date": dates[pos.entry_signal_idx], "entry_date": dates[pos.entry_idx],
@@ -383,6 +406,7 @@ def simulate_pair(frame: pd.DataFrame, model: PairModel, config: EngineConfig | 
             "price_dep_entry": close_dep[pos.entry_idx], "price_hedge_entry": close_hedge[pos.entry_idx],
             "price_dep_exit": close_dep[exit_idx], "price_hedge_exit": close_hedge[exit_idx],
             "gross_pnl": gross, "spread_cost": spread_cost, "commission": commission, "borrow_cost": borrow,
+            "transaction_tax": tax,
             "net_pnl": net, "net_return": net / size.gross_exposure if size.gross_exposure > 0 else float("nan"),
         })
         add_event(exit_idx, f"{EVENT_EXIT_FILL}:{reason.value}")

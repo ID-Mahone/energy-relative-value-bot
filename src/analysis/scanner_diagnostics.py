@@ -76,7 +76,7 @@ from src.backtest.inner_walk_forward import (
     INNER_WF_CAPITAL_EUR, INNER_WF_ENGINE, GateThresholds, build_schedules, holdout_length_years,
 )
 from src.data.daily_fetcher import DailySnapshot, SnapshotIntegrityError, latest_snapshot_dir, load_snapshot
-from src.data.daily_universe import DEV_END, EU_UTILITY_UNIVERSE, UniverseMember
+from src.data.daily_universe import DAILY_RESEARCH_UNIVERSE, DEV_END, UniverseMember
 from src.portfolio.portfolio_engine import BLOCK_CAPACITY, BLOCK_TICKER, PairSchedule, PortfolioConfig, PortfolioEngine
 from src.signals.zscore_engine import EngineConfig, PairModel, pair_frame_from_snapshot, simulate_pair
 
@@ -690,7 +690,7 @@ def verify_grid(snapshot: DailySnapshot, diagnostics: ScannerDiagnostics,
     return mismatches
 
 
-def run_diagnostics(snapshot: DailySnapshot, *, universe: Sequence[UniverseMember] = EU_UTILITY_UNIVERSE,
+def run_diagnostics(snapshot: DailySnapshot, *, universe: Sequence[UniverseMember] = DAILY_RESEARCH_UNIVERSE,
                     rules: SelectionRules | None = None, top: int = 5, targets: Sequence[int] = (3, 4, 5),
                     verify: bool = False, simulate: bool = False,
                     variants: Mapping[str, Mapping[str, float]] | None = None,

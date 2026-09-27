@@ -15,10 +15,12 @@ are kept to reproduce their runs: v3 (#8; run 4) = q 0.35, ±45 %
 
 Stage 0 (data eligibility, per ticker, inside the window only)
     history from the window start, coverage ≥ 95 % of the universe calendar,
-    median traded value ≥ 2 m EUR, strictly positive prices; pairs need
-    ≥ 500 synchronous observations. Candidate pairs are formed within the
-    economic groups of the universe (default) or across groups
-    (``--allow-cross-group``); the pair id keeps the universe order A/B.
+    median traded value ≥ 2 m EUR (non-EUR names converted with the quote unit,
+    e.g. GBp → GBP, and the conservative ``STAGE0_FX_TO_EUR`` rate, #11),
+    strictly positive prices; pairs need ≥ 500 synchronous observations.
+    Candidate pairs are formed within the economic groups of the universe
+    (default) or across groups (``--allow-cross-group``), but never across
+    currencies (#11); the pair id keeps the universe order A/B.
 Stage 1  Engle-Granger cointegration on log prices in both directions.
          Frozen spec: ``min_bonferroni`` - p = min(1, 2·min(p_A|B, p_B|A)),
          a valid level-α test over both directions; the regression direction
@@ -28,7 +30,9 @@ Stage 1  Engle-Granger cointegration on log prices in both directions.
          Pass if p ≤ q (unadjusted, same level as stage 2). Implied by
          stage 2, because the BH-adjusted p is never below the raw p; stage 1
          only labels the pairs that fail before any correction.
-Stage 2  Benjamini-Hochberg FDR control over all tested pairs (frozen
+Stage 2  Benjamini-Hochberg FDR control over the tested pairs of each currency
+         sleeve (``fdr_family="currency"``, #11; identical to one family over all
+         pairs as long as the universe is EUR-only, i.e. for runs 1-5b; frozen
          q = 0.25, i.e. in expectation up to a quarter of the stage-2
          survivors may be false discoveries; v3: 0.35, v1/v2: 0.25; stages 3-6
          and the holdout DSR test are the further filters): rejects pairs that
@@ -48,7 +52,12 @@ Stage 5  OU/AR(1) half-life of the residual s_t = ln A - β ln B - α between
 Stage 6  Economic viability: target profit per trade
          1e4·σ_eq·(Z_entry - Z_exit)/(1 + β) [bps of gross exposure] must be
          ≥ 3 × cost basis, where the cost basis is max(8 bps hurdle, estimated
-         round-trip cost = Corwin-Schultz pair spread + commission + borrow fee).
+         round-trip cost = Corwin-Schultz pair spread + commission + borrow fee
+         + purchase taxes). Taxes (#11, :mod:`src.analysis.cost_model`):
+         1e4·(r_dep + β·r_hedge)/(1 + β) with the highest rate of each leg over
+         the trading horizon (window end, window end + 366 days], counting only
+         taxes enacted by the window end - ES FTT 0.2 % (from 2021-01-14 trade
+         date, i.e. 0 for every dev-window scan), UK SDRT 0.5 % (always).
          Z_entry is the live ``src.config.Z_ENTRY`` (2.4); the daily
          ``DAILY_Z_ENTRY`` equals it again since #10 (run 5 entered at 2.1,
          i.e. at (2.1 - 0.5)/(2.4 - 0.5) ≈ 84 % of the stage-6 figure).
@@ -83,10 +92,11 @@ import numpy as np
 import pandas as pd
 from statsmodels.tsa.stattools import coint
 
+from src.analysis.cost_model import DEFAULT_TAX_MODEL, TransactionTaxModel, round_trip_tax_bps
 from src.config import CAPITAL_PER_LEG, COMMISSION_PER_TRADE, HARD_STOP_LOSS_Z, Z_ENTRY, Z_EXIT
 from src.data.daily_fetcher import DailySnapshot, SnapshotIntegrityError, latest_snapshot_dir, load_snapshot
 from src.data.daily_universe import (
-    DEV_END, DEV_START, EU_UTILITY_UNIVERSE, INNER_VALIDATION_YEARS, UniverseMember,
+    DAILY_RESEARCH_UNIVERSE, DEV_END, DEV_START, INNER_VALIDATION_YEARS, UniverseMember,
 )
 from src.features.microstructure import corwin_schultz_spread_series
 from src.features.ou_spread import OUParams, count_round_trips, fit_ou_ar1, ou_zscore
@@ -112,6 +122,7 @@ STAGE_ORDER: Final[tuple[str, ...]] = (
 
 
 EgMode = Literal["min", "min_bonferroni", "max"]
+FdrFamily = Literal["currency", "global"]
 EG_MODE_LABELS: Final[dict[str, str]] = {
     "min": "min(p_A|B, p_B|A), Richtung mit kleinerem p",
     "min_bonferroni": "min(1, 2·min(p_A|B, p_B|A)), Richtung mit kleinerem p",
@@ -120,7 +131,9 @@ EG_MODE_LABELS: Final[dict[str, str]] = {
 
 
 SCANNER_SPEC_VERSION: Final[str] = ("daily-scanner-v3.1 (frozen 2026-09-27 for inner WF run 5: within-group, "
-                                     "min_bonferroni, 2 m EUR, q=0.25, beta (0.4, 2.2), beta stability 45 %)")
+                                     "min_bonferroni, 2 m EUR, q=0.25, beta (0.4, 2.2), beta stability 45 %; "
+                                     "#11: BH per currency sleeve, no cross-currency pairs, purchase taxes "
+                                     "in stage 6)")
 SCANNER_SPEC_V3_VERSION: Final[str] = ("daily-scanner-v3 (frozen 2026-09-27 for inner WF run 4: within-group, "
                                         "min_bonferroni, 2 m EUR, q=0.35, beta (0.4, 2.2), beta stability 45 %)")
 SCANNER_SPEC_V2_VERSION: Final[str] = ("daily-scanner-v2 (frozen 2026-09-26 for inner WF run 3: within-group, "
@@ -158,6 +171,8 @@ class SelectionRules:
     gross_exposure_eur: float = 4.0 * CAPITAL_PER_LEG   # simulator β-mode convention: N_A + N_B
     max_pairs_per_ticker: int = 2
     within_group_only: bool = True
+    fdr_family: FdrFamily = "currency"     # BH family per currency sleeve (#11); "global" = one family
+    tax_horizon_days: int = 366             # stage-6 tax horizon after the window end (#11)
 
 
 # Earlier specs, kept to reproduce their runs (every field not listed equals the v3.1 default).
@@ -182,6 +197,7 @@ class ScanReport:
     pairs: pd.DataFrame
     funnel: pd.DataFrame
     selected: list[str] = field(default_factory=list)
+    tax_rules: list[str] = field(default_factory=list)
 
     def to_json_dict(self) -> dict[str, Any]:
         """JSON-serialisable representation (NaN → null)."""
@@ -190,6 +206,7 @@ class ScanReport:
         return {
             "window": [str(self.window[0].date()), str(self.window[1].date())],
             "snapshot_id": self.snapshot_id, "fingerprint": self.fingerprint, "rules": asdict(self.rules),
+            "tax_rules": self.tax_rules,
             "spec_version": SCANNER_SPEC_VERSION, "frozen_spec": self.rules == SelectionRules(),
             "selected": self.selected, "funnel": records(self.funnel),
             "universe": records(self.universe), "pairs": records(self.pairs),
@@ -323,6 +340,7 @@ def ticker_eligibility(data: WindowData, universe: Sequence[UniverseMember], sta
     rows: list[dict[str, Any]] = []
     for member in universe:
         row: dict[str, Any] = {"ticker": member.ticker, "name": member.name, "group": member.group,
+                               "currency": member.currency,
                                "first_live": None, "coverage_%": np.nan, "median_value_m_eur": np.nan,
                                "median_cs_bps": np.nan, "eligible": False, "reason": ""}
         if member.ticker not in data.live.columns:
@@ -333,7 +351,7 @@ def ticker_eligibility(data: WindowData, universe: Sequence[UniverseMember], sta
         first = data.first_live.get(member.ticker, pd.NaT)
         row["first_live"] = None if pd.isna(first) else str(pd.Timestamp(first).date())
         coverage = float(live.reindex(data.calendar, fill_value=False).mean()) if len(data.calendar) else 0.0
-        value = data.traded_value[member.ticker][live]
+        value = data.traded_value[member.ticker][live] * member.traded_value_to_eur   # quote units → EUR
         prices = data.close[member.ticker][live]
         spread = corwin_schultz_spread_series(data.high[member.ticker], data.low[member.ticker], live_mask=live)[live]
         row["coverage_%"] = round(100 * coverage, 2)
@@ -359,12 +377,35 @@ def ticker_eligibility(data: WindowData, universe: Sequence[UniverseMember], sta
 # Stages 1-7
 # ---------------------------------------------------------------------------
 def candidate_pairs(eligible: Sequence[UniverseMember], within_group_only: bool) -> list[tuple[UniverseMember, UniverseMember]]:
-    """Pairs in universe order (A before B); only within the same group unless cross-group is allowed."""
-    return [(a, b) for a, b in itertools.combinations(eligible, 2) if not within_group_only or a.group == b.group]
+    """Pairs in universe order (A before B); only within the same group unless cross-group is allowed.
+
+    Pairs never cross currencies (#11): ln P_A - β·ln P_B of two currencies carries
+    the exchange rate, so the signal would not be FX-free.
+    """
+    return [(a, b) for a, b in itertools.combinations(eligible, 2)
+            if a.currency == b.currency and (not within_group_only or a.group == b.group)]
+
+
+@dataclass(frozen=True, slots=True)
+class TaxHorizon:
+    """Stage-6 tax pricing: trade dates [start, end], taxes enacted by ``known_at`` (the window end)."""
+
+    model: TransactionTaxModel
+    start: pd.Timestamp
+    end: pd.Timestamp
+    known_at: pd.Timestamp
+
+    @classmethod
+    def after_window(cls, window_end: pd.Timestamp, rules: SelectionRules,
+                     model: TransactionTaxModel = DEFAULT_TAX_MODEL) -> TaxHorizon:
+        """Horizon (window end, window end + ``tax_horizon_days``], known at the window end."""
+        end = pd.Timestamp(window_end)
+        return cls(model=model, start=end + pd.Timedelta(days=1), end=end + pd.Timedelta(days=rules.tax_horizon_days),
+                   known_at=end)
 
 
 def _pair_metrics(a: str, b: str, data: WindowData, spreads_bps: dict[str, float],
-                  rules: SelectionRules) -> dict[str, Any]:
+                  rules: SelectionRules, taxes: TaxHorizon | None = None) -> dict[str, Any]:
     """All statistics of one pair (computed for every pair so the report is complete)."""
     both = data.live[a] & data.live[b]
     la = np.log(data.close.loc[both, a].to_numpy(dtype=float))
@@ -403,13 +444,15 @@ def _pair_metrics(a: str, b: str, data: WindowData, spreads_bps: dict[str, float
     commission_bps = 2.0 * rules.commission_per_ticket_eur / rules.gross_exposure_eur * 1e4
     hold_days = ou.expected_holding_steps(rules.z_entry, rules.z_exit) * 365.0 / TRADING_DAYS_PER_YEAR
     borrow_bps = 0.5 * rules.borrow_fee_bps_pa * hold_days / 365.0
-    round_trip = spread_bps + commission_bps + borrow_bps
+    tax_bps = (round_trip_tax_bps(taxes.model, dependent, hedge_leg, beta, taxes.start, taxes.end,
+                                  known_at=taxes.known_at) if taxes is not None else 0.0)
+    round_trip = spread_bps + commission_bps + borrow_bps + tax_bps
     basis = max(rules.cost_hurdle_bps, round_trip) if rules.cost_basis == "max" else rules.cost_hurdle_bps
     profit = 1e4 * ou.sigma_eq * (rules.z_entry - rules.z_exit) / (1.0 + abs(beta))
     years = n_obs / TRADING_DAYS_PER_YEAR
     trades = count_round_trips(ou_zscore(residual, ou).to_numpy(), rules.z_entry, rules.z_exit, rules.z_stop)
     row.update({
-        "spread_bps": spread_bps, "commission_bps": commission_bps, "borrow_bps": borrow_bps,
+        "spread_bps": spread_bps, "commission_bps": commission_bps, "borrow_bps": borrow_bps, "tax_bps": tax_bps,
         "round_trip_bps": round_trip, "cost_basis_bps": basis, "target_profit_bps": profit,
         "profit_cost_ratio": profit / basis if basis > 0 else np.nan,
         "hold_days_expected": hold_days, "is_trades_per_year": trades / years if years > 0 else np.nan,
@@ -461,14 +504,18 @@ def downstream_stage_without_fdr(row: dict[str, Any], rules: SelectionRules) -> 
 
 
 def scan_window(snapshot: DailySnapshot, start: pd.Timestamp, end: pd.Timestamp, *,
-                universe: Sequence[UniverseMember] = EU_UTILITY_UNIVERSE,
-                rules: SelectionRules | None = None) -> ScanReport:
+                universe: Sequence[UniverseMember] = DAILY_RESEARCH_UNIVERSE,
+                rules: SelectionRules | None = None,
+                tax_model: TransactionTaxModel = DEFAULT_TAX_MODEL) -> ScanReport:
     """Run stages 0-7 on one window of the dev period.
 
     Raises:
         HoldoutAccessError: if the window reaches into the holdout.
+        ValueError: for an unknown ``rules.fdr_family``.
     """
     rules = rules or SelectionRules()
+    if rules.fdr_family not in ("currency", "global"):
+        raise ValueError(f"Unbekannte FDR-Familie: {rules.fdr_family!r}")
     start, end = pd.Timestamp(start), pd.Timestamp(end)
     data = window_data(snapshot, [m.ticker for m in universe], start, end)
     uni = ticker_eligibility(data, universe, start, rules)
@@ -476,18 +523,20 @@ def scan_window(snapshot: DailySnapshot, start: pd.Timestamp, end: pd.Timestamp,
     eligible = [m for m in universe if m.ticker in eligible_set]
     spreads_bps = dict(zip(uni["ticker"], uni["median_cs_bps"]))
 
+    taxes = TaxHorizon.after_window(end, rules, tax_model)
     rows: list[dict[str, Any]] = []
     for a, b in candidate_pairs(eligible, rules.within_group_only):
-        row = {"pair": f"{a.ticker}/{b.ticker}", "stock_a": a.ticker, "stock_b": b.ticker, "group": a.group}
-        row.update(_pair_metrics(a.ticker, b.ticker, data, spreads_bps, rules))
+        row = {"pair": f"{a.ticker}/{b.ticker}", "stock_a": a.ticker, "stock_b": b.ticker, "group": a.group,
+               "currency": a.currency}
+        row.update(_pair_metrics(a.ticker, b.ticker, data, spreads_bps, rules, taxes))
         rows.append(row)
     pairs = pd.DataFrame(rows)
     if pairs.empty:
-        pairs = pd.DataFrame(columns=["pair", "stock_a", "stock_b", "group", "n_obs", "stage", "reason"])
+        pairs = pd.DataFrame(columns=["pair", "stock_a", "stock_b", "group", "currency", "n_obs", "stage", "reason"])
     else:
         p_values = pairs["eg_p"] if "eg_p" in pairs else pd.Series(np.nan, index=pairs.index)
         tested = pairs["n_obs"] >= rules.min_pair_observations
-        reject, adjusted = benjamini_hochberg(p_values.where(tested).to_numpy(dtype=float), rules.fdr_q)
+        reject, adjusted = fdr_by_family(p_values.where(tested), pairs["currency"], rules)
         pairs["eg_p_bh"], pairs["fdr_reject"] = adjusted, reject
         records = pairs.to_dict("records")
         verdicts = [_first_failure(r, rules) for r in records]
@@ -500,7 +549,26 @@ def scan_window(snapshot: DailySnapshot, start: pd.Timestamp, end: pd.Timestamp,
     selected = pairs.loc[pairs["stage"] == SELECTED, "pair"].tolist() if not pairs.empty else []
     return ScanReport(window=(start, end), snapshot_id=str(snapshot.manifest.get("snapshot_id", snapshot.directory.name)),
                       fingerprint=snapshot.fingerprint, rules=rules, universe=uni, pairs=pairs, funnel=funnel,
-                      selected=selected)
+                      selected=selected, tax_rules=sorted({r.name for r in tax_model.rules}))
+
+
+def fdr_by_family(p_values: pd.Series, currency: pd.Series, rules: SelectionRules) -> tuple[np.ndarray, np.ndarray]:
+    """Stage 2: Benjamini-Hochberg per currency sleeve (``fdr_family="currency"``) or over all pairs.
+
+    NaN p-values (untested pairs) are never rejected. With a single currency both
+    families are identical.
+
+    Returns:
+        ``(reject mask, BH-adjusted p-values)`` aligned with ``p_values``.
+    """
+    values = p_values.to_numpy(dtype=float)
+    labels = currency.astype(str).to_numpy() if rules.fdr_family == "currency" else np.full(len(values), "all")
+    reject = np.zeros(len(values), dtype=bool)
+    adjusted = np.full(len(values), np.nan)
+    for label in dict.fromkeys(labels):
+        idx = np.flatnonzero(labels == label)
+        reject[idx], adjusted[idx] = benjamini_hochberg(values[idx], rules.fdr_q)
+    return reject, adjusted
 
 
 def _apply_concentration(pairs: pd.DataFrame, rules: SelectionRules) -> None:
@@ -536,14 +604,14 @@ _PAIR_VIEW: Final[dict[str, str]] = {
     "pair": "pair", "group": "group", "dependent": "abh.", "n_obs": "n", "beta": "β", "beta_max_rel_dev": "β_dev",
     "eg_p": "EG_p",
     "eg_p_bh": "BH_p", "half_life_days": "t½_d", "sigma_eq": "σ_eq", "target_profit_bps": "gewinn_bps",
-    "cost_basis_bps": "kosten_bps", "profit_cost_ratio": "ratio", "is_trades_per_year": "IS_trades/J",
+    "tax_bps": "steuer_bps", "cost_basis_bps": "kosten_bps", "profit_cost_ratio": "ratio", "is_trades_per_year": "IS_trades/J",
 }
 
 
 def _pair_table(frame: pd.DataFrame) -> pd.DataFrame:
     view = frame[[c for c in _PAIR_VIEW if c in frame.columns]].rename(columns=_PAIR_VIEW).copy()
     for column, digits in (("β", 3), ("β_dev", 3), ("EG_p", 4), ("BH_p", 4), ("t½_d", 1), ("σ_eq", 4),
-                           ("gewinn_bps", 1), ("kosten_bps", 1), ("ratio", 1), ("IS_trades/J", 2)):
+                           ("gewinn_bps", 1), ("steuer_bps", 1), ("kosten_bps", 1), ("ratio", 1), ("IS_trades/J", 2)):
         if column in view:
             view[column] = pd.to_numeric(view[column], errors="coerce").round(digits)
     return view
@@ -558,8 +626,10 @@ def print_report(report: ScanReport) -> None:
           f"{end.date()} | Testraum: {'innerhalb der Gruppen' if rules.within_group_only else 'gruppenübergreifend'}")
     frozen = rules == SelectionRules()
     print(f"Spezifikation: {SCANNER_SPEC_VERSION if frozen else 'ABWEICHEND von der eingefrorenen Spezifikation (Diagnose)'}")
-    print(f"EG-p: {EG_MODE_LABELS[rules.eg_pvalue_mode]} | BH q = {rules.fdr_q} | "
-          f"Liquidität ≥ {rules.min_median_traded_value_eur / 1e6:.1f} Mio. EUR")
+    print(f"EG-p: {EG_MODE_LABELS[rules.eg_pvalue_mode]} | BH q = {rules.fdr_q} "
+          f"({'je Währungs-Sleeve' if rules.fdr_family == 'currency' else 'eine Familie'}) | "
+          f"Liquidität ≥ {rules.min_median_traded_value_eur / 1e6:.1f} Mio. EUR | "
+          f"Steuern Stufe 6: {', '.join(report.tax_rules) or 'keine'}")
     print(LINE)
     print("📋 Stufe 0 - Universum (Kennzahlen nur im Fenster)")
     print(report.universe.to_string(index=False))

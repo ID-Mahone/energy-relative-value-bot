@@ -43,6 +43,10 @@ Runs (dev window only, no holdout contact; protocol in DOCUMENTATION.md §4d)
            reported 9 trades on 2 pairs, +1 329 EUR net, Sharpe ≈ 0.85-0.90 → G4 ✅, G5 ❌
            Runs 1-5 are reproducible via explicit ``rules`` / ``portfolio`` (``SCANNER_SPEC_V1_RULES``,
            ``INNER_WF_RUN3_RULES``, ``INNER_WF_RUN4_RULES`` + ``INNER_WF_RUN4_ENGINE``, ``INNER_WF_RUN5_ENGINE``).
+    #11    path B: default universe ``DAILY_RESEARCH_UNIVERSE`` (EUR sleeve + UK sleeve CNA.L/NG.L/SSE.L,
+           BH per currency sleeve, no cross-currency pairs) and purchase taxes of ``src.analysis.cost_model``
+           (ES FTT 0.2 % from 2021-01-14, UK SDRT 0.5 %) in scanner stage 6 and in the booked trade costs.
+           No tax applies to an EUR pair in 2017-2019, so runs 1-5b are unchanged on their snapshots.
 
 Usage (research container)::
 
@@ -69,7 +73,7 @@ from src.analysis.daily_scanner import (
 )
 from src.data.daily_fetcher import DailySnapshot, SnapshotIntegrityError, latest_snapshot_dir, load_snapshot
 from src.data.daily_universe import (
-    DEV_END, DEV_START, EU_UTILITY_UNIVERSE, HOLDOUT_START, INNER_VALIDATION_YEARS, UniverseMember,
+    DAILY_RESEARCH_UNIVERSE, DEV_END, DEV_START, HOLDOUT_START, INNER_VALIDATION_YEARS, UniverseMember,
 )
 from src.portfolio.portfolio_engine import (
     BLOCK_CAPACITY, BLOCK_TICKER, DEFAULT_CAPITAL_BASE_EUR, TRADING_DAYS_PER_YEAR, PairSchedule, PortfolioConfig,
@@ -206,7 +210,8 @@ def trade_statistics(trades: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
                           win_rate=("net_pnl", lambda s: float((s > 0).mean())), avg_net=("net_pnl", "mean"),
                           avg_bars=("bars_held", "mean"), costs_eur=("cost_total", "sum")).round(3)
 
-    frame = trades.assign(cost_total=trades["spread_cost"] + trades["commission"] + trades["borrow_cost"],
+    frame = trades.assign(cost_total=trades["spread_cost"] + trades["commission"] + trades["borrow_cost"]
+                          + trades["transaction_tax"],
                           year=pd.to_datetime(trades["exit_date"]).dt.year)
     return table(frame.groupby("pair_key")), table(frame.groupby("year"))
 
@@ -227,7 +232,8 @@ def compute_metrics(result: PortfolioResult, folds: Sequence[FoldResult], holdou
     net_total = float(trades["net_pnl"].sum()) if n_trades else 0.0
     pair_net = trades.groupby("pair_key")["net_pnl"].sum() if n_trades else pd.Series(dtype=float)
     max_pair_share = float(pair_net.max() / net_total) if n_trades and net_total > 0 else float("nan")
-    costs = {k: float(trades[k].sum()) if n_trades else 0.0 for k in ("spread_cost", "commission", "borrow_cost")}
+    costs = {k: float(trades[k].sum()) if n_trades else 0.0
+             for k in ("spread_cost", "commission", "borrow_cost", "transaction_tax")}
     gross_abs = float(trades["gross_pnl"].abs().sum()) if n_trades else 0.0
     return {
         "sharpe": annualized_sharpe(returns),
@@ -304,7 +310,7 @@ def evaluate_gates(metrics: dict[str, Any], thresholds: GateThresholds) -> list[
 # ---------------------------------------------------------------------------
 def run_inner_walk_forward(
     snapshot: DailySnapshot, *, rules: SelectionRules | None = None, portfolio: PortfolioConfig | None = None,
-    thresholds: GateThresholds | None = None, universe: Sequence[UniverseMember] = EU_UTILITY_UNIVERSE,
+    thresholds: GateThresholds | None = None, universe: Sequence[UniverseMember] = DAILY_RESEARCH_UNIVERSE,
     years: Sequence[int] = INNER_VALIDATION_YEARS, include_is_reference: bool = True,
 ) -> InnerWalkForwardResult:
     """Annual refit (end of Y-1) and portfolio trading in Y for every validation year.
@@ -327,7 +333,8 @@ def run_inner_walk_forward(
     schedules: list[PairSchedule] = []
     for year in years:
         train_end = pd.Timestamp(f"{year - 1}-12-31")
-        report = scan_window(snapshot, DEV_START, train_end, universe=universe, rules=rules)
+        report = scan_window(snapshot, DEV_START, train_end, universe=universe, rules=rules,
+                             tax_model=portfolio.engine.tax_model)
         models = fold_models(report)
         fold = FoldResult(year=year, train_window=(DEV_START, train_end), scan=report, models=models)
         if include_is_reference and models:
@@ -389,7 +396,8 @@ def print_report(result: InnerWalkForwardResult) -> None:
     print(f"Engine: z={engine.zscore_mode} (W={engine.window_half_lives:g}·t½), Exit-Frame {engine.exit_frame}, "
           f"Entry ±{engine.z_entry} / Exit ±{engine.z_exit} / Stop ±{engine.z_stop}, Time-Stop {engine.max_hold_half_lives:g}·t½ "
           f"| {engine.gross_exposure_eur:,.0f} EUR brutto je Trade | Kommission {engine.commission_per_order_eur:.2f} EUR/Order, "
-          f"Leihe {engine.borrow_fee_bps_pa:g} bps p.a.")
+          f"Leihe {engine.borrow_fee_bps_pa:g} bps p.a., Steuern "
+          f"{', '.join(sorted({r.name for r in engine.tax_model.rules})) or 'keine'}")
     print(f"Portfolio: max {cfg.max_concurrent_pairs} Paare, max {cfg.max_pairs_per_ticker} je Ticker, "
           f"Kapitalbasis {cfg.initial_capital_eur:,.0f} EUR | Holdout-Länge {result.holdout_years:.1f} J.")
     print(LINE)
@@ -422,7 +430,8 @@ def print_report(result: InnerWalkForwardResult) -> None:
           f"Median-Haltedauer {_fmt(m['median_bars_held'], '{:.0f}')} Tage")
     costs = m["costs_eur"]
     print(f"  Kosten: Spread {costs['spread_cost']:,.2f} | Kommission {costs['commission']:,.2f} | Leihe "
-          f"{costs['borrow_cost']:,.2f} EUR = {_fmt(m['cost_share_of_abs_gross'] * 100, '{:.1f} %')} des |Brutto-PnL|")
+          f"{costs['borrow_cost']:,.2f} | Steuern {costs.get('transaction_tax', 0.0):,.2f} EUR = "
+          f"{_fmt(m['cost_share_of_abs_gross'] * 100, '{:.1f} %')} des |Brutto-PnL|")
     print(f"  Exposure: Ø brutto {m['avg_gross_exposure']:,.0f} EUR (max {m['max_gross_exposure']:,.0f}), "
           f"Ø offene Paare {m['avg_open_pairs']:.2f}")
     print("\n🚦 Gates")
@@ -456,7 +465,8 @@ def to_json_dict(result: InnerWalkForwardResult) -> dict[str, Any]:
     return {
         "snapshot_id": result.snapshot_id, "fingerprint": result.fingerprint, "scanner_spec": SCANNER_SPEC_VERSION,
         "scanner_rules": asdict(result.rules), "scanner_deviations": rule_deviations(result.rules),
-        "engine": asdict(result.portfolio.config.engine),
+        "engine": {**{k: v for k, v in asdict(result.portfolio.config.engine).items() if k != "tax_model"},
+                   "tax_model": result.portfolio.config.engine.tax_model.describe()},
         "portfolio": {k: v for k, v in asdict(result.portfolio.config).items() if k != "engine"},
         "thresholds": asdict(result.thresholds), "holdout_years": result.holdout_years,
         "folds": _json_safe([{"year": f.year, "train_end": str(f.train_window[1].date()), "is_sharpe": f.is_sharpe,

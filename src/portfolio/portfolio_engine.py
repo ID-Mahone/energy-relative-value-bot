@@ -14,7 +14,8 @@ models at once and adds the portfolio constraints of the live engine:
 
 Timing and costs are those of the single-pair engine: signal at the close of
 bar t, fill at the close of the pair's next bar, cost inputs from the close
-before the fill, END_OF_DATA liquidation at the end of the run. Exits and
+before the fill, purchase taxes at the rate of the fill date (#11), END_OF_DATA
+liquidation at the end of the run. Exits and
 entries that fill on the same close are processed exits first, so a slot freed
 by an exit can be reused on that close. With unlimited capacity a single
 schedule reproduces :func:`~src.signals.zscore_engine.simulate_pair` exactly.
@@ -38,8 +39,9 @@ import pandas as pd
 
 from src.config import MAX_CONCURRENT_PAIRS
 from src.signals.zscore_engine import (
-    ORDERS_PER_SIDE, TRADE_COLUMNS, EngineConfig, PairModel, PositionSize, borrow_cost_eur, leg_spread_estimates,
-    log_spread, max_hold_bars, size_position, spread_cost_eur, validate_pair_frame, zscore_frame,
+    ORDERS_PER_SIDE, TRADE_COLUMNS, EngineConfig, PairModel, PositionSize, borrow_cost_eur, entry_tax_eur,
+    exit_tax_eur, leg_spread_estimates, log_spread, max_hold_bars, size_position, spread_cost_eur,
+    validate_pair_frame, zscore_frame,
 )
 from src.strategies.pair_rules import (
     Direction, ExitReason, ExitRuleParams, entry_direction, evaluate_exit, rank_entry_candidates,
@@ -234,8 +236,11 @@ class PortfolioEngine:
             commission = 2 * ORDERS_PER_SIDE * engine.commission_per_order_eur
             calendar_days = float((book.dates[idx] - pos.entry_date).days)
             borrow = borrow_cost_eur(size.short_notional, calendar_days, engine.borrow_fee_bps_pa)
-            net = gross - spread_cost - commission - borrow
             model = book.schedule.model
+            tax = (entry_tax_eur(model, size, pos.entry_date, engine.tax_model)
+                   + exit_tax_eur(model, size.notional_dep * growth_dep, size.notional_hedge * growth_hedge,
+                                  book.dates[idx], engine.tax_model))
+            net = gross - spread_cost - commission - borrow - tax
             trades.append({
                 "pair": model.pair_id, "direction": size.direction.value,
                 "entry_signal_date": book.dates[pos.entry_signal_idx], "entry_date": pos.entry_date,
@@ -247,7 +252,7 @@ class PortfolioEngine:
                 "price_dep_entry": book.close_dep[pos.entry_idx], "price_hedge_entry": book.close_hedge[pos.entry_idx],
                 "price_dep_exit": book.close_dep[idx], "price_hedge_exit": book.close_hedge[idx],
                 "gross_pnl": gross, "spread_cost": spread_cost, "commission": commission, "borrow_cost": borrow,
-                "net_pnl": net, "net_return": net / size.gross_exposure if size.gross_exposure > 0 else float("nan"),
+                "transaction_tax": tax, "net_pnl": net, "net_return": net / size.gross_exposure if size.gross_exposure > 0 else float("nan"),
                 "pair_key": book.schedule.pair_key, "schedule": book.schedule.label,
             })
             open_positions.remove(pos)
@@ -272,7 +277,8 @@ class PortfolioEngine:
                                      book.close_hedge[idx], engine.gross_exposure_eur, whole_shares=engine.whole_shares)
                 sd, sh = book.cost_spreads(idx)
                 entry_cost = (spread_cost_eur(size.notional_dep, size.notional_hedge, sd, sh)
-                              + ORDERS_PER_SIDE * engine.commission_per_order_eur)
+                              + ORDERS_PER_SIDE * engine.commission_per_order_eur
+                              + entry_tax_eur(book.schedule.model, size, date, engine.tax_model))
                 open_positions.append(_Position(
                     book=book, size=size, entry_signal_idx=order.signal_idx, entry_idx=idx,
                     entry_z=book.z[order.signal_idx], frame_mean=book.mean[order.signal_idx],

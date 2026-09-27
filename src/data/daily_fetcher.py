@@ -1,4 +1,4 @@
-"""Daily OHLCV snapshots for the EU utility research universe (Phase D1).
+"""Daily OHLCV snapshots for the daily research universe - EUR + UK sleeve (Phase D1, #11).
 
 Pipeline
 --------
@@ -26,10 +26,16 @@ Pipeline
    request, library versions and a per-ticker plausibility report (missing
    days, outliers, OHLC violations, stale prices, zero volume, splits,
    dividends, deviation from Yahoo's Adj Close).
+5. Quote unit (#11): Yahoo's reported currency of every download is stored in
+   the plausibility report and compared with the declared quote unit of the
+   universe (``GBp`` = pence for LSE shares); a mismatch is an ``error``, because
+   the stage-0 liquidity conversion and the dividend factor C_t/(C_t + D_t)
+   assume one unit. Dividend yields below 0.1 % per event are flagged (typical
+   symptom of dividends in GBP against prices in GBp).
 
 Usage (research container)::
 
-    python3 -m src.data.daily_fetcher                       # 2014-01-01 → today, 25 tickers
+    python3 -m src.data.daily_fetcher                       # 2014-01-01 → today, 28 tickers (EUR + UK sleeve)
     python3 -m src.data.daily_fetcher --out data/daily/2026-09-26
     python3 -m src.data.daily_fetcher --verify data/daily/2026-09-26
 """
@@ -55,7 +61,9 @@ import pandas as pd
 import yfinance as yf
 
 from src.config import DATA_DIR
-from src.data.daily_universe import DOWNLOAD_START, EU_UTILITY_UNIVERSE, universe_tickers
+from src.data.daily_universe import (
+    DAILY_RESEARCH_UNIVERSE, DOWNLOAD_START, EXTENSION_CANDIDATES, universe_by_ticker, universe_tickers,
+)
 
 try:  # yfinance >= 0.2.4x exposes a common exception base class
     from yfinance.exceptions import YFException as _YFException
@@ -84,6 +92,7 @@ OUTLIER_ROBUST_Z: Final[float] = 12.0
 MIN_ROBUST_OBSERVATIONS: Final[int] = 60
 STALE_RUN_MIN_DAYS: Final[int] = 5
 SUSPICIOUS_DIVIDEND_YIELD: Final[float] = 0.15
+SUSPICIOUS_DIVIDEND_YIELD_MIN: Final[float] = 0.001   # #11: GBP dividends on GBp prices show up as ≈ 0.03 %
 CALENDAR_QUORUM: Final[float] = 0.5
 MISSING_SHARE_WARN: Final[float] = 0.05
 ADJ_CROSSCHECK_WARN: Final[float] = 0.005
@@ -92,6 +101,11 @@ SPLIT_MIN_ABS_LOG_RATIO: Final[float] = 0.10
 MAX_LISTED_EVENTS: Final[int] = 20
 
 HistoryFetcher = Callable[[str, str, "str | None"], pd.DataFrame]
+
+# Declared Yahoo quote unit per known ticker (research universe + extension candidates, #11).
+EXPECTED_QUOTE_CURRENCY: Final[dict[str, str]] = {
+    t: m.quote_currency for t, m in universe_by_ticker(DAILY_RESEARCH_UNIVERSE + EXTENSION_CANDIDATES).items()
+}
 
 
 class DailyDataError(RuntimeError):
@@ -106,15 +120,25 @@ class SnapshotIntegrityError(DailyDataError):
 # Download
 # ---------------------------------------------------------------------------
 def _yahoo_history(ticker: str, start: str, end: str | None) -> pd.DataFrame:
-    """Raw daily history of one ticker (exchange-local dates, unadjusted except Yahoo's split handling)."""
+    """Raw daily history of one ticker (exchange-local dates, unadjusted except Yahoo's split handling).
+
+    Yahoo's reported quote currency is attached as ``frame.attrs["currency"]`` (``None`` if unavailable).
+    """
+    handle = yf.Ticker(ticker)
     try:
-        frame = yf.Ticker(ticker).history(
+        frame = handle.history(
             start=start, end=end, interval="1d", auto_adjust=False, actions=True, repair=False, raise_errors=True,
         )
     except (_YFException, OSError, ValueError, KeyError) as exc:
         raise DailyDataError(f"{ticker}: yfinance-Download fehlgeschlagen: {exc}") from exc
     if frame is None or frame.empty:
         raise DailyDataError(f"{ticker}: keine Daten geliefert.")
+    try:
+        metadata = handle.history_metadata or {}
+    except (_YFException, OSError, ValueError, KeyError, TypeError) as exc:
+        logger.warning("⚠️  %s: Metadaten (Währung) nicht lesbar: %s", ticker, exc)
+        metadata = {}
+    frame.attrs["currency"] = metadata.get("currency")
     return frame
 
 
@@ -143,7 +167,9 @@ def normalize_history(frame: pd.DataFrame) -> pd.DataFrame:
     out = out[~out.index.duplicated(keep="last")].sort_index()
     has_price = out[list(PRICE_FIELDS)].notna().any(axis=1)
     has_action = (out["dividends"] != 0) | (out["splits"] != 0)
-    return out[has_price | has_action]
+    out = out[has_price | has_action].copy()
+    out.attrs["currency"] = frame.attrs.get("currency")
+    return out
 
 
 def download_histories(
@@ -253,6 +279,8 @@ def dividend_adjustment_factors(close: pd.Series, dividends: pd.Series) -> tuple
             record["yield"] = round(ratio, 6)
             if ratio > SUSPICIOUS_DIVIDEND_YIELD:
                 record["status"] = "suspicious_yield"
+            elif ratio < SUSPICIOUS_DIVIDEND_YIELD_MIN:
+                record["status"] = "suspicious_small_yield"
         events.append(record)
     factor = step.iloc[::-1].cumprod().iloc[::-1].shift(-1).fillna(1.0)
     return factor, events
@@ -310,12 +338,21 @@ def _stale_runs(close: pd.Series, min_days: int = STALE_RUN_MIN_DAYS) -> tuple[i
     return runs, longest
 
 
-def plausibility_report(raw: pd.DataFrame, adjusted: AdjustedHistory, calendar: pd.DatetimeIndex) -> dict[str, Any]:
-    """Per-ticker data-quality report; ``status`` is ok / warn / error with the reasons in ``issues``."""
+def plausibility_report(raw: pd.DataFrame, adjusted: AdjustedHistory, calendar: pd.DatetimeIndex,
+                        expected_quote_currency: str | None = None) -> dict[str, Any]:
+    """Per-ticker data-quality report; ``status`` is ok / warn / error with the reasons in ``issues``.
+
+    A reported quote currency (``raw.attrs["currency"]``) that differs from ``expected_quote_currency``
+    is an error; a missing report is only recorded.
+    """
     frame = adjusted.frame
     live = frame["live"].astype(bool)
     issues: list[str] = []
     report: dict[str, Any] = {"n_rows": int(len(raw)), "n_live": int(live.sum())}
+    reported_currency = raw.attrs.get("currency")
+    report["quote_currency"] = {"reported": reported_currency, "expected": expected_quote_currency}
+    currency_mismatch = bool(expected_quote_currency and reported_currency
+                             and reported_currency != expected_quote_currency)
     if not live.any():
         report.update(status="error", issues=["keine gültigen Handelstage"])
         return report
@@ -385,9 +422,12 @@ def plausibility_report(raw: pd.DataFrame, adjusted: AdjustedHistory, calendar: 
     else:
         report["adj_close_crosscheck_max_rel_dev"] = None
 
+    if currency_mismatch:
+        issues.insert(0, f"Quote-Währung {reported_currency} ≠ erwartet {expected_quote_currency}")
     if non_positive:
-        report["status"] = "error"
         issues.insert(0, f"{non_positive} Zeilen mit Preisen ≤ 0")
+    if non_positive or currency_mismatch:
+        report["status"] = "error"
     else:
         report["status"] = "warn" if issues else "ok"
     report["issues"] = issues
@@ -447,11 +487,17 @@ class SnapshotData:
     calendar: pd.DatetimeIndex
 
 
-def build_snapshot(histories: Mapping[str, pd.DataFrame], failures: Mapping[str, str] | None = None) -> SnapshotData:
-    """Adjust every history, build the universe calendar and the plausibility report."""
+def build_snapshot(histories: Mapping[str, pd.DataFrame], failures: Mapping[str, str] | None = None, *,
+                   expected_quote_currency: Mapping[str, str] | None = None) -> SnapshotData:
+    """Adjust every history, build the universe calendar and the plausibility report.
+
+    ``expected_quote_currency`` defaults to the declared units of the research universe and the
+    extension candidates (unknown tickers are not checked).
+    """
+    expected = EXPECTED_QUOTE_CURRENCY if expected_quote_currency is None else expected_quote_currency
     adjusted = {ticker: adjust_history(frame) for ticker, frame in histories.items()}
     calendar = universe_calendar({t: a.frame["live"] for t, a in adjusted.items()})
-    plausibility = {t: plausibility_report(histories[t], adjusted[t], calendar) for t in histories}
+    plausibility = {t: plausibility_report(histories[t], adjusted[t], calendar, expected.get(t)) for t in histories}
     return SnapshotData(
         raw=_long(histories), adjusted=_long({t: a.frame for t, a in adjusted.items()}),
         plausibility=plausibility, failures=dict(failures or {}), calendar=calendar,
@@ -504,6 +550,7 @@ def save_snapshot(snapshot: SnapshotData, directory: Path, request: Mapping[str,
             "summary": {s: statuses.count(s) for s in ("ok", "warn", "error")},
             "thresholds": {"abs_log_return": OUTLIER_ABS_LOG_RETURN, "robust_z": OUTLIER_ROBUST_Z,
                            "stale_run_days": STALE_RUN_MIN_DAYS, "suspicious_dividend_yield": SUSPICIOUS_DIVIDEND_YIELD,
+                           "suspicious_dividend_yield_min": SUSPICIOUS_DIVIDEND_YIELD_MIN,
                            "missing_share_warn": MISSING_SHARE_WARN, "adj_close_crosscheck_warn": ADJ_CROSSCHECK_WARN},
             "tickers": snapshot.plausibility,
         },
@@ -596,7 +643,8 @@ def summary_table(manifest: Mapping[str, Any]) -> pd.DataFrame:
     for ticker, rep in manifest["plausibility"]["tickers"].items():
         missing = rep.get("missing_vs_calendar", {})
         rows.append({
-            "ticker": ticker, "first": rep.get("first_date"), "last": rep.get("last_date"), "live": rep.get("n_live"),
+            "ticker": ticker, "ccy": (rep.get("quote_currency") or {}).get("reported"),
+            "first": rep.get("first_date"), "last": rep.get("last_date"), "live": rep.get("n_live"),
             "missing_%": round(100 * missing.get("share", 0.0), 2), "outliers": rep.get("outliers", {}).get("count"),
             "ohlc_viol": rep.get("ohlc_violations"), "zero_vol": rep.get("zero_volume_days"),
             "splits": ",".join(e["action"] for e in rep.get("splits", [])) or "-",
@@ -637,10 +685,10 @@ def run_download(tickers: Sequence[str], start: str, end: str | None, out_dir: P
 
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entry point."""
-    parser = argparse.ArgumentParser(description="Daily OHLCV snapshot for the EU utility research universe.")
+    parser = argparse.ArgumentParser(description="Daily OHLCV snapshot for the daily research universe (EUR + UK).")
     parser.add_argument("--start", default=DOWNLOAD_START)
     parser.add_argument("--end", default=None, help="exklusives Enddatum (Default: heute)")
-    parser.add_argument("--tickers", nargs="+", default=universe_tickers(EU_UTILITY_UNIVERSE))
+    parser.add_argument("--tickers", nargs="+", default=universe_tickers(DAILY_RESEARCH_UNIVERSE))
     parser.add_argument("--out", type=Path, default=None, help="Snapshot-Verzeichnis (Default: data/daily/<heute>)")
     parser.add_argument("--overwrite", action="store_true")
     parser.add_argument("--retries", type=int, default=3)
