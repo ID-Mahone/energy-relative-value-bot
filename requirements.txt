@@ -13,5 +13,8 @@ statsmodels>=0.14.0
 streamlit>=1.32.0
 yfinance>=0.2.38
 
+# Legacy fundamentals quarantine (src/legacy_fundamentals: entsoe_client calls load_dotenv at import)
+python-dotenv>=1.0.1
+
 # Tests
 pytest>=8.0.0

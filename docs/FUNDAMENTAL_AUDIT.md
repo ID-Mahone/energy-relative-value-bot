@@ -1,0 +1,166 @@
+# Audit der Fundamental-Infrastruktur (Strom, Gas, CO₂, Wetter, Netz)
+
+Stand 27.09.2026 · Branch `feature/fundamental-power-signals` (Basis `6bcf7dd`, `refactor/decay-stop-risk-engine`) ·
+geprüft: Arbeitsbaum, alle 160 Commits aller Refs (`main`, `refactor/decay-stop-risk-engine`, `origin/*`, `stash@{0}`),
+unerreichbare Objekte (`git fsck`), Reflog. **Keine Strategie-Evaluation, kein Kontakt mit Aktienrenditen,
+`data/dsr_trial_log.json` unverändert.**
+
+## 0. Kurzfazit
+
+1. **Es liegen keine historischen Fundamentaldaten im Projekt.** Kein ENTSO-E-Cache (`data/cache/` fehlt lokal,
+   die SQLite-Tabelle `entsoe_cache` existiert in keiner Datenbank), keine Wetter-Historie außer 90 Tagen eines
+   Einzelpunkts. SMARD, EPEX, ERA5, Netzauslastung/Redispatch und Cross-Border-Flows kommen in der **gesamten
+   Historie nicht vor** (0 Treffer). DWD nur indirekt über Open-Meteo `icon_seamless`.
+2. **Aktive Kette (HEAD):** eine Preiszone (DE-LU) für alle Paare, „Clean“ Spark Spread **ohne CO₂**
+   (Faktor 0,35 gesetzt, CO₂-Reihe nie übergeben), TTF=F-Futures statt EGSI-Spot, Wetter aus vier Einzelpunkten.
+   Live-Telemetrie: 1.597 Signale (18.–25.09., 45 Paare), alle `HOLD`, **0 Vetos** – die Fundamental-Vetos wurden
+   im Live-Betrieb nie ausgelöst.
+3. **Der DA-/Gas-Lag, auf dem die CSS-Idee beruht, wurde nie auf echten Daten implementiert oder getestet.** Der
+   einzige Lag der Historie wurde in `f69afe2` („Fix zero trade issue by introducing price-lag in mock data“) in die
+   **synthetischen** Mock-Daten eingebaut – das damalige Signal fand also nur, was der Generator hineingelegt hatte.
+4. **12 Legacy-Module wiederhergestellt** (Quarantäne `src/legacy_fundamentals/`, verbatim, provenienzgeprüft).
+   Alle importierbar, alle 7 Fetcher liefern live Daten – aber mit schweren Datenfehlern (Abschnitt 3). **Keines
+   ist als Research-Datenquelle verwendbar**; wiederverwendbar sind Konzepte, Zonen-Codes und API-Aufrufe.
+
+## 1. Git-, Branch- und Stash-Audit
+
+| Objekt | Befund |
+|---|---|
+| `main` / `origin/main` | `78a9030` (26.09.) – enthält alle Legacy-Fetcher noch |
+| `refactor/decay-stop-risk-engine` | `6bcf7dd`; `752ed9f` + `6bcf7dd` **lokal, nicht gepusht** |
+| Feature-Branches | `feat/entsoe-veto-oracle`, `feat/subsystem2-fundamental-veto`, `feat/eucss-subsystem2-validation`, `fix/spark-spread-sizing`, `feat/duckdb-persistence` … gemergt und gelöscht – Inhalt vollständig in `main` |
+| `stash@{0}` | „WIP on main: 0fdee30 Add live data fusion“ (14.09.): `main.py` (Datenfusion), `patch.py` (patcht `src/ingestion/entsoe_client.py` – Pfad existierte nie), **eigene `entsoe_client.py`-Variante** → wiederhergestellt |
+| Unerreichbar | 1 dangling blob `79bfa43` = alte `energy_bot.db` (orders/positions/trade_history, keine Fundamentaltabellen) |
+| Löschereignis | `5b4ea5c` (26.09., „institutional-grade risk engine“): 44 Dateien gelöscht, u. a. alle Legacy-Fetcher; `2d7e2b3` (22.09.): `src/app.py`, `live_engine.py`, `scheduler.py` |
+
+Begriffssuche über alle Diffs (`git log --all -i -G <term>`):
+
+| Begriff | Commits |
+|---|---|
+| smard, epex, era5, previous-runs, crossborder, query_wind_and_solar, EGSI, Netzauslastung/grid_load | **keine** |
+| dwd / icon_seamless | `f097395`, `5b4ea5c` |
+| archive-api (Open-Meteo) | `e088c94`, `005b6d8`, `8cc78f0`, `5b4ea5c` |
+| query_load / query_generation_forecast | `3b0048d` … `f3eb77f`, Stash, `5b4ea5c` |
+| EIC `10Y1001A1001A82H` (DE-LU) | `7e2026e` (Veto-Oracle), `5b4ea5c` |
+
+## 2. Aktive Komponenten auf HEAD
+
+| Modul | Quelle / Abdeckung | Cache | Verbraucher | Befund |
+|---|---|---|---|---|
+| `data_fetchers/cached_entsoe.py` | ENTSO-E DA-Preise, **nur DE_LU**; 15-min → Stundenmittel | Parquet `data/cache/entsoe_de_lu_day_ahead.parquet` (lokal nicht vorhanden) | `hourly_job`, `compare_subsystems --css-source entsoe`, `app.py` | sauber (typisiert, fail-loud, atomarer Write); live ✅ |
+| `data_fetchers/gas_fetcher.py` | yfinance `TTF=F` Tagesbars | – | `app.py` | NY-Mitternachts-Stempel → 00:00 UTC für ein erst ~17:30 CET bekanntes Settlement: **~17 h Look-Ahead im Dashboard-CSS** |
+| `data_fetchers/multi_region_weather.py` | Open-Meteo Forecast, `icon_seamless`, 14 d Historie + 2 d Prognose, 4 Punkte | RAM 30 min | `weather_veto`, `app.py` | Cluster = je **ein** Gitterpunkt; `NORDICS_ALPS` liegt bei 60° N / 10° O (Südnorwegen), nicht in den Alpen; Prognosefenster reicht nur bis Ende morgen UTC (~38 h, nicht 48 h) |
+| `features/polars_spark_spread.py` | CSS = P − G/0,55 − CO₂·f; z über 168 **Zeilen** | – | `hourly_job`, Research, Dashboard | Live ohne CO₂-Reihe → CO₂-Term = 0; Inner-Join mit TTF auf dem Aktien-Grid → 168 Zeilen ≈ 2–3 Wochen, nicht 168 h |
+| `features/weather_veto.py` + `exposure_matrix.py` | Paar-Differenz des 48h-Erzeugungsindex | – | `hourly_job`, Research | Gewichte handgesetzt (nicht kalibriert); nur 10 Ticker (7 im EUR-Universum), `ENEL.MI` → `FRANCE_CENTRAL`; Research nutzt realisiertes Wetter als Prognose (Look-Ahead, dokumentiert) |
+| `research/compare_subsystems.py` | Open-Meteo **Archiv** (realisiert), CSS-Proxy (Aktienkurse als „Strompreis“) oder ENTSO-E | – | Walk-Forward-Studien | Default-CSS = Aktien-Proxy; Archiv nicht point-in-time (s. 6) |
+| `execution/hourly_job.py` | Veto-Kette Cap → Spread → CSS (fehlend = Veto) → Wetter | DuckDB | Live | CSS-Veto global (DE-LU) für jedes Paar, unabhängig von dessen Zonen |
+
+## 3. Legacy-Komponenten (wiederhergestellt nach `src/legacy_fundamentals/`)
+
+Live-Smoke-Test 27.09.2026 10:16 UTC (`python -m src.legacy_fundamentals.smoke_live`): **7/7 Fetcher liefern Daten.**
+
+| Modul (Herkunft) | Funktion | Live | Befund (in `tests/test_legacy_fundamentals.py` festgeschrieben) |
+|---|---|---|---|
+| `entsoe_client.py` (main, `84f7b80`) | DE-LU DA-Preis + Lastprognose + Erzeugungsprognose, inkrementeller SQLite-Cache `entsoe_cache` | ✅ 289 Zeilen | `query_generation_forecast` liefert nur `Actual Aggregated` → `wind_mw` = 15.000, `solar_mw` = 0 in **100 %** der Zeilen; `residual_load_mw` ist die **Gesamt**-Lastprognose (Differenz live 0,0 MW); NaN-Preise werden als 50 €/MWh **in den Cache geschrieben**; breites `except` |
+| `entsoe_client_stash.py` (`stash@{0}`) | DA-Preise + „Residuallast“ | ✅ 289 | „Residuallast“ = realisierte Last − **gesamte** Erzeugungsprognose (≈ Import-/Exportsaldo, Median live ≈ 5,9 GW), mischt Ist und Prognose |
+| `veto_oracle.py` (main, `7e2026e`) | Ticker → EIC-Zone, Heartbeat, Veto | ✅ | **Stub: vetoet nie**, fail-open bei API-Ausfall; EIC für `ENEL.MI` (`10YIT-1001A00090`: *Invalid country code*) und `ORSTED.CO` (`10Y1001A1001A796`: *NoMatchingData*) für DA-Preise ungültig |
+| `weather_client.py` (main, `e088c94`) | Open-Meteo-Archiv, ein Punkt (51,17° N / 10,45° O) | ✅ 192 | Archiv liefert 13 Stunden **nach** dem Abrufzeitpunkt (Modellfüllung, später revidiert) → nicht point-in-time |
+| `gas_carbon_client.py` (main, `1fccf77`) | `TTF=F` + „EUA“ | ✅ 22 | „EUA_Carbon“ ist **KRBN** (USD-ETF); synthetische Konstanten 35/65 bei leerem Yahoo; `bfill` |
+| `co2_fetcher.py` (main, `064f286`) | EUA über `CFI.F` / `ECF=F` / `KRBN` | ✅ 10 | `CFI.F` = 266 → „normalisiert“ durch **÷ 3** auf 88,67 (willkürlich); `ECF=F` leer |
+| `aligned_dataset.py` (main, `064f286`) | 1h-Grid Power/TTF/CO₂/RWE/DAX | ✅ 121 | `ffill().bfill()` → führende Lücken mit Zukunftspreisen; CO₂-Fallback 70 € statisch |
+| `spark_spread.py` (main, `83bd44d`) | pandas-CSS (Vorgänger der Polars-Engine) | offline | Gas per `bfill` in frühere Stunden kopiert |
+| `stress_index.py` (main, `8aeedac`) | Stress-Index (CSS-z, Residuallast-z, Gas-Momentum, Wind-Surprise) | offline | Wind-Surprise nutzt `bfill` des Rolling-Mean: Stunde 0 reagiert auf Stunde 23 |
+| `signals.py` (main, `343a885`) | CSS + Residuallast-z → Stromrichtung | offline | CO₂ = 35 konstant, wenn Spalte fehlt; lief nur auf Mock-Daten |
+| `day_ahead_directional.py` (main, `239aedc`) | T+1-Regime (Dunkelflaute/Peak → Long RWE) | offline | Schwellen ad hoc, nie validiert |
+| `backtest_day_ahead.py` (main, `239aedc`) | T+1-DA-CSS-z → Long RWE am Vortag | offline (synthetisch) | Tagesaggregation in **UTC**: 22–24 Uhr UTC gehören zum *nächsten* Liefertag (CEST), dessen Auktion erst am Folgetag veröffentlicht wird → **Leakage von 2/24 h** (Test belegt) |
+
+Bewusst **nicht** wiederhergestellt (einsehbar mit `git show main:<pfad>`): `data_fetchers/mock_generator.py` und
+`src/fetch_backtest_data.py` (synthetische Strompreise – Sinus + Rauschen „5-Jahres-Simulation“ → `energy_bot_backtest.db`),
+`backtest/backtest_5asset.py` (handelt den CSS selbst, `bfill`, statisches CO₂), `features/stress_indicator.py` (ATR/RVOL,
+nicht fundamental), `models/signal_engine.py`, `research/vbt_grid_search.py`, `walk_forward.py`, `stress_test.py`,
+`vectorized_engine.py` (Legacy-Research mit CSS-Veto, ersetzt durch `compare_subsystems`).
+
+## 4. Physische Datenbestände
+
+| Datei | Umfang | Inhalt | Status |
+|---|---|---|---|
+| `data/raw/real_weather_data.csv` | 2.184 h, 15.06.–13.09.2026 | Wind 100 m, Globalstrahlung; ein Punkt DE-Mitte | echt, aber nicht point-in-time; ungeeignet für Veto-Research |
+| `data/raw/mock_market_data.csv` | 2.184 h, gleicher Zeitraum | Strom/Gas/Last **synthetisch** (Seed 42, 2h-Lag eingebaut), Wind/Solar = Wetter × Faktor | **synthetisch – nicht verwenden** |
+| `data/raw/real_gas_carbon_prices.csv` | 250 Tage, 15.09.2025–11.09.2026 | `gas_price_eur_mwh` = TTF=F (NY-Stempel), `carbon_price_eur_ton` = **KRBN** (USD, Schlusskurse identisch verifiziert) | falsch etikettiert |
+| `data/raw/real_stock_prices.csv` | 250 Tage | RWE/ENGIE/VERBUND/FORTUM/EON Open/Close | Aktien, nicht fundamental |
+| `data/processed/market_signals*.csv`, `backtest_results.csv` | je 2.184 h | aus Mock-Daten abgeleitet | synthetisch |
+| `data/processed/optimization_results.csv` | 36 Gridpunkte | bester Sharpe **15,23** – auf Mock-Daten | Illusion, verwerfen |
+| `data/energy_bot.db` | 3 Tabellen, 0 Zeilen | orders/positions/trade_history | **keine** `entsoe_cache`-Tabelle |
+| `data/trading_bot.duckdb` | `hourly_signals` 1.597 Zeilen | 18.–25.09.2026, 45 Paare, alle HOLD, 0 Vetos | Live-Telemetrie, keine Fundamentalreihen |
+| `data/daily/2026-09-27/` | 125.175 Zeilen | Aktien-OHLCV 1d, 39 Ticker ab 2014 | nicht fundamental |
+| `data/cache/` | – | fehlt lokal (gitignored) | ENTSO-E-Cache höchstens auf dem Server |
+
+## 5. Zonen-Mapping Strompreiszone ↔ Versorger
+
+Historisch existierten drei unabhängige, inkonsistente Abbildungen – verwendet wurde live keine davon für Preise
+(CSS immer DE-LU):
+
+1. `veto_oracle.EIC_MAP` (gelöscht, 8 Ticker) – die einzige echte Zonen-Zuordnung.
+2. `exposure_matrix.UTILITY_EXPOSURE` (aktiv, 10 Ticker) – Wetter-Cluster + Gewichte, keine Preiszonen.
+3. `daily_universe.EU_UTILITY_UNIVERSE` (aktiv, 25 Titel) – nur Länderkennzeichen.
+
+DA-Abfrage live geprüft (entsoe-py 0.8.1, 15-min-MTU überall): **funktionieren** `DE_LU, FR, ES, PT, AT, BE, NL, FI,
+IT_NORD, IT_CNOR, IT_CSUD, IT_SUD, IT_SICI, IT_SARD, IT_CALA, DK_1 (10YDK-1--------W), DK_2, NO_1, SE_3`;
+**scheitern** die Legacy-EICs `10YIT-1001A00090` (IT) und `10Y1001A1001A796` (DK).
+
+| Ticker (EUR-Universum) | Land | Legacy-EIC | Wetter-Cluster | Heimatzone (Vorschlag, vor Datenkontakt zu registrieren) |
+|---|---|---|---|---|
+| RWE.DE, EOAN.DE | DE | DE-LU ✓ (beide) | NORTH_SEA (nur RWE) | `DE_LU` |
+| ENGI.PA | FR | FR ✓ | FRANCE_CENTRAL | `FR` |
+| IBE.MC, ELE.MC, NTGY.MC, SLR.MC | ES | ES ✓ (nur IBE) | IBERIA (nur IBE) | `ES` |
+| EDP.LS, EDPR.LS | PT | PT ✓ (nur EDP) | IBERIA (nur EDP) | `PT`/`ES` (MIBEL-Kopplung); EDPR stark international |
+| VER.VI, EVN.VI | AT | AT ✓ (nur VER) | NORDICS_ALPS (nur VER; Punkt in Norwegen) | `AT` |
+| FORTUM.HE | FI | – | NORDICS_ALPS | `FI` (+ SE/NO-Hydro) |
+| ENEL.MI, A2A.MI, IRE.MI, ACE.MI, HER.MI, ERG.MI | IT | ✗ ungültig (nur ENEL) | FRANCE_CENTRAL (nur ENEL) | `IT_*` – sieben Zonen, Zuordnung je Erzeugungsschwerpunkt offen |
+| TRN.MI, SRG.MI, IG.MI, RED.MC, ENG.MC, ELI.BR, RENE.LS | IT/ES/BE/PT | – | – | regulierte Netze: geringe direkte DA-Exposition (Hypothese) |
+
+## 6. Kausales Timing (Event-Time vs. Publish-Time)
+
+| Reihe | Veröffentlichung | Befund im Code |
+|---|---|---|
+| DA-Preise Liefertag D | D−1 ≈ 12:45 CET (alle MTUs) | HEAD korrekt dokumentiert; Legacy-UTC-Tagesaggregation leakt 1–2 h von D+1 |
+| DA-Last-/Wind-/Solarprognose | laut Transparenz-VO 543/2013 D−1 (Last bis 2 h vor DA-Gate-Closure, Wind/Solar bis 18:00) | nie korrekt abgerufen (A71 statt A69) |
+| TTF=F Tages-Settlement | Handelstag ≈ 17:30 CET | als 00:00 UTC desselben Tags gestempelt (Dashboard-Look-Ahead) |
+| Open-Meteo Archiv | laufend überschrieben | nicht point-in-time; Research-Wetterveto = perfekte Prognose |
+| Open-Meteo Previous-Runs | Prognosen D−1/D−2 archiviert | geprüft: Werte ab 03/2024 (`icon_seamless`, `ecmwf_ifs025`), 01/2024 leer |
+| Open-Meteo Historical-Forecast | Kurzfrist-Stitching | `icon_seamless`/`ecmwf_ifs025`: 2021/2022 leer, 06/2024 vorhanden; `best_match` ab 2021 (Modellmix) |
+
+## 7. Wiederherstellung auf diesem Branch
+
+- `src/legacy_fundamentals/`: 12 Module verbatim; einzige Änderungen sind 5 dokumentierte Importzeilen
+  (`src.utils.config` → `_paths`-Shim, `co2_fetcher` → Paketkopie), SHA-256 je Originalblob in `PROVENANCE.json`.
+- Quarantäne-Regeln (`__init__.py`): kein Import aus Live/Research (per AST-Test erzwungen), keine In-place-Fixes
+  (Provenienztest), `backtest_day_ahead` nie auf echten Daten ohne registrierten DSR-Trial.
+- `tests/test_legacy_fundamentals.py`: 40 Offline-Tests – 26 Provenienz/Isolation/Import, 14 Verhaltenstests,
+  davon 12 Defekt-Charakterisierungen. Mutationscheck: manipulierte Datei bzw. verbotener Import lassen die Suite rot werden.
+- `src/legacy_fundamentals/smoke_live.py`: Live-Plumbing-Check, schreibt nur in ein Temp-Verzeichnis.
+- `requirements.txt`: `python-dotenv` (Import-Abhängigkeit von `entsoe_client`).
+- Gesamtsuite: **226 passed** (186 bestehend + 40 neu), Python 3.12.14, pandas 3.0.6, entsoe-py 0.8.1.
+
+```bash
+docker compose --profile research run --rm bot-research python3 -m pytest -q tests/test_legacy_fundamentals.py
+docker compose --profile research run --rm bot-research python3 -m src.legacy_fundamentals.smoke_live --report /tmp/smoke.json
+```
+
+## 8. Bewertung und Reintegrationspfad
+
+1. **Neu bauen statt reaktivieren.** Ein neues Modul (z. B. `src/fundamentals/entsoe_zonal.py`) sollte je Zone
+   DA-Preise, Lastprognose (A65) sowie Wind- und Solarprognose (A69, `query_wind_and_solar_forecast`) mit einer
+   **Publish-Time-Spalte** persistieren; Residuallast = Last − Wind − Solar, point-in-time gejoint.
+2. **CO₂ und Gas-Spot brauchen eine echte Quelle.** Yahoo hat kein verlässliches EUA (ECF=F leer, CFI.F ≠ EUA, KRBN =
+   USD-ETF) und kein EGSI; die Projektspezifikation (EGSI) ist im Code nie umgesetzt worden. Entscheidung über einen
+   Datenanbieter (EEX/ICE) steht aus.
+3. **Wetter nur kausal:** Previous-Runs-API – deckt damit nur ~2,5 Jahre ab; ein Veto-Test über 2014–2026 ist mit
+   frei verfügbaren Prognosearchiven nicht möglich.
+4. **Zonen-Exposition vorab registrieren** (Ticker → Zonen + Gewichte, aus Geschäftsberichten), bevor Preise
+   gegen Aktien gelegt werden.
+5. **Statistische Power:** Der Holdout A1 hatte 7 Trades in 6,7 Jahren. Ein Veto, das Trades nur *entfernt*, ist auf
+   dieser Basis nicht validierbar. Jede Fundamental-Hypothese (Veto oder Signal) ist ein neuer Trial (N = 6 ff.) und
+   braucht einen Forward-/Paper-Test, da 2020–2026 für die EUR-Namen verbraucht ist.
+6. **Sofort behebbar (eigener Commit, eigener Test):** fehlende CO₂-Übergabe im Live-CSS, Dashboard-Gas-Stempel,
+   z-Fenster in Stunden statt Zeilen.

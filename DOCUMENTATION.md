@@ -50,7 +50,10 @@ src/
 ├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
 ├── backtest/holdout_trial.py      # #13: registered holdout trial path A1 (EUR anchor) - pre-flight, --confirm-trial, single use
 │                                  # consumed 2026-09-27: DSR 9.0 % → FAIL, locked in code (`HOLDOUT_CONSUMED`, §4d)
-└── features/ou_spread.py          # AR(1)/OU fit, native OU z-score, round-trip counter
+├── features/ou_spread.py          # AR(1)/OU fit, native OU z-score, round-trip counter
+└── legacy_fundamentals/           # QUARANTINE: 12 fundamental modules restored verbatim from main/stash (ENTSO-E load/
+                                   # generation, veto oracle + EIC map, Open-Meteo archive, gas/CO2, stress index, T+1 DA);
+                                   # provenance-checked, never imported by live/research code - audit: docs/FUNDAMENTAL_AUDIT.md
 app.py                             # Dashboard (DuckDB ledger, trial registry, CSS analytics)
 ```
 
@@ -930,6 +933,8 @@ Preconditions, fixed in a new pre-registration before any data contact (rule cha
   Corwin-Schultz spread always carried one forward-filled leg (root cause of the 100 % spread vetoes).
 - Weather veto backtest uses realised weather as a perfect 48h forecast (look-ahead) → use Open-Meteo Previous-Runs API.
 - Default CSS in research is the legacy equity proxy (comparability with trials #1/#2); `--css-source entsoe` gives live parity.
+- Live CSS carries no CO2 term (`co2_factor=0.35` but no CO2 series is passed) and uses TTF=F futures, not EGSI spot;
+  one zone (DE-LU) for every pair. No historical fundamental data is persisted in the repo (docs/FUNDAMENTAL_AUDIT.md).
 - β-mismatch (trials #1–#4): pairs are selected by Engle-Granger on price levels and t½ is measured on the
   log-OLS residual, but the traded series is A/B (β = 1). ln(A/B) = s_t + (β−1)·ln B carries an I(1) term
   whenever β ≠ 1. The `--is-only` spread-specification table quantifies it per pair (β_IS, EG_p_log,

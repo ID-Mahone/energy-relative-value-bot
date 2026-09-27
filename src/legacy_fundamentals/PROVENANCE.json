@@ -1,0 +1,213 @@
+{
+  "schema_version": 1,
+  "restored_on_branch": "feature/fundamental-power-signals",
+  "base_commit": "6bcf7dda7c21323845406e18495b25127c6e18d8",
+  "policy": "verbatim restore; only the listed import-line substitutions are applied (deleted src/utils/config.py -> _paths shim, deleted src/data_fetchers/co2_fetcher.py -> package-local copy). Fixes belong in new modules, never here.",
+  "files": [
+    {
+      "dest": "entsoe_client.py",
+      "source_ref": "78a9030642ac579a73d5312eb24425794ef827b2",
+      "source_ref_name": "main",
+      "source_path": "src/data_fetchers/entsoe_client.py",
+      "source_blob": "d7ed0593b0086a0893bf42e1d822b0377d7e8317",
+      "original_sha256": "171fb825e6c4587888b2479cb973c87dbbd9da577cd8b8272bc83d2ccc034fc2",
+      "last_commit": {
+        "sha": "84f7b80ef07dd3bb402a09575b9f80dd68e77ce8",
+        "date": "2026-09-14",
+        "subject": "feat: add timestamp deduplication in entsoe cache loader"
+      },
+      "substitutions": [],
+      "role": "ENTSO-E DE-LU day-ahead + load forecast + generation forecast, SQLite cache entsoe_cache"
+    },
+    {
+      "dest": "entsoe_client_stash.py",
+      "source_ref": "2d7578d7a1bde983ec9fa03951db43d9969a619a",
+      "source_ref_name": "stash@{0}",
+      "source_path": "src/data_fetchers/entsoe_client.py",
+      "source_blob": "d64c8ac6380969633ff195bee450fe784c60ca9f",
+      "original_sha256": "2359a12af47c6d67a2ea0ffa4bf4a95c53ca962ece1826567586a19b2a9cf5ce",
+      "last_commit": {
+        "sha": "cc08bc3cd3edcb8a485728f78f088f72b87f364f",
+        "date": "2026-09-26",
+        "subject": "index on main: 0fdee30 Add live data fusion"
+      },
+      "substitutions": [],
+      "role": "stash@{0} variant: day-ahead prices + 'residual load' (actual load - generation forecast)"
+    },
+    {
+      "dest": "weather_client.py",
+      "source_ref": "78a9030642ac579a73d5312eb24425794ef827b2",
+      "source_ref_name": "main",
+      "source_path": "src/data_fetchers/weather_client.py",
+      "source_blob": "c30ff0c79527bef24666f95757c0993008019b26",
+      "original_sha256": "9322d5afb4e3eebadc64eee2679e09e4389606380741a9b97df84186c60a02c9",
+      "last_commit": {
+        "sha": "e088c94850954d6928f25fa79d131b7714fbbd01",
+        "date": "2026-09-13",
+        "subject": "Add Open-Meteo weather fetcher for real wind and solar generation proxies"
+      },
+      "substitutions": [
+        [
+          "from src.utils.config import RAW_DATA_DIR",
+          "from src.legacy_fundamentals._paths import RAW_DATA_DIR"
+        ]
+      ],
+      "role": "Open-Meteo archive, single point (DE centre) -> data/raw/real_weather_data.csv"
+    },
+    {
+      "dest": "gas_carbon_client.py",
+      "source_ref": "78a9030642ac579a73d5312eb24425794ef827b2",
+      "source_ref_name": "main",
+      "source_path": "src/data_fetchers/gas_carbon_client.py",
+      "source_blob": "7dda55a21039131b4a7b07b0d1b851de79cf5592",
+      "original_sha256": "5e51b91c14b0eb98ab76309a304b19ba1c09b6251be8c5b7dc1bb11d016085a0",
+      "last_commit": {
+        "sha": "1fccf7757589425d947f6d4c355a80012087db75",
+        "date": "2026-09-14",
+        "subject": "feat: add data quality guard, real renewables integration, and 30d history lookback"
+      },
+      "substitutions": [
+        [
+          "from src.utils.config import RAW_DATA_DIR",
+          "from src.legacy_fundamentals._paths import RAW_DATA_DIR"
+        ]
+      ],
+      "role": "yfinance TTF=F + KRBN (USD ETF as 'carbon') -> data/raw/real_gas_carbon_prices.csv"
+    },
+    {
+      "dest": "co2_fetcher.py",
+      "source_ref": "78a9030642ac579a73d5312eb24425794ef827b2",
+      "source_ref_name": "main",
+      "source_path": "src/data_fetchers/co2_fetcher.py",
+      "source_blob": "9b2b28d4aae50e3e629f9f303756734b531006a0",
+      "original_sha256": "ba88910f763e916d2da365f5425a269aefd135f8ab56cf96a5782ff510c7e320",
+      "last_commit": {
+        "sha": "064f2867441df1801a46b9641496918658ffb57f",
+        "date": "2026-09-19",
+        "subject": "feat(co2): complete EUA futures normalization and 5-asset hourly alignment grid"
+      },
+      "substitutions": [],
+      "role": "EUA candidates CFI.F / ECF=F / KRBN with ad-hoc unit normalisation"
+    },
+    {
+      "dest": "aligned_dataset.py",
+      "source_ref": "78a9030642ac579a73d5312eb24425794ef827b2",
+      "source_ref_name": "main",
+      "source_path": "src/data_fetchers/aligned_dataset.py",
+      "source_blob": "3bf93d72fe286c3ceaa665d08af5b97c7517f044",
+      "original_sha256": "f969d862f6ad7bf8db8c88275aae7f4cfe56cd6eaf8227135421159393d00b30",
+      "last_commit": {
+        "sha": "064f2867441df1801a46b9641496918658ffb57f",
+        "date": "2026-09-19",
+        "subject": "feat(co2): complete EUA futures normalization and 5-asset hourly alignment grid"
+      },
+      "substitutions": [
+        [
+          "from src.data_fetchers.co2_fetcher import CO2Fetcher",
+          "from src.legacy_fundamentals.co2_fetcher import CO2Fetcher"
+        ]
+      ],
+      "role": "5-asset 1h grid: power (cached_entsoe), TTF, CO2, RWE.DE, ^GDAXI"
+    },
+    {
+      "dest": "spark_spread.py",
+      "source_ref": "78a9030642ac579a73d5312eb24425794ef827b2",
+      "source_ref_name": "main",
+      "source_path": "src/features/spark_spread.py",
+      "source_blob": "bff5f098533d9fd53d2b89df5b79449be8cbbfbd",
+      "original_sha256": "fb149e0eddc6af4176d1452046884a0a7fc48e8c858f5f02986a64129cb16a83",
+      "last_commit": {
+        "sha": "83bd44d75670b61fa1abaaee35b62078e9d8cb51",
+        "date": "2026-09-14",
+        "subject": "feat(quant): integrate TTF-Gas fetcher, Clean Spark Spread engine and CSS signal validation"
+      },
+      "substitutions": [],
+      "role": "pandas CSS + rolling z-score (predecessor of polars_spark_spread)"
+    },
+    {
+      "dest": "stress_index.py",
+      "source_ref": "78a9030642ac579a73d5312eb24425794ef827b2",
+      "source_ref_name": "main",
+      "source_path": "src/features/stress_index.py",
+      "source_blob": "0e3395725dfd8fe2c005bca13139b261cc0b83cc",
+      "original_sha256": "c1399832f9424507f3c7f4b3971de6d57696194704ade2be3a3923a3183e73d3",
+      "last_commit": {
+        "sha": "8aeedac24a7d7b80c9386cfa0b00ee5f2dea3749",
+        "date": "2026-09-13",
+        "subject": "Add composite energy stress index combining CSS, residual load, gas momentum, and wind surprises"
+      },
+      "substitutions": [
+        [
+          "from src.utils.config import RAW_DATA_DIR, PROCESSED_DATA_DIR",
+          "from src.legacy_fundamentals._paths import RAW_DATA_DIR, PROCESSED_DATA_DIR"
+        ]
+      ],
+      "role": "composite energy stress index (CSS z, residual-load z, gas momentum, wind surprise)"
+    },
+    {
+      "dest": "signals.py",
+      "source_ref": "78a9030642ac579a73d5312eb24425794ef827b2",
+      "source_ref_name": "main",
+      "source_path": "src/features/signals.py",
+      "source_blob": "6b46975c21baae91497ec0efff7d4133ee4dda05",
+      "original_sha256": "f422e6ad906296b9fce7aeda035eea643b0b2ee30d598f841a425e2233e39f49",
+      "last_commit": {
+        "sha": "343a885a60c0c0e115e2e1dda0fbfe6c1a95bb81",
+        "date": "2026-09-13",
+        "subject": "Add grid search module for parameter optimization"
+      },
+      "substitutions": [
+        [
+          "from src.utils.config import RAW_DATA_DIR, PROCESSED_DATA_DIR",
+          "from src.legacy_fundamentals._paths import RAW_DATA_DIR, PROCESSED_DATA_DIR"
+        ]
+      ],
+      "role": "CSS + residual-load z-score relative-value signal (power direction)"
+    },
+    {
+      "dest": "day_ahead_directional.py",
+      "source_ref": "78a9030642ac579a73d5312eb24425794ef827b2",
+      "source_ref_name": "main",
+      "source_path": "src/models/day_ahead_directional.py",
+      "source_blob": "b34ad6f95b6d697b403d8df4be158e07abdc514a",
+      "original_sha256": "036520eda3c55f88ef8cf58c5a1eeac34d5f141ab9b32b282abc3ec3d5d58021",
+      "last_commit": {
+        "sha": "239aedc92405d851d0dfeecdcb9780d41a168d8b",
+        "date": "2026-09-14",
+        "subject": "feat: complete end-to-end live pipeline with hourly scheduler, SQLite trade persistence and Telegram alerting"
+      },
+      "substitutions": [],
+      "role": "T+1 day-ahead regime trader (Dunkelflaute / peak spike -> long RWE)"
+    },
+    {
+      "dest": "veto_oracle.py",
+      "source_ref": "78a9030642ac579a73d5312eb24425794ef827b2",
+      "source_ref_name": "main",
+      "source_path": "src/strategies/veto_oracle.py",
+      "source_blob": "731d31078e0802bcd340c653a0f2796ee934863f",
+      "original_sha256": "35709acfcb768b14b744e1603eafc683c919bccfedd6c77791461661a7e7aa7a",
+      "last_commit": {
+        "sha": "7e2026ed8833681999ff30cedbaa30909c11f09a",
+        "date": "2026-09-20",
+        "subject": "Integrate ENTSO-E Fundamental Veto Oracle into live engine"
+      },
+      "substitutions": [],
+      "role": "EntsoeRiskOracle: ticker -> EIC bidding-zone map, heartbeat, stub veto"
+    },
+    {
+      "dest": "backtest_day_ahead.py",
+      "source_ref": "78a9030642ac579a73d5312eb24425794ef827b2",
+      "source_ref_name": "main",
+      "source_path": "backtest_day_ahead.py",
+      "source_blob": "ceaee38ca1e479d06b9e089b00603d232f9df5db",
+      "original_sha256": "1e902f367d27702a6ce9f07ce978a479f4853ddb9568a52b626af4c1eea818c4",
+      "last_commit": {
+        "sha": "239aedc92405d851d0dfeecdcb9780d41a168d8b",
+        "date": "2026-09-14",
+        "subject": "feat: complete end-to-end live pipeline with hourly scheduler, SQLite trade persistence and Telegram alerting"
+      },
+      "substitutions": [],
+      "role": "T+1 DA CSS z-score -> next-day RWE long-only backtest (reads entsoe_cache)"
+    }
+  ]
+}
