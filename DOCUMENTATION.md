@@ -40,7 +40,9 @@ src/
 │   ├── universe_availability.py   # stage-0 availability check of candidates, 2014-2019 only, no price statistics (#11)
 │   ├── entsoe_fetcher.py          # FUNDAMENTAL: ENTSO-E A44 day-ahead prices per zone 2014-2026 → hourly UTC grid,
 │   │                              # SDAC sequence only, quality flags, publication schedule, Parquet + manifest (§4f)
-│   └── power_zone_mapping.py      # bidding zones as EIC segments (DE-AT-LU → DE-LU 2018) + 25 EUR tickers → zone (§4f)
+│   ├── power_zone_mapping.py      # bidding zones as EIC segments (DE-AT-LU → DE-LU 2018) + 25 EUR tickers → zone (§4f)
+│   └── commodity_fetcher.py       # FUNDAMENTAL: EUR daily TTF (TTF=F), EUA (SendeCO2, ICAP cross-check), API2 coal
+│                                  # (MTF=F USD → EUR via ECB), ffill ≤ 3 trading days, available 18:00 CET, as-of join (§4h)
 ├── analysis/cost_model.py         # purchase taxes (ES/IT/FR FTT, UK SDRT), settlement-date/ticker exact -
 │                                  # stage 6 AND engines (#11; IT/FR since #14 = final cost lock before the holdout)
 ├── analysis/daily_scanner.py      # 7-stage pair scanner on log prices (Phase D2, dev window only, frozen spec v3.1,
@@ -50,6 +52,10 @@ src/
 │                                  # G5 trade projection / count-only simulation (#10, --spec v3.1), per-sleeve counts (#12)
 ├── analysis/power_lead_lag_analysis.py # FUNDAMENTAL, exploratory (no trial): DA price x_T = B(T+1)/MA20 − 1 vs. EUR
 │                                  # sleeve returns - lead-lag lags −1…+3, event study CAR [−1,+5], firm types (§4g)
+├── analysis/clean_spark_spread.py # FUNDAMENTAL: CSS/CDS per zone, hourly + daily, fuel known before gate closure,
+│                                  # MARGIN_LINKS ticker → margin (§4h)
+├── analysis/css_lead_lag_analysis.py # FUNDAMENTAL, exploratory (no trial): margin z20/ΔM vs. returns T+1…T+3,
+│                                  # P80/P20 margin-shock event study CAR [−1,+5], BH (§4h)
 ├── signals/zscore_engine.py       # Phase D3: daily z-score signals, β-neutral sizing, costs, t+1 fills
 ├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
 ├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
@@ -1097,13 +1103,80 @@ Mutation-checked: Fridays as signal days, MA including the target day, lag off b
 disabled publication check, disabled declustering, estimation window without minimum size and zero instead of NaN on
 holidays each fail the suite. Full suite 323 passed.
 
+### 4h. Clean Spark / Dark Spread & margin lead-lag (branch `feature/fundamental-power-signals`)
+**Status (2026-09-27): run once on real data - no robust margin lead-lag (report `docs/CLEAN_SPARK_SPREAD_RESULTS.md`,
+JSON `data/fundamental/css_summary.json`).** Exploratory, **not a DSR trial**; `data/dsr_trial_log.json` untouched. Blind
+protocol as in §4g: `css_lead_lag_analysis.SPEC` (`css-v1-2026-09-27`, SHA-256 `1fd913df3a51…`, pinned in
+`test_study_specification_is_frozen`) committed in `8e1b2db` before the first run on real equity returns.
+
+```bash
+docker compose --profile research run --rm bot-research python3 -m src.data.commodity_fetcher            # fetch → parquet + manifest
+docker compose --profile research run --rm bot-research python3 -m src.data.commodity_fetcher --verify   # offline checksums + schema
+docker compose --profile research run --rm bot-research python3 -m src.analysis.clean_spark_spread       # annual CSS/CDS per zone
+docker compose --profile research run --rm bot-research python3 -m src.analysis.css_lead_lag_analysis    # → JSON + report
+docker compose --profile research run --rm bot-research python3 -m pytest -q tests/test_clean_spark_spread.py
+```
+```python
+from src.analysis.clean_spark_spread import load_commodities, hourly_margins, daily_margins
+from src.data.entsoe_fetcher import load_power_prices
+daily = daily_margins(hourly_margins(load_power_prices("DE_LU"), load_commodities()))   # css_base, cds_base, …
+```
+
+Commodity layer (`src/data/commodity_fetcher.py`; storage `data/fundamental/commodities/<key>_daily.parquet` gitignored,
+`manifest.json` versioned, raw answers cached in `raw/`):
+
+| Key | Source | Currency → stored | Coverage | Notes |
+|---|---|---|---|---|
+| `ttf` | Yahoo `TTF=F` (NYMEX Dutch TTF month future, ICE Endex settlement) | EUR → EUR/MWh | 2017-10-23 → 2026-09-25 | **no free EUR daily TTF before 10/2017 found** (EGSI/ICE Endex paid) → CSS 2014-2017 = NaN |
+| `eua` | SendeCO2 yearly CSV | EUR → EUR/t | 2014 → 2026-09-25 | cross-checked vs. ICAP (median abs. diff 0.29 %, same day; 1 print > 5 % rejected: 2024-05-02) |
+| `coal` | Yahoo `MTF=F` (API2 CIF ARA future) | **USD** → EUR/t via ECB rate of the same day | 2014 → 2025-12-26 | Yahoo stops 2025-12-26 → CDS ends 2025-12-31 |
+| `eurusd` | ECB SDW `EXR.D.USD.EUR.SP00.A` | USD per EUR | 2014 → 2026-09-25 | 14:15 CET fixing, available 16:00 |
+| `eua_icap` | ICAP Allowance Price Explorer, systems 33/34 (secondary) | EUR → EUR/t | 2014 → 2026-06-30 | verification only; element order `[USD, EUR]` checked against ECB |
+
+Rules: currency asserted per source (Yahoo metadata, ECB series key, ICAP system currency + implied FX, SendeCO2 via the
+ICAP cross-check, median > 2 % → `CurrencyError`); no USD ETF (KRBN), no ÷3 "normalisation", no constants. Weekday grid,
+forward fill ≤ 3 trading days (`quality = ffill`, `source_date` kept), no backward fill; conflicting duplicate prints and
+weekend prints rejected. `available_from_utc` = trading day 18:00 CET/CEST (coal 20:30, ECB 16:00); `commodity_asof()` is
+a strict as-of join (a value available exactly at the decision time is not used).
+
+Spread engine (`src/analysis/clean_spark_spread.py`): CSS = P − G/0.50 − 0.375·CO₂; CDS = P − (C/6.978)/0.38 − 0.85·CO₂
+with API2 6 000 kcal/kg NAR = 6.978 MWh_th/t (without it the coal term is ≈ 7× too large). Hourly per zone; fuel = value
+known strictly before the gate closure D−1 12:00, i.e. the settlement of the last trading day before the auction day
+(auction T 13:00 → at most close T−1; Monday/weekend deliveries → Friday/Thursday), checked row by row
+(`MarginDataError`). Daily baseload/peak (08-20) on complete CET/CEST days only. `MARGIN_LINKS` (registered before equity
+contact): CSS - RWE, ENGI, ENEL, IBE, NTGY, ELE; CDS - RWE, FORTUM, EVN; renewable/hydro capture (CSS of the home zone) -
+VER, EDPR, ERG, SLR; control - the 7 regulated grids.
+
+Study design: signal day T as in §4g (T⁺ = next calendar day; fuel of M(T⁺) from before T, checked). Signals z20 =
+(M(T⁺) − MA20)/SD20 (SD ≥ 0.5) and ΔM = M(T⁺) − M(T). Lags −1…+3, BH per signal × return type over the hypothesis lags
+1-3 and separately over −1/0. Events: M − MA20 above the 80th / below the 20th percentile of the previous 250 signal days
+(≥ 120), declustered 7 grid days; sensitivity 90/10, 95/5; CAR [−1,+5] market model vs. leave-region-out sleeve +
+constant mean; contrast margin earners − grids within the same series; sub-periods 2017-2019 / 2020-2026.
+
+Result of the single real run (code `8e1b2db`, 1 060 tests):
+- Cross-correlation: **0 of 400** link tests BH-significant (smallest adjusted p 0.09). Pooled z20 ↔ raw return
+  T+1 / T+2 / T+3: gas generators +0.006 / +0.013 / −0.009, coal −0.010 / −0.005 / −0.009, renewables +0.009 / +0.016 /
+  −0.000, control grids −0.010 / −0.009 / −0.017 (all |t| < 1.4). Only nominal hit: control grids relative lag 2 (t −2.56).
+- Event study: **0 of 50** group tests (market model) and 0 of 120 link tests BH-significant. Gas generators CAR [−1,+5]
+  expansion +0.17 % (t 1.34), collapse +0.19 % (t 1.28, wrong sign); coal +0.20 % / −0.16 %. Largest: renewables after
+  a margin collapse [+1,+5] −0.64 % (t −3.00, BH-p 0.15), not robust (95/5: +0.17 %).
+- Verdict: the daily margin lead-lag hypothesis is rejected (exploratory, no trial); nothing tradable after a pair round
+  trip (≈ 60-80 bps + FTT). The margin series is clean and usable as a regime variable (veto candidate) - any such rule is
+  a new trial (N ≥ 6) with a forward test. 12 correlations re-computed with independent code (identical to 6 decimals).
+
+Tests: `tests/test_clean_spark_spread.py`, 26 offline tests (currency/unit enforcement, ICAP element order, EUA
+cross-check, ffill cap, DST availability, strict as-of, fuel dates per weekday, future-fuel invariance, formulas by hand,
+23-h day, causal percentiles, injected lead-lag recovered at lag 2 only, report/JSON round trip, isolation). Mutation-
+checked (9 mutations, each fails the suite). Full suite 349 passed.
+
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
   Trials #1/#2 ran on the unaligned grid: every VER.VI pair mixed prices ~55 min apart and its
   Corwin-Schultz spread always carried one forward-filled leg (root cause of the 100 % spread vetoes).
 - Weather veto backtest uses realised weather as a perfect 48h forecast (look-ahead) → use Open-Meteo Previous-Runs API.
 - Default CSS in research is the legacy equity proxy (comparability with trials #1/#2); `--css-source entsoe` gives live parity.
-- Live CSS carries no CO2 term (`co2_factor=0.35` but no CO2 series is passed) and uses TTF=F futures, not EGSI spot;
+- Live CSS carries no CO2 term (`co2_factor=0.35` but no CO2 series is passed) and uses TTF=F futures, not EGSI spot
+  (the research engine of §4h carries CO₂ and strict timing, but is not wired into live);
   one zone (DE-LU) for every pair. No historical fundamental data is persisted in the repo (docs/FUNDAMENTAL_AUDIT.md);
   since 2026-09-27 the fundamental branch holds ENTSO-E day-ahead prices 2015-2026 for 10 zones as data (§4f) - no live
   or research path uses them yet.

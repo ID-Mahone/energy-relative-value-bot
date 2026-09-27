@@ -216,3 +216,12 @@ Spikes/Drops ≤ 0.07 %; CAR [−1,+5] Spikes: Erzeuger +0.27 %, Netze −0.29 %
 Der einzige nominale Gleichlauf (negativ, Lag 0) ist im Placebo Lag −1 gleich stark und nur 2020-2026 vorhanden →
 Krisen-Regime, kein Informationsvorsprung der Auktion. Kein Signal, kein Veto, kein Trial. Bericht:
 `docs/POWER_LEAD_LAG_RESULTS.md`.
+
+**Schritt 5 (27.09.2026) - Gas/CO₂/Kohle + Clean Spark/Dark Spread + Margen-Lead-Lag:** §8.2 teilweise gelöst.
+`src/data/commodity_fetcher.py` ersetzt die Legacy-Quellen (KRBN, CFI.F ÷ 3, Konstanten 35/65/70): TTF = `TTF=F` (EUR,
+erst ab 23.10.2017 frei verfügbar), EUA = SendeCO2 (EUR, 2014-2026, gegen ICAP im Median 0,29 % gleich), Kohle API2 =
+`MTF=F` (USD → EUR über EZB-Kurs, bis 26.12.2025); ffill ≤ 3 Handelstage, Settlement ab 18:00 CET, strikter As-of-Join.
+`src/analysis/clean_spark_spread.py`: CSS/CDS je Zone stündlich/täglich, Brennstoff = Schlusskurs vor dem Auktionstag.
+Einziger Lauf der vorab registrierten Studie (`8e1b2db`): **kein belastbarer Margen-Lead-Lag** - 0/400 Korrelationen,
+0/50 Event-Gruppentests BH-signifikant; gepoolt T+1…T+3 alle |t| < 1,4. EGSI-Spot und TTF vor 2017 bleiben offen
+(kostenpflichtige Quelle). Bericht: `docs/CLEAN_SPARK_SPREAD_RESULTS.md`, DOCUMENTATION.md §4h.
