@@ -1270,7 +1270,9 @@ mutations (no Berlin conversion, ceil re-stamping, uncapped bar_end, incomplete 
 vintage, no checksum, aligned instead of positional copy) each fail the suite. Full suite 391 passed.
 
 ### 4j. Frontier 2 - commodity futures spread engine: TTF / EUA / coal / power proxy (branch `feature/fundamental-power-signals`)
-**Status (2026-09-27): pre-registered - specification frozen and committed before the first run on real prices.**
+**Status (2026-09-27): run once on real data - no tradeable futures-spread edge, all three families FAIL (report
+`docs/COMMODITY_FUTURES_RESULTS.md`, JSON `data/fundamental/futures_summary.json`).** Specification frozen and committed
+in `7ecc8fd` before the first run on real prices (not pushed from the session - push pending).
 Exploratory dev backtest, **not a registered DSR trial** (`data/dsr_trial_log.json` untouched - the repository copy is
 stale, §4d); DSR at N = 14 = 5 registered trials (server log) + the 9 variants of this study. Motivation: the equity
 sleeve delivers no alpha (hedged generators, FTT, §4d/§4g-§4i) → trade the commodity legs directly (futures: no FTT).
@@ -1329,6 +1331,25 @@ Study (`src/analysis/commodity_futures_engine.py`, `SPEC` `futures-v1-2026-09-27
   of runs (all families); an injected tradeable TTF↔EUA OU edge (t½ 5 days, sd 8 %, median TEST net Sharpe 1.82) passes
   in 15 % - the DSR hurdle at N = 14 on ≈ 3 years of TEST needs a net Sharpe ≈ 2.4. Plumbing (martingale seeds 1-4):
   no PASS, TEST Sharpe scattered around 0.
+
+Result of the single real run (code `7ecc8fd`, spec unchanged; 2 175 grid days 2018-01-02 → 2026-09-25; TRAIN to
+2023-03-28, embargo 121 grid days, TEST 2023-09-25 → 2026-09-25, CDS to 2025-12-31):
+- **CSS / CDS - apparent alpha of a spot price, not tradeable.** FULL net +11.0 … +15.7 m EUR on 1 m EUR capital (Sharpe
+  1.49-1.79, hit rate 71-82 %); TEST (W* = 120) Sharpe 1.73 / 1.56, PSR ≥ 99 %, DSR 55.6 % / 43.7 % (SR0 1.66). The power
+  leg delivers 98-103 % of every variant's gross PnL (css_W20: +15.42 m of +15.40 m; gas + EUA −17 k); the tradeable legs
+  of the same trades reach net Sharpe −0.44 … +0.33 (FULL, post-hoc). Day-ahead changes mean-revert mechanically (ACF
+  lag 1/2: power −0.13/−0.19, CSS unit −0.17/−0.24; TRAIN t½ CSS 2.4, CDS 6.6 days) - each change compares two delivery
+  days, no position can hold the price of day t. FAIL on `tradeable` (pre-registered) and on the DSR.
+- **TTF ↔ EUA - falsified.** Premise missed (β 1.158, Engle-Granger p 0.33 on TRAIN, t½ 118 days); FULL Sharpe −0.29 /
+  −0.36 / −0.31 (W20/60/120), TRAIN −0.35 / −0.48 / −0.38, TEST W* = 20: −0.19, −85 923 EUR on 28 trades, DSR 0.1 %;
+  negative already at 0 bps (FULL −0.71 … −1.14 m EUR); MaxDD −1.03 … −1.56 m EUR (2021/22 break of TTF against EUA).
+- Power check: martingales 0/20 PASS, injected tradeable OU edge 3/20 (DSR hurdle ≈ Sharpe 2.4) - irrelevant for
+  TTF↔EUA, whose point estimates are negative. Costs (2 bps, 1.25 EUR/lot) are optimistic for power futures and 2022;
+  they change no verdict.
+- Verdict: Frontier 2 rejected in this form; no rule, veto or trial, no recalibration on 2018-2026. The CSS/CDS futures
+  question is **not testable with the repository's data** (needs EEX Phelix-DE settlements and per-contract TTF) - any
+  new attempt is a new pre-registration with a forward test. Numbers re-computed with independent code (css_W20/W120,
+  cds_W20, ttf_eua_W20/W60, FULL + TEST: trades, net PnL to the cent, Sharpe to 6 decimals identical).
 
 Tests: `tests/test_futures_fetcher.py` (14) and `tests/test_commodity_futures_engine.py` (21), offline on synthetic
 frames: roll calendar (month anchor, holiday gap), neutralisation, grid without forward-filled days, power proxy =

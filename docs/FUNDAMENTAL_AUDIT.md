@@ -235,3 +235,16 @@ Open/Close). Einziger Lauf auf echten Renditen: **kein Impuls** - E1 (13:00) →
 (t −0.01, 95 %-KI [−6.1, +6.1] bps) bei 45 bps Rundreisekosten; 1 503 Ereignisse, alle vier Varianten FAIL, 0/14
 Titel-Tests BH-signifikant, Placebo und Kontrolle unauffällig. Kein Signal, kein Veto, kein Trial. Bericht:
 `docs/INTRADAY_IMPULSE_RESULTS.md`, DOCUMENTATION.md §4i.
+
+**Schritt 7 (27.09.2026) - Frontier 2: Commodity-Futures-Spread-Engine (TTF / EUA / Kohle / Power-Proxy):**
+`src/data/futures_fetcher.py` (offline aus den verifizierten Stores: TTF- und API2-Front-Month mit neutralisierten
+Roll-Fenstern, EUA-Spot als Front-Dec-Proxy, DE-LU-Day-Ahead-Baseload als Power-Proxy mit `tradeable = False`) und
+`src/analysis/commodity_futures_engine.py` (Spezifikation `futures-v1-2026-09-27`, SHA-256 `160a46aaf721…`, vor dem
+ersten Lauf in `7ecc8fd` committet). Datenbefunde: TTF=F ist am Kontraktende gestückelt (2019: +12 bis +32 % am letzten
+Handelstag des Monats), SendeCO2 ist Spot (Carry-Sägezahn gegen ICAP, 2023-2026 bis −3,3 %), **im Repository gibt es
+keine Power-Futures**. Einziger Lauf auf echten Kursen: **kein handelbarer Edge, alle drei Familien FAIL**. CSS/CDS:
+Sharpe 1,5-1,8, aber 98-103 % des Brutto-PnL stammen aus dem nicht handelbaren Day-Ahead-Leg (ACF Lag 1/2 −0,13/−0,19,
+t½ des CSS 2,4 Tage). Die handelbaren Legs derselben Trades liegen bei Sharpe −0,44 bis +0,33. TTF↔EUA: nicht
+kointegriert (EG-p 0,33), Sharpe −0,29 bis −0,36 (FULL), TEST −0,19, schon ohne Kosten negativ. Kein Signal, kein
+Veto, kein Trial. Offen: EEX-Phelix-DE-Settlements und TTF je Kontrakt (kostenpflichtig) für einen echten
+Futures-CSS-Test. Bericht: `docs/COMMODITY_FUTURES_RESULTS.md`, DOCUMENTATION.md §4j.
