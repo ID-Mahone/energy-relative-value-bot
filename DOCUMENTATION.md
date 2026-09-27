@@ -146,7 +146,8 @@ docker compose --profile research run --rm bot-research python3 -m src.analysis.
   screen of every newly admitted pair: single-pair simulation on its own train window at entry 2.4 with full
   costs, verdict `toxisch` if IS net ≤ 0 or ≥ 50 % of its exits are hard stops (in-sample PnL is biased
   upwards, so the screen can only reject). JSON: `scanner_diagnostics_v3.1_within_min_bonferroni_q0.25.json`
-  (own name; the #7 report keeps its name).
+  (own name; the #7 report keeps its name). Server result (57500db): no candidate variant admits a pair in any
+  fold - see §4d, #10 and "G5 universe restriction".
 - **Frozen main specification v3.1 (SCANNER_SPEC_VERSION, 2026-09-27, rule change #9):** within-group test
   space, EG `min_bonferroni`, median traded value ≥ 2 m EUR, BH q = 0.25, β ∈ (0.4, 2.2), β stability ±45 %
   (= v3 with q back at 0.25 = v2 with β stability ±45 %). These are the `SelectionRules` defaults; reports
@@ -216,7 +217,7 @@ docker compose --profile research run --rm bot-research python3 -m src.backtest.
 | 7 | 2026-09-27 | inner WF run 3: the β relaxation had no effect in cross-group mode, stage 2 (BH over m = 153 pairs) blocks | **no rule change** - near-miss diagnostics `scanner_diagnostics` for the within-group test space (spec v2, q = 0.25, `min_bonferroni`, m ≈ 45); grid variants fixed before any real-data run. Stage-1 documentation corrected (raw p ≤ q, not 0.05; code unchanged). Results: see #8 | f5c4251 |
 | 8 | 2026-09-27 | diagnostics #7 (server run): cointegration is not the bottleneck (e.g. EDP.LS/NTGY.MC EG p < 0.006 in all folds); stage 4 blocks, β drift 35-42 % over the regulatory phases 2014-2018 | **scanner spec v3:** β stability ±30 % → ±45 %, BH q 0.25 → 0.35 (neither value is one of the pre-defined variants q 0.30 / 40 %); within-group test space, β ∈ (0.4, 2.2), `min_bonferroni`, 2 m EUR, daily entry 2.4, capital base 20 000 EUR unchanged; inner WF back to within-group (`INNER_WF_RULES` = `SelectionRules()`; runs 2/3: cross-group). Goal: EDP.LS/NTGY.MC as second core pair next to RED.MC/ENG.MC. Diagnostics stay on v2 (#7 reproducible) | 738f4de |
 | 9 | 2026-09-27 | inner WF run 4 (server): EDP.LS/NTGY.MC 100 % win rate, +800.49 EUR net; EDP.LS/ENEL.MI (fold 2017, BH p > 0.25, admitted only by q = 0.35) −377.84 EUR and lowers the Sharpe ratio | **scanner spec v3.1:** BH q 0.35 → 0.25 (level of v1/v2); β stability ±45 %, within-group, β ∈ (0.4, 2.2), `min_bonferroni`, 2 m EUR unchanged (v3.1 = v2 with β stability ±45 %). Daily entry `DAILY_Z_ENTRY` 2.4 → 2.1 (live `Z_ENTRY` 2.4 unchanged; scanner stage 6 still priced at 2.4); capital base 20 000 EUR unchanged. Goal: more trades on the two core pairs towards G5 without the margin loss of run 2 (entry 2.0). Run 4 reproducible via `INNER_WF_RUN4_RULES` + `INNER_WF_RUN4_ENGINE` | ac768ce |
-| 10 | 2026-09-27 | inner WF run 5 (server, reported): entry 2.1 turned EDP.LS/NTGY.MC from +800.49 EUR (run 4, entry 2.4, 100 % win rate) into −957 EUR net; comparison run 5b (v3.1, entry 2.4, reported): 9 trades on 2 pairs per fold, +1 329 EUR net, Sharpe ≈ 0.85-0.90 → G4 ✅, G5 ❌ (9 < 30 trades, ≈ 20 < 50 projected holdout trades) | **Daily entry `DAILY_Z_ENTRY` 2.1 → 2.4** (= live `Z_ENTRY` = runs 1/3/4; scanner stage 6 is priced at the traded entry again); scanner spec v3.1, capital base 20 000 EUR and gates **unchanged**; run 5 reproducible via `INNER_WF_RUN5_ENGINE`. **Diagnostics #10** (no scanner rule change): `scanner_diagnostics --spec v3.1` with a grid fixed in this commit before any real-data run (t½ ≤ 60 d · β (0.3, 2.5) · profit multiple 2.5 / 2.0 · combinations · control q 0.35 = v3), train-only trade projection, count-only inner-WF simulation at entry 2.4 and a train-only toxicity screen of newly admitted pairs (IS net ≤ 0 or ≥ 50 % hard stops). Real-data results: **pending server run** (snapshot only on the server). G5 arithmetic (data-free, at the reported 1.5 trades per pair-year, holdout 6.73 years): G5 needs ≥ 6.67 pairs per fold, i.e. 7 in every fold; 4 / 5 / 6 pairs → 18 / 22.5 / 27 expected trades → G5 ❌ unless the added pairs trade ≥ 2.5 / 2.0 / 1.67 times per year | commit adding this row |
+| 10 | 2026-09-27 | inner WF run 5 (server, reported): entry 2.1 turned EDP.LS/NTGY.MC from +800.49 EUR (run 4, entry 2.4, 100 % win rate) into −957 EUR net; comparison run 5b (v3.1, entry 2.4, reported): 9 trades on 2 pairs per fold, +1 329 EUR net, Sharpe ≈ 0.85-0.90 → G4 ✅, G5 ❌ (9 < 30 trades, ≈ 20 < 50 projected holdout trades) | **Daily entry `DAILY_Z_ENTRY` 2.1 → 2.4** (= live `Z_ENTRY` = runs 1/3/4; scanner stage 6 is priced at the traded entry again); scanner spec v3.1, capital base 20 000 EUR and gates **unchanged**; run 5 reproducible via `INNER_WF_RUN5_ENGINE`. **Diagnostics #10** (no scanner rule change): `scanner_diagnostics --spec v3.1` with a grid fixed in this commit before any real-data run (t½ ≤ 60 d · β (0.3, 2.5) · profit multiple 2.5 / 2.0 · combinations · control q 0.35 = v3), train-only trade projection, count-only inner-WF simulation at entry 2.4 and a train-only toxicity screen of newly admitted pairs (IS net ≤ 0 or ≥ 50 % hard stops). G5 arithmetic (data-free, at the reported 1.5 trades per pair-year, holdout 6.73 years): G5 needs ≥ 6.67 pairs per fold, i.e. 7 in every fold; 4 / 5 / 6 pairs → 18 / 22.5 / 27 expected trades → G5 ❌ unless the added pairs trade ≥ 2.5 / 2.0 / 1.67 times per year. **Server results (code 57500db; diagnostics tool of f5c4251, extended in #10):** no candidate variant admits an additional pair in any fold - every rejected pair fails at stage 2 (BH p > 0.25) or stage 4 (β drift 49-133 % vs. ±45 %), none only at stage 3, 5 or 6, so t½ ≤ 60 d, β (0.3, 2.5) and profit multiple 2.5 / 2.0 (alone or combined) are inert; with identical pair sets the count-only N is 9 in every candidate variant and the toxicity screen has no new pair to screen (control q 0.35: not reported here). The 18-ticker EUR universe (server count) yields exactly 2 core pairs, EDP.LS/NTGY.MC and ENG.MC/RED.MC. Run 5b confirmed with the #10 defaults: N = 9, net +1 329.57 EUR (+6.65 % on 20 000 EUR over 3 years), Sharpe ≈ 0.85-0.90 → G4 ✅, G5 ❌, G6 ✅. No grid threshold is adopted (none changes the pair set); G5 is out of reach in this universe → "G5 universe restriction" and "Holdout paths" below | 57500db (results: docs commit after it) |
 
 | Run | Scanner | Test space | Entry | Capital base | Trades | Ø net / trade | Result |
 |---|---|---|---|---|---|---|---|
@@ -225,7 +226,7 @@ docker compose --profile research run --rm bot-research python3 -m src.backtest.
 | 3 | v2 | cross-group | 2.4 | 20 000 | n/r | n/r | β relaxation without effect: stage 2 (BH, m = 153) blocks (reported; report not archived here) |
 | 4 | v3 | within-group | 2.4 | 20 000 | n/r | n/r | EDP.LS/NTGY.MC 100 % win rate, +800.49 EUR net; EDP.LS/ENEL.MI (fold 2017) −377.84 EUR, lowers the Sharpe ratio (total metrics and gates reported on the server; report not archived here) |
 | 5 | v3.1 | within-group | 2.1 | 20 000 | n/r | n/r | EDP.LS/NTGY.MC −957 EUR net (run 4 at entry 2.4: +800.49 EUR, 100 % win rate) → entry back to 2.4 (#10) (reported; totals and report not archived here) |
-| 5b | v3.1 | within-group | 2.4 | 20 000 | 9 | ≈ +148 EUR (1 329 / 9) | net +1 329 EUR, Sharpe ≈ 0.85-0.90 → G4 ✅ (margin 0.05-0.10), G5 ❌ (9 trades ≈ 1.5 per pair-year, ≈ 20 projected holdout trades); EDP.LS/NTGY.MC ≈ +800 EUR ≈ 60 % of net → plan check "no pair > 40 %" ❌ (informative) (reported; report not archived here - if 5b was derived from run 4 without EDP.LS/ENEL.MI instead of run, re-run with the #10 defaults) |
+| 5b | v3.1 | within-group | 2.4 | 20 000 | 9 | +147.73 EUR (1 329.57 / 9) | 2 pairs per fold (EDP.LS/NTGY.MC, ENG.MC/RED.MC); net +1 329.57 EUR (+6.65 % on the base over 3 years, ≈ 2.2 % p.a.), Sharpe ≈ 0.85-0.90 → G4 ✅ (margin 0.05-0.10), G5 ❌ (9 < 30 trades ≈ 1.5 per pair-year; 20.2 < 50 projected holdout trades), G6 ✅; EDP.LS/NTGY.MC ≈ +800 EUR ≈ 60 % of net → plan check "no pair > 40 %" ❌ (informative). Confirmed on the server with the #10 defaults (57500db; count-only baseline = inner WF); report not archived here |
 
 Assessment: #4 was fixed before any result was seen. #5 and #6 were made after seeing results of the same
 validation window 2017-2019, so every further run is another look at it and a gate pass is weaker evidence than
@@ -279,6 +280,85 @@ test_scanner_diagnostics, test_inner_walk_forward and test_daily_fetcher pass (6
 simulation reproduces `inner_walk_forward` for every variant"); test_risk_engine / test_ops / test_live_sync /
 test_clean_pipeline fail only on missing polars / duckdb / app.py, unchanged vs. the baseline before #10.
 Run the full suite in Docker before the diagnostics.
+
+#### G5 universe restriction (result of diagnostics #10, server run on 57500db)
+The binding constraint is the universe, not a threshold. With spec v3.1, entry 2.4 and the within-group test
+space, the 18-ticker EUR universe (server count; `daily_universe.py` lists 25 members - the difference, presumably
+stage-0 drop-outs, is not itemised here) supports exactly 2 pairs per fold: EDP.LS/NTGY.MC and ENG.MC/RED.MC.
+Every other pair fails at stage 2 (no cointegration evidence after BH at q = 0.25) or stage 4 (β drift 49-133 %
+between sub-windows) - the two stages that decide whether a stable relation exists at all. The quantity levers of
+the #10 grid (stages 3, 5, 6) bind no pair, so no admissible relaxation adds a trade.
+- Arithmetic: 2 pairs × 1.5 trades per pair-year → 9 trades in 2017-2019 and 9/3 × 6.74 ≈ 20 projected holdout
+  trades vs. G5 ≥ 30 and ≥ 50. The dev count binds: G5 needs 30/(3 × 1.5) = 6.67, i.e. 7 pairs in every fold.
+- Every route to G5 inside this universe is closed by earlier evidence or by protocol: (a) stage 2 beyond
+  q = 0.25 (q 0.35 re-admitted EDP.LS/ENEL.MI, −377.84 EUR in run 4); (b) a third relaxation of stage 4
+  (±20 → 30 → 45 %; the nearest stage-4 miss at 49 % is 4 pp above the bound - that is the temptation, not an
+  argument); (c) a lower entry (run 2 at 2.0: costs 32.1 % of gross; run 5 at 2.1: core pair +800 → −957 EUR);
+  (d) lowering G5 after seeing the result (gate-shopping).
+- Reading: G5 ❌ is a power verdict, not a verdict on the signal. G4 ✅ / G6 ✅ on 9 trades are weak evidence
+  (Sharpe SE ≈ 0.67 over 3 years, ≈ 60 % of the net PnL from one pair, sixth look at the window). G5 stays ❌ and
+  binding; neither path below changes a gate.
+- Concentration: all four core tickers are Iberian (PT/ES), so the 2-pair book is one regulatory and political
+  regime, and the holdout contains Iberian events that hit these names or their markets (IFM's partial tender
+  offer for Naturgy 2021, Iberian gas price cap 2022-23, Spanish temporary energy levy 2023-24).
+- Cost-model gap for any holdout run: the daily cost model (§4b) has no financial transaction tax. Spain levies
+  0.2 % on acquisitions of shares of Spanish companies with market cap > 1 bn EUR since 2021-01-16 (NTGY.MC,
+  ENG.MC, RED.MC; taxed purchases = long entry and short cover): ≈ 20 EUR per round trip on ENG.MC/RED.MC and
+  ≈ 10 EUR on EDP.LS/NTGY.MC (Spanish leg only) at 10 000 EUR gross, i.e. 7-14 % of the dev Ø net of 147.73 EUR
+  per trade. Implement it date-aware (effective date), so the dev results 2017-2019 stay unchanged; the IT/FR
+  FTTs (already in force in the dev window) are missing too but touch neither core pair. Fix before the trial.
+
+#### Holdout paths (open decision; the choice is rule change #11 with its own row, before any holdout contact)
+Common to both: one registered holdout trial (`dsr_trial_log.json` N 4 → 5), spec v3.1, entry 2.4, capital base
+20 000 EUR, gates and DSR criterion (holdout Sharpe ≈ 1.09 for DSR ≥ 95 %, N = 5, T ≈ 1 700) unchanged, Spanish
+FTT in the cost model. The holdout is single-use: a second trial on 2020-2026 after the first has been seen is
+contaminated for every pair the first one traded.
+
+**Path A - holdout trial on the focused 2-pair anchor (EUR universe as is).**
+- Scope: 2020-01-01 → snapshot date, expected N ≈ 20 trades (1.5 × 2 pairs × 6.74 years). G5 stays ❌ and is
+  recorded as a knowingly underpowered trial - not waived, not lowered.
+- Pre-registration choice: A1 = annual refit of the frozen v3.1 scanner at every year-end 2019-2025 (the procedure
+  the inner WF validated; a core pair may drop out, e.g. on β drift in 2022) vs. A2 = fixed pair list with β/α
+  frozen from DEV (not what the gates tested; fixing the pairs selects them from the dev result, and a 2019 β
+  carried through 2022 is exactly the risk stage 4 guards against). If A, then A1.
+- Power: the dev Sharpe 0.85-0.90 is below the ≈ 1.09 the holdout needs. Even if it were the true Sharpe
+  (optimistic after six looks), P(holdout Sharpe ≥ 1.09) ≈ 30-34 % (SE ≈ 0.45 over 6.74 years, normal
+  approximation; ≈ 20 lumpy trades make the tails fatter). Most likely outcome: DSR ❌, which cannot separate
+  "no edge" from "too few trades"; a pass would be strong evidence.
+- Pro: little new code (FTT), fast, a direct falsification test of the hypothesis as it stands.
+  Con: spends the holdout on a test with ≈ 1/3 power, 2 pairs in one regime, and takes the clean holdout of the
+  EUR sleeve away from path B.
+
+**Path B - extend the universe by UK/US utilities (with FX handling) before the holdout trial.**
+- Scope: new currency-homogeneous groups (UK, US utilities); ticker list, groups and inclusion rule committed
+  before the first data contact (like #0); frozen spec v3.1 applied unchanged (any new threshold = own rule
+  change); D1 → D2 → inner WF 2017-2019 on the extended universe with G4-G6 unchanged; then one holdout trial.
+  For the new tickers the inner WF is a first look (v3.1 was tuned on EUR folds only); the EUR sleeve keeps its
+  six looks.
+- G5 target: ≥ 5 additional pairs per fold that pass stages 2 and 4 unchanged (7 in total). Whether breadth
+  delivers this is empirical; a larger within-group BH family does not guarantee more discoveries.
+- FX: inside a currency-homogeneous group the spread ln P_A − β·ln P_B uses local prices, so the signal is FX-free;
+  no cross-currency pairs. The EUR book carries per open pair the net local exposure G·(1 − β)/(1 + β)
+  (β-neutral ≠ currency-neutral: 25 % of gross at β = 0.6) plus accumulated local PnL and cash; hedge that amount
+  with FX forwards/futures reset at entry/exit (cost ≈ rate differential on a small notional) and translate MtM
+  with an FX fix published before the local close (causal).
+- Execution reality: UK stamp duty / SDRT 0.5 % on every purchase of UK shares (long entry and short cover)
+  ≈ 50 EUR per 10 000 EUR round trip ≈ 1/3 of the EUR dev Ø net per trade - price it in stage 6 before the scan
+  (or decide on CFD/swap execution and price its financing instead). US: no FTT (SEC fee negligible), tight
+  large-cap spreads; the close at ≈ 22:00 CET needs a per-market close for the t+1 fill rule.
+- Data/engine: LSE quotes on Yahoo are in GBp (pence) and dividends may arrive in another unit → a 100× error
+  breaks the exact total-return factor (unit + currency per ticker in the manifest, plausibility check); union
+  calendar TARGET/UK/US with MtM carried over local holidays; survivorship (US utilities saw many mergers and
+  take-privates 2014-2026; today's constituents only, §5).
+- Pro: attacks the constraint G5 actually measures (breadth) without loosening a test; the holdout stays untouched
+  until the extended design passes G4-G6; if B fails in dev, path A remains available on a clean holdout.
+  Con: weeks of work (multi-currency D1-D4, FX overlay, per-market costs, tests), more researcher degrees of
+  freedom (universe choice); the new groups may be sparse too or fail on costs (UK).
+
+Assessment (not a decision): B first. A spends the single-use holdout on a test that is expected to fail even if
+the edge is real and cannot say why; B targets the binding constraint. In either path the Spanish FTT goes into
+the cost model first. If A is chosen for speed: A1, FTT included, G5 ❌ recorded, and a DSR fail closes the
+EUR-only hypothesis (no re-run on 2020-2026 with other thresholds).
 
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
