@@ -25,3 +25,8 @@ data/daily/
 data/fundamental/power_prices/*.parquet
 data/fundamental/power_prices/*.tmp
 data/fundamental/power_prices/raw/
+
+# Fundamental commodity prices (reproducible via src.data.commodity_fetcher; manifest.json stays versioned)
+data/fundamental/commodities/*.parquet
+data/fundamental/commodities/*.tmp
+data/fundamental/commodities/raw/

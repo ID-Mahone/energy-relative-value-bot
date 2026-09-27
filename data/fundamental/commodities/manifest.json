@@ -1,0 +1,261 @@
+{
+  "schema_version": 1,
+  "generated_at_utc": "2026-09-27T16:48:32+00:00",
+  "max_ffill_days": 3,
+  "market_tz": "Europe/Brussels",
+  "series": {
+    "coal": {
+      "file": "coal_daily.parquet",
+      "sha256": "5de7a67ca09841eb61ff73e295e833a9292fb9416841a91fbf0aeb0a4b491448",
+      "content_sha256": "5814d901958b62c1d09c4d02ef0ad851833f72dee125b913ab0041a51e444142",
+      "provider": "yahoo",
+      "symbol": "MTF=F",
+      "native_currency": "USD",
+      "unit": "EUR/t",
+      "available_local": "20:30",
+      "description": "Coal API2 CIF ARA front-month future (NYMEX MTF), USD → EUR via ECB reference rate",
+      "quality": {
+        "rows": 3323,
+        "first_valid": "2014-01-01",
+        "last_valid": "2025-12-31",
+        "ok": 2946,
+        "ffill": 181,
+        "missing": 196,
+        "missing_after_first_valid": 196,
+        "min": 34.66235495159842,
+        "max": 402.45134603699967,
+        "date_min": "2020-05-29",
+        "date_max": "2022-03-08",
+        "outside_plausible_band": 0,
+        "longest_identical_print_run": 2
+      },
+      "role": "spread_input"
+    },
+    "eua": {
+      "file": "eua_daily.parquet",
+      "sha256": "e4075e1f640e1a11005a4ca1e23aeb846591e74717a991c6fccce933563e24af",
+      "content_sha256": "db5c5ec2d8d3824dda10b847d48b36eeae75e77642a08171b375864cdb4f0d7e",
+      "provider": "sendeco2",
+      "symbol": "EUA",
+      "native_currency": "EUR",
+      "unit": "EUR/t",
+      "available_local": "18:00",
+      "description": "EU Allowance daily price (SendeCO2)",
+      "quality": {
+        "rows": 3323,
+        "first_valid": "2014-01-01",
+        "last_valid": "2026-09-25",
+        "ok": 3256,
+        "ffill": 67,
+        "missing": 0,
+        "missing_after_first_valid": 0,
+        "min": 3.96,
+        "max": 97.82,
+        "date_min": "2016-09-05",
+        "date_max": "2022-08-19",
+        "outside_plausible_band": 0,
+        "longest_identical_print_run": 2
+      },
+      "role": "spread_input"
+    },
+    "eua_icap": {
+      "file": "eua_icap_daily.parquet",
+      "sha256": "67cb44bd239c17738e726ffee553f8a4e7cb76e8ae4caa1da143f1013d15f35c",
+      "content_sha256": "3bbd9f71e8cae7b7f9b41edbe1aac3079916216922210acebb17a029b6a3d240",
+      "provider": "icap",
+      "symbol": "33,34",
+      "native_currency": "EUR",
+      "unit": "EUR/t",
+      "available_local": "18:00",
+      "description": "ICAP Allowance Price Explorer, EU ETS secondary market (verification only)",
+      "quality": {
+        "rows": 3323,
+        "first_valid": "2014-01-01",
+        "last_valid": "2026-07-03",
+        "ok": 3139,
+        "ffill": 66,
+        "missing": 118,
+        "missing_after_first_valid": 118,
+        "min": 3.91,
+        "max": 100.34,
+        "date_min": "2016-09-05",
+        "date_max": "2023-02-21",
+        "outside_plausible_band": 0,
+        "longest_identical_print_run": 3
+      },
+      "role": "verification"
+    },
+    "eurusd": {
+      "file": "eurusd_daily.parquet",
+      "sha256": "f83537a2955c223ee3ba389ec4751b6fc7ccb6c016f6d86aea4cb906e407c388",
+      "content_sha256": "05ad508478ca92bc173843d9a9632fc3bec3a94f2cacf13894e9d596cf432482",
+      "provider": "ecb",
+      "symbol": "EXR.D.USD.EUR.SP00.A",
+      "native_currency": "USD",
+      "unit": "USD per EUR",
+      "available_local": "16:00",
+      "description": "ECB euro reference rate USD/EUR (14:15 CET fixing)",
+      "quality": {
+        "rows": 3323,
+        "first_valid": "2014-01-01",
+        "last_valid": "2026-09-25",
+        "ok": 3259,
+        "ffill": 64,
+        "missing": 0,
+        "missing_after_first_valid": 0,
+        "min": 0.9565,
+        "max": 1.3953,
+        "date_min": "2022-09-28",
+        "date_max": "2014-05-08",
+        "outside_plausible_band": 0,
+        "longest_identical_print_run": 2
+      },
+      "role": "fx"
+    },
+    "ttf": {
+      "file": "ttf_daily.parquet",
+      "sha256": "a91dfbb227c6945f43bf5ebc8f7e77f39ecf39430a8b5e0bf2fd9a586ea64542",
+      "content_sha256": "dad0778dafcc31a3429665f5e172d5f8a1def9ebb78a69d22796ab9278eb7909",
+      "provider": "yahoo",
+      "symbol": "TTF=F",
+      "native_currency": "EUR",
+      "unit": "EUR/MWh",
+      "available_local": "18:00",
+      "description": "Dutch TTF Natural Gas front-month future (NYMEX TTF, ICE Endex settlement)",
+      "quality": {
+        "rows": 3323,
+        "first_valid": "2017-10-23",
+        "last_valid": "2026-09-25",
+        "ok": 2245,
+        "ffill": 85,
+        "missing": 993,
+        "missing_after_first_valid": 0,
+        "min": 3.5099999905,
+        "max": 339.1960144043,
+        "date_min": "2020-05-28",
+        "date_max": "2022-08-26",
+        "outside_plausible_band": 0,
+        "longest_identical_print_run": 2
+      },
+      "role": "spread_input"
+    }
+  },
+  "fetch_report": {
+    "first_day": "2014-01-01",
+    "last_day": "2026-09-25",
+    "sources": {
+      "ttf": {
+        "prints_raw": 2245,
+        "weekend_dropped": 0,
+        "duplicate_days_identical": 0,
+        "duplicate_days_conflicting": [],
+        "non_positive_dropped": 0,
+        "currency": "EUR",
+        "exchange": "NYM",
+        "exchange_tz": "America/New_York",
+        "instrument": "Dutch TTF Natural Gas Calendar "
+      },
+      "eua": {
+        "prints_raw": 3519,
+        "weekend_dropped": 1,
+        "duplicate_days_identical": 0,
+        "duplicate_days_conflicting": [
+          "2016-09-23",
+          "2017-05-12",
+          "2025-05-22"
+        ],
+        "non_positive_dropped": 0,
+        "crosscheck_icap": {
+          "overlap_days": 3116,
+          "median_abs_rel": 0.0029387090406632344,
+          "p95_abs_rel": 0.02754268820204936,
+          "max_abs_rel": 0.08867742380361343,
+          "median_rel_by_year": {
+            "2014": 0.00192,
+            "2015": 0.00134,
+            "2016": 0.00205,
+            "2017": 0.00189,
+            "2018": 0.00064,
+            "2019": 0.00244,
+            "2020": 0.00267,
+            "2021": 0.00185,
+            "2022": 0.00465,
+            "2023": 0.02006,
+            "2024": 0.01912,
+            "2025": 0.01152,
+            "2026": 0.0179
+          },
+          "median_abs_rel_by_shift": {
+            "-1": 0.016134530167026484,
+            "0": 0.0029387090406632344,
+            "1": 0.016260162601626105
+          },
+          "rejected": {
+            "2024-05-02": [
+              66.08,
+              72.51
+            ]
+          },
+          "icap_last_day": "2026-06-30"
+        }
+      },
+      "eua_icap": {
+        "prints_raw": 5349,
+        "weekend_dropped": 0,
+        "duplicate_days_identical": 0,
+        "duplicate_days_conflicting": [],
+        "non_positive_dropped": 0,
+        "observations": 5349,
+        "fx_checked": 3145,
+        "fx_median_abs_dev": 0.005253251285957328,
+        "fx_max_abs_dev": 0.08117466691213049
+      },
+      "eurusd": {
+        "prints_raw": 3267,
+        "weekend_dropped": 0,
+        "duplicate_days_identical": 0,
+        "duplicate_days_conflicting": [],
+        "non_positive_dropped": 0
+      },
+      "coal": {
+        "prints_raw": 2955,
+        "weekend_dropped": 0,
+        "duplicate_days_identical": 0,
+        "duplicate_days_conflicting": [],
+        "non_positive_dropped": 0,
+        "currency": "USD",
+        "exchange": "NYM",
+        "exchange_tz": "America/New_York",
+        "instrument": "Coal (API2) CIF ARA (ARGUS-McCl",
+        "fx_missing_prints": 0
+      }
+    },
+    "raw_sha256": {
+      "ecb_usd_eur.csv": "7e71d6cb39935f3770727a0427e0e8381e948215bd80f66e88726c2fe280920a",
+      "icap_systems.json": "c5d0f5d465ff9445a299da4224aa14802ef5b9212e38d4b16a337fff7bea5dc7",
+      "sendeco2_eua_2013.csv": "c66a6f19ee6dd6454a0b57958a25aca10ab54266e09d6194e700fc7c5d679aa5",
+      "sendeco2_eua_2014.csv": "8b1d52097702798b3cc7d7a146789e4eff90499bf8793552b49e5f658532a94d",
+      "sendeco2_eua_2015.csv": "98489641017a4b2beba39a8d31e8ce4016c58b33ec3b7bd1e7485db19cc63cd6",
+      "sendeco2_eua_2016.csv": "eafeeec53e66aa1c87d44c56e5de19fff3a73c445cb6314a5898710a35b91b45",
+      "sendeco2_eua_2017.csv": "79d5db9bc6e127d7a133c28160b9ae3d484812c48f931335b950eb4e0859e428",
+      "sendeco2_eua_2018.csv": "177a48bcdd3e77866ddd76b52c7d136db0fe10e945cf7d2d11be2299ec0a1033",
+      "sendeco2_eua_2019.csv": "d62ef7efc005cbf84af07cde03e0f9c3b8264d88e4a2d1ca3ac3b0227bbc6687",
+      "sendeco2_eua_2020.csv": "731c6f2370b01be7ff58ea4d17e96668814184dbabe711d292e7ae6896b4d6d2",
+      "sendeco2_eua_2021.csv": "83f7f5764171da816f0ff0dc084cb18d4978e1458c87427269c51e75fdd43e33",
+      "sendeco2_eua_2022.csv": "c89cfb30a6ff794fdb1b39c8c719dd0e245abd2ae2a3a9d4596dfdd311905e8a",
+      "sendeco2_eua_2023.csv": "3615d8c9ee6841524bdc6c17d167a8d7a35a59394df2453649e61120da47f3dd",
+      "sendeco2_eua_2024.csv": "9b93eba987ab4744c064fde08c87f711caf7e5d9dd24cbc329bde07db5157e54",
+      "sendeco2_eua_2025.csv": "4adea90f3fe8377ac65024b9b580482219ec12480aa4de7f642ee17e29066270",
+      "sendeco2_eua_2026.csv": "d97c6485b73b85b6d58bc15a5afb3ea9822ea1bfcac369dbc178864a9d6af401",
+      "yahoo_MTF=F.json": "da5623ae9bd1e914cb757a55ff7d4e915211054d5ada634de42063647ed8485c",
+      "yahoo_TTF=F.json": "2f093125cbbd83f22a5691248d17da5d0cd34ee25ca5c438c99e9ad3e5b60758"
+    }
+  },
+  "libraries": {
+    "pandas": "3.0.6",
+    "numpy": "2.5.3",
+    "pyarrow": "25.0.1",
+    "requests": "2.34.2",
+    "yfinance": "1.7.0"
+  }
+}
