@@ -1372,12 +1372,14 @@ primary cost, roll not neutralised, roll flag off by one, ffill days on the grid
 check off, incomplete power days kept, time stop off by one) each fail the suite. Full suite 426 passed.
 
 ### 4k. Frontier 3 - renewable imbalance & grid shock engine (branch `feature/fundamental-power-signals`)
-**Status (2026-09-28): specification frozen, not yet run on real equity returns.** Exploratory dev measurement, **not a
-DSR trial** (`data/dsr_trial_log.json` untouched): 2018-2026 lies inside the consumed holdout of the EUR sleeve (§4d),
-the 1h window inside the window of Frontier 1 (§4i). Blind protocol as in §4g-§4j: `renewable_imbalance_engine.SPEC`
-(`imbalance-v1-2026-09-28`, SHA-256 `7f7d67322393…`, pinned in `tests/test_renewable_imbalance.py::
-test_specification_is_frozen`) is committed before the first run on real returns; the only runs so far used synthetic
-equity prices on the real calendars and the real imbalance data (`--plumbing`, `--power-check`).
+**Status (2026-09-28): run once on real data - no tradeable imbalance impulse, 0 of 25 pre-registered verdicts PASS,
+0 of 136 BH-family tests significant (report `docs/RENEWABLE_IMBALANCE_RESULTS.md`, JSON
+`data/fundamental/imbalance_summary.json`).** Exploratory dev measurement, **not a DSR trial** (`data/dsr_trial_log.json`
+untouched): 2018-2026 lies inside the consumed holdout of the EUR sleeve (§4d), the 1h window inside the window of
+Frontier 1 (§4i). Blind protocol as in §4g-§4j: `renewable_imbalance_engine.SPEC` (`imbalance-v1-2026-09-28`, SHA-256
+`7f7d67322393…`, pinned in `tests/test_renewable_imbalance.py::test_specification_is_frozen`) committed in `d43cdf3`
+before the first run on real returns (not pushed from the session - push pending); before that only synthetic equity
+prices on the real calendars and the real imbalance data (`--plumbing`, `--power-check`).
 
 ```bash
 docker compose --profile research run --rm bot-research python3 -m src.data.imbalance_fetcher                  # DE_LU ES FR → parquet + manifest
@@ -1456,6 +1458,34 @@ Study (`src/analysis/renewable_imbalance_engine.py`, all timing hard-checked per
   non-injected 1h cells 0 %); 100 bps → every EOD verdict PASS. Signal (real imbalance, no returns): 110-150 shock-A
   and 53-100 shock-B calendar days per zone × type × window (2018-2026), skewed to under-supply (z P1 −2.7 … −3.7,
   P99 +2.3 … +2.9); valid windows ≥ 99.4 %, 1 glitch window, 0 frozen windows.
+
+Result of the single real run (code `d43cdf3`, spec unchanged; EOD signal days 2018-02-10 → 2026-09-25 on the daily
+snapshot 2026-09-27, 1h 2024-09-30 → 2026-09-25; 477 tests):
+- **Verdicts 0 / 25 PASS; BH family 0 / 136 (raw, smallest p_BH 0.372) and 0 / 136 (excess, 0.464).**
+- EOD T+1/T+2 (73-268 trades per hypothesis): gross −17 … +55 bps in all 20 cells, net at the primary cost negative in
+  19 of 20 (exception A/offshore `pre|C0→C2` +10.0 bps, t 0.35). A/solar −11.4 … +11.0 bps (|t| ≤ 0.62, below the
+  unconditional long drift of RWE/VER +8.3/+8.7 bps per day, post hoc); A/wind onshore +5 … +19 bps with the sign
+  flipping between 2018-2021 (+29 … +69) and 2022-2026 (−7 … −33); A/wind offshore +17 … +55 bps (t ≤ 2.27) but not
+  direction-specific - the same long position also earns after offshore *over*-supply (opposite shock `post|C0→C2`
+  +46.7 bps, t 2.35): drift / common factor of RWE/VER, not forecast-error information; B (short renewables) wrong
+  sign in 6 of 8 EOD cells.
+- 1h 13:00 → 17:30 (32-51 trades per hypothesis): B/wind onshore +55.9 bps (t 2.70, p_BH 0.372; E2 +55.6), net +10.9
+  (t 0.53) on 32 trades (EDPR 16, ERG 16); halves at ±1.5σ (+25.1, t 1.55), +21.6 (t 0.78) with the A40 forecast, and
+  the opposite shock earns similarly (B/solar +42.4, t 1.67) - the afternoon down-drift of the renewables 2024-2026
+  (short 13:00 → close on all sessions: EDPR +12.5, SLR +13.0, ERG +6.2 bps, post hoc). A/wind onshore +24.3 (t 2.63),
+  net −20.7.
+- Day 0 (not tradable): the co-movement is contemporaneous - after afternoon under-supply group A closes higher on the
+  same day (solar +31.5 bps, t 2.37; wind onshore +27.3, t 2.01), offshore under-supply moves it during the morning
+  window (+39.4, t 2.50); no follow-through at T+1/T+2. Real-time generation and intraday power prices are priced
+  before ENTSO-E publishes the actuals.
+- Falsified vs. not proven: for 13 of 25 verdicts the upper 95 % bound (date means) lies below the cost hurdle
+  (45 bps + FTT) - A/solar and A/wind onshore completely, B/wind EOD three times; A/offshore, B/solar (17-61 signal
+  dates) and B/wind `pre|E1→C0`, `pre|C0→C2` are not excluded (upper bounds 48-100 bps) but show no direction-specific
+  evidence. Strategy view: all 10 baskets net Sharpe −2.25 … −0.23, DSR (N = 30) ≤ 0.9 %.
+- Verdict: Frontier 3 rejected as an exploratory dev measurement; no rule, veto (weather veto layer included) or trial;
+  no recalibration on this material; the 477 tests count as prior exploration. Numbers re-computed with independent
+  code for four verdict cells (trades and means identical to 4 decimals, t identical or ±0.011 = small-sample factor of
+  Newey-West). After the run only the report legend changed (t = SE max(Newey-West, iid)), no number.
 
 Tests: `tests/test_imbalance_fetcher.py` (34) and `tests/test_renewable_imbalance.py` (29), offline and synthetic (A03/A01 parser,
 consumption series, DST publication schedule, complete-hour aggregation, percentage floor, point-in-time masking,

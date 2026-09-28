@@ -248,3 +248,18 @@ t½ des CSS 2,4 Tage). Die handelbaren Legs derselben Trades liegen bei Sharpe �
 kointegriert (EG-p 0,33), Sharpe −0,29 bis −0,36 (FULL), TEST −0,19, schon ohne Kosten negativ. Kein Signal, kein
 Veto, kein Trial. Offen: EEX-Phelix-DE-Settlements und TTF je Kontrakt (kostenpflichtig) für einen echten
 Futures-CSS-Test. Bericht: `docs/COMMODITY_FUTURES_RESULTS.md`, DOCUMENTATION.md §4j.
+
+**Schritt 8 (28.09.2026) - Frontier 3: Renewable Imbalance & Grid Shock Engine (Wind/Solar Prognose vs. Ist):**
+`src/data/imbalance_fetcher.py` (ENTSO-E A75 Ist je Erzeugungstyp vs. A69 Day-Ahead-/Intraday-Prognose, DE_LU/ES/FR,
+Liefertage 2018-01-01 → 2026-09-25, stündlich, Veröffentlichungsgrenzen nach VO 543/2013: Prognose D−1 18:00, Ist
+≤ 1 h nach der MTU; Rohcache-Stand 28.09.2026) und `src/analysis/renewable_imbalance_engine.py` (Spezifikation
+`imbalance-v1-2026-09-28`, SHA-256 `7f7d67322393…`, vor dem ersten Lauf in `d43cdf3` committet). Datenbefunde: die
+Gebotszone DE-LU hat A75/A69 erst ab 01.10.2018 → `DE_LU` = Deutschland (`10Y1001A1001A83F`) durchgehend (LU < 1 %);
+A75 enthält je Typ und Jahr eine Verbrauchsreihe (`outBiddingZone_Domain`), die verworfen wird; ES/FR wechseln 2025 von
+60- auf 15-min-MTU; FR-Offshore erst ab 05/2023. Einziger Lauf auf echten Renditen: **kein handelbarer Impuls** -
+0/25 Urteile PASS, 0/136 BH-Tests (Roh- wie Überrendite); EOD T+1/T+2 brutto −17 … +55 bps, netto 19/20 negativ; der
+größte EOD-Kandidat (A/Offshore, long RWE/VER) ist nicht richtungsspezifisch (Gegen-Schock +46.7 bps, t 2.35); die
+nominal größten 1h-Schätzer (B/Wind +55.9 bps, t 2.70, 32 Trades) sind Sektordrift und nicht robust; die einzige
+systematische Reaktion ist gleichzeitig (Tag 0: +27 … +39 bps) und vor der ENTSO-E-Veröffentlichung eingepreist. Kein
+Signal, kein Veto (auch kein Wetter-Veto), kein Trial. Bericht: `docs/RENEWABLE_IMBALANCE_RESULTS.md`,
+DOCUMENTATION.md §4k.

@@ -1412,8 +1412,8 @@ def render_markdown(result: Mapping[str, Any], summary: Mapping[str, Any], exist
         for r in result["signals"].to_dict(orient="records")]))
 
     parts.append("## 4. Urteil je Gruppe × Typ × Primärzelle (vorab registriert)")
-    parts.append("Zelle: mittlere signierte Rendite je Trade in bps (t: Newey-West über die Mittel je Signaltag; "
-                 "* p < 0.05, ** < 0.01, *** < 0.001; † hält BH über die Familie).")
+    parts.append("Zelle: mittlere signierte Rendite je Trade in bps (t: Mittel je Signaltag, SE = max(Newey-West, iid), "
+                 "Student-t; * p < 0.05, ** < 0.01, *** < 0.001; † hält BH über die Familie).")
     rows = []
     for v in result["verdicts"]:
         c = v["conditions"]
@@ -1481,7 +1481,7 @@ def render_markdown(result: Mapping[str, Any], summary: Mapping[str, Any], exist
                  f"der Netto-Renditen (0 ohne Trade) auf dem Handelskalender; Sharpe √{spec.trading_days_per_year}; DSR "
                  f"bei N = {spec.dsr_reference_trials} ohne Registrierung. Mehrtägige Trades werden am Signaltag gebucht.")
     parts.append(_md_table(["Gruppe", "Zelle", "Auswahl", "Trades", "Treffer", "Ø brutto", "Ø netto", "Σ netto EUR",
-                            "Sharpe", "MaxDD", "PSR", f"DSR (N={spec.dsr_reference_trials})"], [
+                            "Sharpe", "MaxDD (Σ Tagesrendite)", "PSR", f"DSR (N={spec.dsr_reference_trials})"], [
         (r["group"], r["cell"], r["selection"], int(r.get("n_trades", 0) or 0), _num(r.get("hit_rate"), 3),
          _bps(r.get("mean_gross_bps")), _bps(r.get("mean_net_bps")), _num(r.get("total_net_eur"), 0),
          _num(r.get("sharpe_ann")), f"{_num(100 * r['max_drawdown'], 2)} %" if isinstance(r.get("max_drawdown"), float)
