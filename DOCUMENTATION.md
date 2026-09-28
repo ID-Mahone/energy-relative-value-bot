@@ -45,9 +45,12 @@ src/
 │   │                              # generators + ^STOXX50E, Europe/Berlin as delivered (VER hh:55), merge, manifest (§4i)
 │   ├── commodity_fetcher.py       # FUNDAMENTAL: EUR daily TTF (TTF=F), EUA (SendeCO2, ICAP cross-check), API2 coal
 │   │                              # (MTF=F USD → EUR via ECB), ffill ≤ 3 trading days, available 18:00 CET, as-of join (§4h)
-│   └── futures_fetcher.py         # FRONTIER 2: continuous daily futures series from the verified stores (offline): TTF
-│                                  # front-month + API2 (roll-window changes neutralised), EUA spot as front-Dec proxy,
-│                                  # DE-LU day-ahead baseload as power proxy (tradeable = False), trading grid, manifest (§4j)
+│   ├── futures_fetcher.py         # FRONTIER 2: continuous daily futures series from the verified stores (offline): TTF
+│   │                              # front-month + API2 (roll-window changes neutralised), EUA spot as front-Dec proxy,
+│   │                              # DE-LU day-ahead baseload as power proxy (tradeable = False), trading grid, manifest (§4j)
+│   └── imbalance_fetcher.py       # FRONTIER 3: ENTSO-E wind/solar A69 forecast (day-ahead A01, intraday A40) vs. A75
+│                                  # actual per type, DE_LU (= DE 10Y1001A1001A83F) / ES / FR 2018-2026, hourly, publication
+│                                  # bounds (DA D-1 18:00, actual MTU end + 1 h), raw cache, point-in-time load (§4k)
 ├── analysis/cost_model.py         # purchase taxes (ES/IT/FR FTT, UK SDRT), settlement-date/ticker exact -
 │                                  # stage 6 AND engines (#11; IT/FR since #14 = final cost lock before the holdout)
 ├── analysis/daily_scanner.py      # 7-stage pair scanner on log prices (Phase D2, dev window only, frozen spec v3.1,
@@ -66,6 +69,9 @@ src/
 ├── analysis/commodity_futures_engine.py # FRONTIER 2, exploratory dev backtest (no trial): futures-level CSS / CDS and
 │                                  # TTF↔EUA log spread, rolling z (20/60/120), entry 2.0, futures costs, 60/40 + embargo,
 │                                  # DSR (N = 14), leg decomposition, tradeability + power check, pre-registered verdict (§4j)
+├── analysis/renewable_imbalance_engine.py # FRONTIER 3, exploratory (no trial): window deviation Actual − Forecast
+│                                  # (08-12 / 12-16 CET), causal z (60 d), shock A (z ≤ −2) → long RWE/VER/ENGI, shock B
+│                                  # (z ≥ +2) → short EDPR/SLR/ERG, 1h 13:00 → 17:30 and EOD T+1/T+2, BH over titles + groups (§4k)
 ├── signals/zscore_engine.py       # Phase D3: daily z-score signals, β-neutral sizing, costs, t+1 fills
 ├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
 ├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
@@ -1365,6 +1371,103 @@ the smaller window, z with look-ahead, no window-end close, sizing on signed pow
 primary cost, roll not neutralised, roll flag off by one, ffill days on the grid, power proxy of day t+1, publication
 check off, incomplete power days kept, time stop off by one) each fail the suite. Full suite 426 passed.
 
+### 4k. Frontier 3 - renewable imbalance & grid shock engine (branch `feature/fundamental-power-signals`)
+**Status (2026-09-28): specification frozen, not yet run on real equity returns.** Exploratory dev measurement, **not a
+DSR trial** (`data/dsr_trial_log.json` untouched): 2018-2026 lies inside the consumed holdout of the EUR sleeve (§4d),
+the 1h window inside the window of Frontier 1 (§4i). Blind protocol as in §4g-§4j: `renewable_imbalance_engine.SPEC`
+(`imbalance-v1-2026-09-28`, SHA-256 `7f7d67322393…`, pinned in `tests/test_renewable_imbalance.py::
+test_specification_is_frozen`) is committed before the first run on real returns; the only runs so far used synthetic
+equity prices on the real calendars and the real imbalance data (`--plumbing`, `--power-check`).
+
+```bash
+docker compose --profile research run --rm bot-research python3 -m src.data.imbalance_fetcher                  # DE_LU ES FR → parquet + manifest
+docker compose --profile research run --rm bot-research python3 -m src.data.imbalance_fetcher --download-only --time-budget 150  # raw cache only
+docker compose --profile research run --rm bot-research python3 -m src.data.imbalance_fetcher --verify         # checksums + schema, offline
+docker compose --profile research run --rm bot-research python3 -m src.data.intraday_fetcher --tickers EDPR.LS SLR.MC ERG.MI  # 1h store (merge)
+docker compose --profile research run --rm bot-research python3 -m src.analysis.renewable_imbalance_engine --plumbing 7        # synthetic
+docker compose --profile research run --rm bot-research python3 -m src.analysis.renewable_imbalance_engine --power-check 10    # synthetic
+docker compose --profile research run --rm bot-research python3 -m src.analysis.renewable_imbalance_engine                     # → JSON + report
+docker compose --profile research run --rm bot-research python3 -m pytest -q tests/test_imbalance_fetcher.py tests/test_renewable_imbalance.py
+```
+
+Data layer (`src/data/imbalance_fetcher.py`; storage `data/fundamental/imbalance/<ZONE>_wind_solar_2018_2026.parquet`
+gitignored, `manifest.json` versioned, raw answers gzip-cached in `raw/<ZONE>/`, vintage 2026-09-28 - ENTSO-E revises
+generation data silently, the raw cache pins it):
+
+| Series | Request | Publication bound (Reg. 543/2013; schedule-derived, not measured) |
+|---|---|---|
+| `actual` | A75, processType A16, one request per psrType (B16 solar, B18 wind offshore, B19 wind onshore) | MTU end + 1 h (Art. 16(1)(b)) → hour end + 1 h |
+| `forecast_da` | A69, processType A01 (all types) | D−1 18:00 CET/CEST (Art. 14(1)(d)) |
+| `forecast_id` | A69, processType A40 (all types; ENTSO-E keeps the last update only) | hour start |
+
+Rules: yearly batches (CET/CEST), transport of `entsoe_fetcher` (pacing, backoff, token only from `ENTSOE_API_KEY`,
+redacted); own parser: generation series only (`inBiddingZone_Domain` = requested EIC; the A75 one-point consumption
+series with `outBiddingZone_Domain` are dropped and counted), unit MAW, A03 expanded (a point holds until the next
+position, the last until the period end); hourly mean over complete hours only (finest complete resolution, conflicting
+MTUs → missing), no fill of any kind; `delta_{da,id}_mw` = actual − forecast, `_pct` only for forecasts ≥ 100 MW; hard
+validation on fetch and load (schema, gap-free UTC grid, schedule columns, n_mtu ↔ NaN, deltas, no actual retrieved
+before its bound); `load_imbalance(..., as_of=t)` masks every value published after `t`.
+
+Live findings 2026-09-28 (levels only, no equity contact):
+- DE-LU bidding zone (`10Y1001A1001A82H`) has A75 and A69-A01 only from delivery day 2018-10-01 (DE-AT-LU before); the
+  country **Germany `10Y1001A1001A83F`** has every series 2018-2026 → `DE_LU` = Germany throughout (DE-LU = DE + LU to
+  the MW on 2025-06-01; LU = 0.6 % of the solar, 0.4 % of the wind output) - no structural break at the 2018 split.
+- Coverage 2018-01-01 → 2026-09-25 (76 559 h per zone): DE complete for all 3 series × 3 types (15-min MTUs); ES and FR
+  switch from 60 to 15 min in 2025; missing actual hours ES 50, FR 40-51; missing DA-forecast hours ES 169 (solar) /
+  385 (wind, 312 of them in 2026), FR 379-424 (mostly 2019-2021); the intraday forecast starts 2018-02-12 (ES) and
+  2018-04-27 (FR). FR offshore wind only from 2023-05-31 (actual) / 2023-08-06 (forecast) → stored, not tested.
+- Hourly Δ (actual − DA forecast): sd DE solar 968 / wind onshore 1 555 / offshore 689 MW, ES 865 / 1 028, FR 870 / 850;
+  corr(actual, forecast) 0.93-0.996. Yearly bias up to −543 MW (FR wind 2024) and −695 MW (ES wind 2026) → the z-score
+  is de-meaned over the previous 60 days. ES solar reports a constant ≈ 9 MW at night (runs ≥ 6 h, 00-08 h only).
+
+Study (`src/analysis/renewable_imbalance_engine.py`, all timing hard-checked per trade, `ImbalanceStudyError`):
+- Window deviation Δ_w(d) = mean over the window hours of (actual − DA forecast), windows `pre` 08:00-12:00 and `post`
+  12:00-16:00 CET/CEST, strictly per generation type. Valid only with every hour present, no actual of exactly 0 MW
+  against a forecast ≥ 100 MW (feed outage) and no constant actual over the window. z = (Δ − mean)/sd over the valid
+  windows of the 60 calendar days before d (≥ 40). Shock A (under-supply) z ≤ −2, shock B (over-supply) z ≥ +2.
+  Known at window end + 1 h: `pre` 13:00, `post` 17:00.
+- Mapping (registered in `SPEC.links` before any return contact): group A long on shock A - RWE.DE and VER.VI on
+  DE_LU (solar, wind onshore, wind offshore; VER = Austrian hydro in the coupled DE-AT market), ENGI.PA on FR (solar,
+  wind onshore); group B short on shock B, own technology only - EDPR.LS on ES (wind onshore, solar), SLR.MC on ES
+  (solar), ERG.MI on FR (wind onshore; home market IT out of scope, fit `partial`). 12 links, 5 group × type hypotheses.
+- Cells: 1h `pre|E1→C0` (open of the first bar from 13:00, VER 13:55 → official close 17:30; primary) and `pre|E2→C0`
+  (latency); EOD `pre|C0→C1`, `pre|C0→C2`, `post|C0→C1`, `post|C0→C2` (official close d → close of the 1st / 2nd next
+  live session; primary) and `post|O1→C1/C2` (open of the next session; latency). Day-0 diagnostics (not tradable):
+  `pre|O0→12:00`, `pre|C−1→C0`, `post|C−1→C0`. Samples: EOD signal days 2018-01-01 → 2026-09-25 (daily snapshot
+  2026-09-27, adjusted), 1h 2024-09-30 → 2026-09-25 (1h store; EDPR.LS, SLR.MC, ERG.MI added 2026-09-28 by merge).
+- Excess returns: 1h market model vs. EURO STOXX 50 (β 60 sessions, ≥ 40, [0, 2]); EOD vs. the equal-weighted EUR
+  sleeve outside the ticker's power region (§4g; β 250 grid days, ≥ 120, [0, 2]). Costs: spread 35 bps (band 30-40,
+  EDGE for the 1h cells) + 2 × 2.50 EUR at 5 000 EUR = 10 bps + FTT on overnight trades only (purchase leg via
+  `cost_model`: long → entry date, short → cover date); borrow not modelled.
+- Inference: mean per signal date; SE = max(Newey-West 5 lags, iid), Student-t p with n_dates − 1 df - Newey-West alone
+  gave t = 5.6 on 13 dates of a synthetic null (negative sample autocorrelation) before the freeze, so the rule was
+  tightened before any real return was seen. Benjamini-Hochberg q = 5 % over one family per return type: 5 group × type
+  hypotheses and 12 links × all 8 cells (only tests with ≥ 10 trades on ≥ 10 dates).
+- Pre-registered verdict per group × type × primary cell (25): PASS ⇔ ≥ 10 trades on ≥ 10 dates · gross signed mean
+  > 0 with t ≥ 1.96 and p_BH < 5 % · mean net > 0 at the primary cost · excess > 0 · both sub-periods > 0 (EOD
+  2018-2021 / 2022-2026, 1h 2024-10→2025-09 / 2025-10→2026-09) · latency variant > 0. A PASS would only qualify a
+  pre-registered forward paper trial (N ≥ 6), never a live signal or veto.
+- Diagnostics (nominal p only): day-0 reaction, opposite shock with the same position, thresholds ±1.5σ / ±2.5σ,
+  intraday forecast A40 instead of day-ahead, cost scenarios, strategy view (one trade per ticker-day, cap 3 by |z|,
+  informational DSR at N = 30 = 5 registered trials + 25 verdict hypotheses).
+- Power (synthetic prices on the real calendars and real imbalance signals, before the freeze; `--power-check 10`):
+  martingale prices 0 of 250 verdicts PASS, 0 BH-significant family tests in any seed; an injected tradeable EOD edge of
+  60 bps on the next session (15 bps above the round trip) → 72 % of all verdicts PASS (EOD cells 50-100 %, the
+  non-injected 1h cells 0 %); 100 bps → every EOD verdict PASS. Signal (real imbalance, no returns): 110-150 shock-A
+  and 53-100 shock-B calendar days per zone × type × window (2018-2026), skewed to under-supply (z P1 −2.7 … −3.7,
+  P99 +2.3 … +2.9); valid windows ≥ 99.4 %, 1 glitch window, 0 frozen windows.
+
+Tests: `tests/test_imbalance_fetcher.py` (34) and `tests/test_renewable_imbalance.py` (29), offline and synthetic (A03/A01 parser,
+consumption series, DST publication schedule, complete-hour aggregation, percentage floor, point-in-time masking,
+retry/redaction, raw cache without token, store/verify; window Δ by hand in CET and CEST, validity rules, z strictly
+from prior days, EOD points across a holiday incl. the benchmark compounding, direction/cost/FTT dates, look-ahead
+check, E1 13:00 / VER 13:55, SE never below iid, exact BH family, injected effect recovered + PASS, null FAIL, report
+round trip). Mutation-checked: 21 mutations (A03 not expanded, consumption kept, actual lag 0, DA deadline 12:00,
+incomplete hours kept, percentage floor ignored, point-in-time 1 h late, z including day d, window shifted by 1 h,
+look-ahead check off, short FTT at entry, direction ignored, Newey-West-only SE, no BH, leave-one-out benchmark, O1 =
+same-day open, min-dates filter off, glitch rule off, 1h entry at 12:00, excess without β, verdict ignoring net) each
+fail the suite. Full suite 489 passed.
+
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
   Trials #1/#2 ran on the unaligned grid: every VER.VI pair mixed prices ~55 min apart and its
@@ -1398,6 +1501,12 @@ check off, incomplete power days kept, time stop off by one) each fail the suite
 - Frontier 2 (§4j): no power futures series (power leg = day-ahead spot proxy, not tradeable), EUA = spot (December
   carry not modelled), TTF/API2 front-month series spliced by Yahoo (roll windows neutralised by calendar rule, not by
   per-contract data), costs from the task (2 bps, 1.25 EUR/lot) - power futures quote wider, 2022 far wider.
+- Frontier 3 (§4k): publication times of ENTSO-E actual generation and forecasts are regulatory bounds (actual ≤ 1 h
+  after the MTU, DA forecast D−1 18:00), not measurements - real TSO delays are covered only by the latency cells
+  (E2, O1); the intraday forecast (A40) is the last stored update, vintage unknown (sensitivity only); ENTSO-E revises
+  generation data (vintage 2026-09-28 pinned by the raw cache); DE_LU = Germany without LU (< 1 %); VER.VI and ERG.MI
+  are mapped to zones outside their registered price zone (AT, IT_SUD not in the imbalance layer); 1h cells cover only
+  2024-09-30 → 2026-09-25.
 - OU half-life is measured in bars; since script v3 the holding cap converts it to wall-clock hours
   (H = 2.5 · t½_bars · mean h/bar). Trials #2/#3 used the bars value as hours (cap ≈ 0.7–1.4 t½).
 

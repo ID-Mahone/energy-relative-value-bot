@@ -766,11 +766,272 @@
         }
       },
       "fetched_at_utc": "2026-09-27T18:16:26+00:00"
+    },
+    "EDPR.LS": {
+      "1h": {
+        "file": "1h/EDPR.LS_1h.parquet",
+        "rows": 4055,
+        "request": {
+          "start": "2024-09-29",
+          "end_exclusive": "2026-09-29"
+        },
+        "merge": null,
+        "report": {
+          "n_bars": 4055,
+          "n_sessions": 509,
+          "first_session": "2024-09-30",
+          "last_session": "2026-09-28",
+          "bars_per_session": {
+            "1": 1,
+            "6": 4,
+            "7": 2,
+            "8": 502
+          },
+          "modal_bars_per_session": 8,
+          "sessions_below_modal": 7,
+          "minute_offsets": {
+            "0": 509
+          },
+          "first_bar_local": {
+            "10:00": 503,
+            "09:00": 4,
+            "17:00": 1,
+            "11:00": 1
+          },
+          "last_bar_local": {
+            "17:00": 504,
+            "14:00": 4,
+            "16:00": 1
+          },
+          "ohlc_inconsistent_bars": 0,
+          "zero_volume_bars": 39,
+          "currency": "EUR"
+        },
+        "content_sha256": "65ac48313e3c7c9799beb5c57ee8f472e3afa12198e98a012f7b615d518eec79",
+        "sha256": "4c1922c5909b4e9d5fa29475d6357fe3764bd1b8b1555875ad0bdc255230865b"
+      },
+      "1d": {
+        "file": "1d/EDPR.LS_1d.parquet",
+        "rows": 541,
+        "request": {
+          "start": "2024-08-15",
+          "end_exclusive": "2026-09-29"
+        },
+        "merge": null,
+        "report": {
+          "n_sessions": 541,
+          "first_session": "2024-08-15",
+          "last_session": "2026-09-28",
+          "dividends": {
+            "2025-04-16": 0.084,
+            "2026-05-12": 0.124
+          },
+          "splits": {},
+          "ohlc_inconsistent_days": 0,
+          "currency": "EUR"
+        },
+        "content_sha256": "c9f30b92097570af9247a47613ca90beffe4c4ed2627387d4155625f6ae5a27d",
+        "sha256": "93313b99de50f4353dcf13f8d4bd19db8e1469c377c9aa6a3d79cff32b511aed"
+      },
+      "crosscheck": {
+        "sessions_hourly": 509,
+        "sessions_daily_in_window": 509,
+        "sessions_only_hourly": [],
+        "sessions_only_daily": [],
+        "first_1h_open_vs_official_open": {
+          "n": 509,
+          "share_identical": 0.03536345776031434,
+          "median_abs_bps": 65.40247332846083,
+          "p90_abs_bps": 189.4298083142658,
+          "max_abs_bps": 681.8186005284877
+        },
+        "last_1h_close_vs_official_close": {
+          "n": 509,
+          "share_identical": 0.9980353634577603,
+          "median_abs_bps": 0.0,
+          "p90_abs_bps": 0.0,
+          "max_abs_bps": 78.12455180101763
+        }
+      },
+      "fetched_at_utc": "2026-09-28T21:00:28+00:00"
+    },
+    "SLR.MC": {
+      "1h": {
+        "file": "1h/SLR.MC_1h.parquet",
+        "rows": 4549,
+        "request": {
+          "start": "2024-09-29",
+          "end_exclusive": "2026-09-29"
+        },
+        "merge": null,
+        "report": {
+          "n_bars": 4549,
+          "n_sessions": 508,
+          "first_session": "2024-09-30",
+          "last_session": "2026-09-28",
+          "bars_per_session": {
+            "1": 1,
+            "6": 4,
+            "7": 1,
+            "8": 1,
+            "9": 501
+          },
+          "modal_bars_per_session": 9,
+          "sessions_below_modal": 7,
+          "minute_offsets": {
+            "0": 508
+          },
+          "first_bar_local": {
+            "09:00": 506,
+            "17:00": 1,
+            "11:00": 1
+          },
+          "last_bar_local": {
+            "17:00": 503,
+            "14:00": 4,
+            "16:00": 1
+          },
+          "ohlc_inconsistent_bars": 0,
+          "zero_volume_bars": 519,
+          "currency": "EUR"
+        },
+        "content_sha256": "0e66514cb56e6b00dd8da645a80463e35a6cbd4028d3dbf4a512e2247799b584",
+        "sha256": "e1ef858aefd25f782ed9ab28b254a8fe0e48fd057f5631c9491692f7e94d2c35"
+      },
+      "1d": {
+        "file": "1d/SLR.MC_1d.parquet",
+        "rows": 541,
+        "request": {
+          "start": "2024-08-15",
+          "end_exclusive": "2026-09-29"
+        },
+        "merge": null,
+        "report": {
+          "n_sessions": 541,
+          "first_session": "2024-08-15",
+          "last_session": "2026-09-28",
+          "dividends": {},
+          "splits": {},
+          "ohlc_inconsistent_days": 0,
+          "currency": "EUR"
+        },
+        "content_sha256": "560ab953c84647bcdf4e3b980c9a9b1c01e3ca8ee21f85fd1db83412a4055b4c",
+        "sha256": "c40d6f759f6f17951f07c50b7fe140ab7ab047c44ffe8d517d0c2cbcfb5104d5"
+      },
+      "crosscheck": {
+        "sessions_hourly": 508,
+        "sessions_daily_in_window": 509,
+        "sessions_only_hourly": [],
+        "sessions_only_daily": [
+          "2026-02-02"
+        ],
+        "first_1h_open_vs_official_open": {
+          "n": 508,
+          "share_identical": 0.9901574803149606,
+          "median_abs_bps": 0.0,
+          "p90_abs_bps": 0.0,
+          "max_abs_bps": 176.39650806994368
+        },
+        "last_1h_close_vs_official_close": {
+          "n": 508,
+          "share_identical": 0.09448818897637795,
+          "median_abs_bps": 19.773094239647904,
+          "p90_abs_bps": 52.488246576624434,
+          "max_abs_bps": 134.48090260784528
+        }
+      },
+      "fetched_at_utc": "2026-09-28T21:00:28+00:00"
+    },
+    "ERG.MI": {
+      "1h": {
+        "file": "1h/ERG.MI_1h.parquet",
+        "rows": 4524,
+        "request": {
+          "start": "2024-09-29",
+          "end_exclusive": "2026-09-29"
+        },
+        "merge": null,
+        "report": {
+          "n_bars": 4524,
+          "n_sessions": 503,
+          "first_session": "2024-09-30",
+          "last_session": "2026-09-28",
+          "bars_per_session": {
+            "7": 1,
+            "8": 1,
+            "9": 501
+          },
+          "modal_bars_per_session": 9,
+          "sessions_below_modal": 2,
+          "minute_offsets": {
+            "0": 503
+          },
+          "first_bar_local": {
+            "09:00": 502,
+            "11:00": 1
+          },
+          "last_bar_local": {
+            "17:00": 502,
+            "16:00": 1
+          },
+          "ohlc_inconsistent_bars": 0,
+          "zero_volume_bars": 494,
+          "currency": "EUR"
+        },
+        "content_sha256": "da76d0f670640c09ee65ec74bd1d6db0b93eff549026fc05b527d56ab89f1224",
+        "sha256": "38bf3f25f84b2bf296f34ac55b3d1d2d48a89e07743f2127a88696ab08387ee1"
+      },
+      "1d": {
+        "file": "1d/ERG.MI_1d.parquet",
+        "rows": 535,
+        "request": {
+          "start": "2024-08-15",
+          "end_exclusive": "2026-09-29"
+        },
+        "merge": null,
+        "report": {
+          "n_sessions": 535,
+          "first_session": "2024-08-16",
+          "last_session": "2026-09-28",
+          "dividends": {
+            "2025-05-19": 1.0,
+            "2026-05-18": 1.0
+          },
+          "splits": {},
+          "ohlc_inconsistent_days": 0,
+          "currency": "EUR"
+        },
+        "content_sha256": "68880dbd9acbc62c4ab8300776d979524801b0c6cb4796cb64dc5816ca1c0165",
+        "sha256": "fdb5f0aa5188898a86283f3e0af9172d0fffd7944f9d91632c99d45812f36db7"
+      },
+      "crosscheck": {
+        "sessions_hourly": 503,
+        "sessions_daily_in_window": 504,
+        "sessions_only_hourly": [],
+        "sessions_only_daily": [
+          "2026-02-02"
+        ],
+        "first_1h_open_vs_official_open": {
+          "n": 503,
+          "share_identical": 0.9860834990059643,
+          "median_abs_bps": 0.0,
+          "p90_abs_bps": 0.0,
+          "max_abs_bps": 42.48535530015474
+        },
+        "last_1h_close_vs_official_close": {
+          "n": 503,
+          "share_identical": 0.10139165009940358,
+          "median_abs_bps": 19.2673447676861,
+          "p90_abs_bps": 57.069788610585555,
+          "max_abs_bps": 154.82703404495757
+        }
+      },
+      "fetched_at_utc": "2026-09-28T21:00:28+00:00"
     }
   },
   "session_close_local": "17:30",
-  "updated_at_utc": "2026-09-27T18:16:26+00:00",
-  "as_of": "2026-09-27",
+  "updated_at_utc": "2026-09-28T21:00:28+00:00",
+  "as_of": "2026-09-28",
   "request": {
     "source": "yfinance",
     "hourly_history_days": 729,
@@ -782,7 +1043,7 @@
     "actions_daily": true
   },
   "library_versions": {
-    "python": "3.12.14",
+    "python": "3.12.3",
     "pandas": "3.0.6",
     "numpy": "2.5.3",
     "pyarrow": "25.0.1",

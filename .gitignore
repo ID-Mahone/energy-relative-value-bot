@@ -40,3 +40,8 @@ data/intraday/**/*.tmp
 # Frontier 2 continuous futures series (reproducible via src.data.futures_fetcher from the stores above; manifest.json stays versioned)
 data/fundamental/futures/*.parquet
 data/fundamental/futures/*.tmp
+
+# Frontier 3 wind/solar forecast vs. actual (reproducible via src.data.imbalance_fetcher from the raw cache; manifest.json stays versioned)
+data/fundamental/imbalance/*.parquet
+data/fundamental/imbalance/*.tmp
+data/fundamental/imbalance/raw/

@@ -1,0 +1,5449 @@
+{
+  "schema_version": 1,
+  "zones": {
+    "DE_LU": {
+      "file": "DE_LU_wind_solar_2018_2026.parquet",
+      "sha256": "30fcc334ec3b3d510fb26ba8575829229f756ff47ca2da4c1e3e42a81e09f3cb",
+      "content_sha256": "609587d65ccb862fdd281ece82af8ddd70b73f8fb4be2c547d9eff4e23e02c9e",
+      "stored_at_utc": "2026-09-28T21:27:59+00:00",
+      "libraries": {
+        "python": "3.12.3",
+        "pandas": "3.0.6",
+        "numpy": "2.5.3",
+        "pyarrow": "25.0.1",
+        "requests": "2.34.2"
+      },
+      "zone": "DE_LU",
+      "eic": "10Y1001A1001A83F",
+      "name": "Deutschland (Land, 2018-2026 durchgehend; DE-LU ohne LU < 1 %)",
+      "gen_types": [
+        "solar",
+        "wind_onshore",
+        "wind_offshore"
+      ],
+      "first_delivery_day": "2018-01-01",
+      "last_delivery_day": "2026-09-25",
+      "batches": [
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "201712312300",
+            "periodEnd": "201812312300",
+            "psrType": "B16"
+          },
+          "cache_file": "DE_LU_actual_B16_10Y1001A1001A83F_201712312300_201812312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:04:34+00:00",
+          "raw_sha256": "aad92ddb074f0d68e5da794e500702c6bd123a6ca07f8870364684062c2030cc",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 1,
+          "dropped_consumption_series": 1,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 2836,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35040
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "201812312300",
+            "periodEnd": "201912312300",
+            "psrType": "B16"
+          },
+          "cache_file": "DE_LU_actual_B16_10Y1001A1001A83F_201812312300_201912312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:04:40+00:00",
+          "raw_sha256": "409f6154029d8ef11d87e20e05a6c904651764b2001ee835b5fedf4bcce87b17",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 3446,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35040
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "201912312300",
+            "periodEnd": "202012312300",
+            "psrType": "B16"
+          },
+          "cache_file": "DE_LU_actual_B16_10Y1001A1001A83F_201912312300_202012312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:04:45+00:00",
+          "raw_sha256": "14b81da8d6cace73858b05cdba7bd537d1e30dde754bfc17201a0bcb6ac0ff0d",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 2107,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35136
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202012312300",
+            "periodEnd": "202112312300",
+            "psrType": "B16"
+          },
+          "cache_file": "DE_LU_actual_B16_10Y1001A1001A83F_202012312300_202112312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:04:50+00:00",
+          "raw_sha256": "798950b2a6b0f5f830d63fc313826a115784f0a89058e17a475c0573bb42ced5",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 1,
+          "dropped_consumption_series": 1,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 1436,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35040
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202112312300",
+            "periodEnd": "202212312300",
+            "psrType": "B16"
+          },
+          "cache_file": "DE_LU_actual_B16_10Y1001A1001A83F_202112312300_202212312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:04:55+00:00",
+          "raw_sha256": "c3b462073452d4d315771bba0130c4fb9344e6a1ab081387bbd10cc476e0fad3",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 1,
+          "dropped_consumption_series": 1,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 550,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35040
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202212312300",
+            "periodEnd": "202312312300",
+            "psrType": "B16"
+          },
+          "cache_file": "DE_LU_actual_B16_10Y1001A1001A83F_202212312300_202312312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:05:01+00:00",
+          "raw_sha256": "a7bcb893ef199d3de41ccd93e10c20dfcb8afa4525d1d34538b9721e0934bb92",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 1,
+          "dropped_consumption_series": 1,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 340,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35040
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202312312300",
+            "periodEnd": "202412312300",
+            "psrType": "B16"
+          },
+          "cache_file": "DE_LU_actual_B16_10Y1001A1001A83F_202312312300_202412312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:05:08+00:00",
+          "raw_sha256": "43e9edb0e242043c20b74d268d091404af2cae1b9d6a8448099135ecda420f71",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 1,
+          "dropped_consumption_series": 1,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 221,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35136
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202412312300",
+            "periodEnd": "202512312300",
+            "psrType": "B16"
+          },
+          "cache_file": "DE_LU_actual_B16_10Y1001A1001A83F_202412312300_202512312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:05:17+00:00",
+          "raw_sha256": "14b2a8f3c42848882263da6e8d8a09896585a21281ef9b1ffe8c4ee7e823016c",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 1,
+          "dropped_consumption_series": 1,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 61,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35040
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202512312300",
+            "periodEnd": "202609252200",
+            "psrType": "B16"
+          },
+          "cache_file": "DE_LU_actual_B16_10Y1001A1001A83F_202512312300_202609252200.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:05:26+00:00",
+          "raw_sha256": "3a5633bc9ecc4cf3beb50e6bc5acd8911f2bd89ff94d922ed7fbfbde3abfdbba",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 2665,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 25724
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "201712312300",
+            "periodEnd": "201812312300",
+            "psrType": "B19"
+          },
+          "cache_file": "DE_LU_actual_B19_10Y1001A1001A83F_201712312300_201812312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:05:31+00:00",
+          "raw_sha256": "ec1ac466a7558a8c77c80a9120b9f10d229207128d4f52af8db07e150865de58",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 0,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35040
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "201812312300",
+            "periodEnd": "201912312300",
+            "psrType": "B19"
+          },
+          "cache_file": "DE_LU_actual_B19_10Y1001A1001A83F_201812312300_201912312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:05:40+00:00",
+          "raw_sha256": "05d61e900f9e26d96566dfb7ac2f7938cc4233dffbd3b5bc1af2ff30c661768c",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 0,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35040
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "201912312300",
+            "periodEnd": "202012312300",
+            "psrType": "B19"
+          },
+          "cache_file": "DE_LU_actual_B19_10Y1001A1001A83F_201912312300_202012312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:05:45+00:00",
+          "raw_sha256": "f8e8cb0dfb8d49d8aab24762620ab9f75f35b614be35e1aab8ea60981c9b1020",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 1,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35136
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202012312300",
+            "periodEnd": "202112312300",
+            "psrType": "B19"
+          },
+          "cache_file": "DE_LU_actual_B19_10Y1001A1001A83F_202012312300_202112312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:05:52+00:00",
+          "raw_sha256": "0685c7f65a3860e916d804e9b93443041935ae3cfb8c18ca18cafcfa3cb27e6d",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 1,
+          "dropped_consumption_series": 1,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 0,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35040
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202112312300",
+            "periodEnd": "202212312300",
+            "psrType": "B19"
+          },
+          "cache_file": "DE_LU_actual_B19_10Y1001A1001A83F_202112312300_202212312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:06:00+00:00",
+          "raw_sha256": "89dd3416e80151d506e0809e33041cfcd49203a01377b6cec757e5e9038b8eea",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 1,
+          "dropped_consumption_series": 1,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 2,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35040
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202212312300",
+            "periodEnd": "202312312300",
+            "psrType": "B19"
+          },
+          "cache_file": "DE_LU_actual_B19_10Y1001A1001A83F_202212312300_202312312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:06:08+00:00",
+          "raw_sha256": "ade3b26bc5f473b60254464c798f3dbbd260c78eab78134625c6f021630abc03",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 1,
+          "dropped_consumption_series": 1,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 1,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35040
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202312312300",
+            "periodEnd": "202412312300",
+            "psrType": "B19"
+          },
+          "cache_file": "DE_LU_actual_B19_10Y1001A1001A83F_202312312300_202412312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:06:14+00:00",
+          "raw_sha256": "0482654ad0f0acbcfcc4d6be56e1f22fc7df4db40861f76b07d1bd5d26a3cc67",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 1,
+          "dropped_consumption_series": 1,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 0,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35136
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202412312300",
+            "periodEnd": "202512312300",
+            "psrType": "B19"
+          },
+          "cache_file": "DE_LU_actual_B19_10Y1001A1001A83F_202412312300_202512312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:06:20+00:00",
+          "raw_sha256": "f657b71f5ad20a729b2d93fbebe0292fb9b4c7e56480cbfb1c44e7c0251454ae",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 1,
+          "dropped_consumption_series": 1,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 0,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35040
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202512312300",
+            "periodEnd": "202609252200",
+            "psrType": "B19"
+          },
+          "cache_file": "DE_LU_actual_B19_10Y1001A1001A83F_202512312300_202609252200.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:06:25+00:00",
+          "raw_sha256": "93873d8af7b88a1ce2e9ec40ec49f69ef933dfef800d390ac8227353e731c45c",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 0,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 25724
+        },
+        {
+          "series": "actual",
+          "psr_type": "B18",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "201712312300",
+            "periodEnd": "201812312300",
+            "psrType": "B18"
+          },
+          "cache_file": "DE_LU_actual_B18_10Y1001A1001A83F_201712312300_201812312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:06:43+00:00",
+          "raw_sha256": "3470816b96ff4cfa8652ab3f5e9fe774d64f6c6268bb694ae2b065a8c4cd8496",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 6,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35040
+        },
+        {
+          "series": "actual",
+          "psr_type": "B18",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "201812312300",
+            "periodEnd": "201912312300",
+            "psrType": "B18"
+          },
+          "cache_file": "DE_LU_actual_B18_10Y1001A1001A83F_201812312300_201912312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:06:49+00:00",
+          "raw_sha256": "0254f62aa63a188e713bacf23c793864f17d24faef88bd37af43dea482930d0f",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 5,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35040
+        },
+        {
+          "series": "actual",
+          "psr_type": "B18",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "201912312300",
+            "periodEnd": "202012312300",
+            "psrType": "B18"
+          },
+          "cache_file": "DE_LU_actual_B18_10Y1001A1001A83F_201912312300_202012312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:06:53+00:00",
+          "raw_sha256": "7c4b4549f520ff5787f5590af9ef2c5cceb8f6592a9cd3271f26a159aa9ee2fb",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 38,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35136
+        },
+        {
+          "series": "actual",
+          "psr_type": "B18",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202012312300",
+            "periodEnd": "202112312300",
+            "psrType": "B18"
+          },
+          "cache_file": "DE_LU_actual_B18_10Y1001A1001A83F_202012312300_202112312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:06:57+00:00",
+          "raw_sha256": "a0f2378e771bcd5a82b324b9ad7a633b6a14185651b7b00db772e870f7b3f8ce",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 25,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35040
+        },
+        {
+          "series": "actual",
+          "psr_type": "B18",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202112312300",
+            "periodEnd": "202212312300",
+            "psrType": "B18"
+          },
+          "cache_file": "DE_LU_actual_B18_10Y1001A1001A83F_202112312300_202212312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:07:04+00:00",
+          "raw_sha256": "ddcaa12ec98f72b2984a30a8d8544481e68dc74ceab10c6ff0829112cf8d343b",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 39,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35040
+        },
+        {
+          "series": "actual",
+          "psr_type": "B18",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202212312300",
+            "periodEnd": "202312312300",
+            "psrType": "B18"
+          },
+          "cache_file": "DE_LU_actual_B18_10Y1001A1001A83F_202212312300_202312312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:07:11+00:00",
+          "raw_sha256": "13899370a5ca3b9c4989135793eaeae8a2f6dd5c6fa25626047f7c9e22756891",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 12,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35040
+        },
+        {
+          "series": "actual",
+          "psr_type": "B18",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202312312300",
+            "periodEnd": "202412312300",
+            "psrType": "B18"
+          },
+          "cache_file": "DE_LU_actual_B18_10Y1001A1001A83F_202312312300_202412312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:07:15+00:00",
+          "raw_sha256": "28415679e6bfcacabb32c625d05a1bedb22d4c1da278267627caab6f3f954efa",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 29,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35136
+        },
+        {
+          "series": "actual",
+          "psr_type": "B18",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202412312300",
+            "periodEnd": "202512312300",
+            "psrType": "B18"
+          },
+          "cache_file": "DE_LU_actual_B18_10Y1001A1001A83F_202412312300_202512312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:07:22+00:00",
+          "raw_sha256": "af3a1c003df5a110ad0642d8a975cba02348398eb602126887baa812054ee85c",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 12,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35040
+        },
+        {
+          "series": "actual",
+          "psr_type": "B18",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202512312300",
+            "periodEnd": "202609252200",
+            "psrType": "B18"
+          },
+          "cache_file": "DE_LU_actual_B18_10Y1001A1001A83F_202512312300_202609252200.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:07:27+00:00",
+          "raw_sha256": "39949fbae3ad7a384c9b696ca80ab2938309f275cb1c3eef14ca8baa2611799b",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 1
+          },
+          "a03_repeated_positions": 0,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 25724
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "201712312300",
+            "periodEnd": "201812312300"
+          },
+          "cache_file": "DE_LU_forecast_da_ALL_10Y1001A1001A83F_201712312300_201812312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:07:38+00:00",
+          "raw_sha256": "442c315cbb883c3d643ed1cadc5b4e28be1862a7e5eb63278f30da738de1bae6",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 14954,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 105120
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "201812312300",
+            "periodEnd": "201912312300"
+          },
+          "cache_file": "DE_LU_forecast_da_ALL_10Y1001A1001A83F_201812312300_201912312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:07:48+00:00",
+          "raw_sha256": "6fda5fa5e004844719156b295ae69e24f303fd73668aab3dc29b82fb775f8a92",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 15676,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 105120
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "201912312300",
+            "periodEnd": "202012312300"
+          },
+          "cache_file": "DE_LU_forecast_da_ALL_10Y1001A1001A83F_201912312300_202012312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:07:58+00:00",
+          "raw_sha256": "feec99ef5a86ac57e97112f8bd504056b72a3e7002be35ad6b32efed40cca67b",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 15640,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 105408
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202012312300",
+            "periodEnd": "202112312300"
+          },
+          "cache_file": "DE_LU_forecast_da_ALL_10Y1001A1001A83F_202012312300_202112312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:08:05+00:00",
+          "raw_sha256": "c54d312ccf5a644a6cfb9a89c625151a9d63a0fcff6b8cff4d748e6d0032d694",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 15590,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 105120
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202112312300",
+            "periodEnd": "202212312300"
+          },
+          "cache_file": "DE_LU_forecast_da_ALL_10Y1001A1001A83F_202112312300_202212312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:08:13+00:00",
+          "raw_sha256": "577d8b73fe045988eab121e077821db9944ffb8396ba719765a7cc100ddb0b16",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 15524,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 105120
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202212312300",
+            "periodEnd": "202312312300"
+          },
+          "cache_file": "DE_LU_forecast_da_ALL_10Y1001A1001A83F_202212312300_202312312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:08:21+00:00",
+          "raw_sha256": "c216489e7ad285015d9da4008014eb7e7a2ad23b952cfc31ef7eb530ac8a7c51",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 15250,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 105120
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202312312300",
+            "periodEnd": "202412312300"
+          },
+          "cache_file": "DE_LU_forecast_da_ALL_10Y1001A1001A83F_202312312300_202412312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:08:29+00:00",
+          "raw_sha256": "7de28726354d971a68b8c64eed531b7503f6035cd73496208334bee8ee6c9b84",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 15368,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 105408
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202412312300",
+            "periodEnd": "202512312300"
+          },
+          "cache_file": "DE_LU_forecast_da_ALL_10Y1001A1001A83F_202412312300_202512312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:08:35+00:00",
+          "raw_sha256": "ccccd7d6cb955815f3f701ed245ccf47e60cb2fa16d6f9b20da1bedac07e27ca",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 15337,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 105120
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202512312300",
+            "periodEnd": "202609252200"
+          },
+          "cache_file": "DE_LU_forecast_da_ALL_10Y1001A1001A83F_202512312300_202609252200.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:08:41+00:00",
+          "raw_sha256": "1537a9fd59b57f66f4235f252d52da699e9a036e2bb6211708c0902be6b481e3",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 10107,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 77172
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "201712312300",
+            "periodEnd": "201812312300"
+          },
+          "cache_file": "DE_LU_forecast_id_ALL_10Y1001A1001A83F_201712312300_201812312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:08:50+00:00",
+          "raw_sha256": "7e399ea98721edbf8ea2d82a22de07eeb3f5ddee18e7d17b943d0604ab0cec85",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 15061,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 105120
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "201812312300",
+            "periodEnd": "201912312300"
+          },
+          "cache_file": "DE_LU_forecast_id_ALL_10Y1001A1001A83F_201812312300_201912312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:09:00+00:00",
+          "raw_sha256": "1acc92e2a91cc48acf2fffb41e7c8debefa21ba0dc28898593a45620f14d65e7",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 15710,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 105120
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "201912312300",
+            "periodEnd": "202012312300"
+          },
+          "cache_file": "DE_LU_forecast_id_ALL_10Y1001A1001A83F_201912312300_202012312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:09:10+00:00",
+          "raw_sha256": "2e3aed479ba3f414122385fb6c325644a878b426a2ecec346b7d137f4633de05",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 15229,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 105408
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202012312300",
+            "periodEnd": "202112312300"
+          },
+          "cache_file": "DE_LU_forecast_id_ALL_10Y1001A1001A83F_202012312300_202112312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:10:38+00:00",
+          "raw_sha256": "af33fde198553b2a55d52468d90787d56c9a122344bfc0cdfe84a6cfb7bfc812",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 15084,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 105120
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202112312300",
+            "periodEnd": "202212312300"
+          },
+          "cache_file": "DE_LU_forecast_id_ALL_10Y1001A1001A83F_202112312300_202212312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:10:48+00:00",
+          "raw_sha256": "1979ecb91c1d54f5c9b836f523f2d3e404a6c5d968bbcbea7216d81d0442a8ae",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 15473,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 105120
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202212312300",
+            "periodEnd": "202312312300"
+          },
+          "cache_file": "DE_LU_forecast_id_ALL_10Y1001A1001A83F_202212312300_202312312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:10:57+00:00",
+          "raw_sha256": "0298a6668bc54ee5044b1446f34d01d0e433d77beb73773521899caeca623841",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 15244,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 105120
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202312312300",
+            "periodEnd": "202412312300"
+          },
+          "cache_file": "DE_LU_forecast_id_ALL_10Y1001A1001A83F_202312312300_202412312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:11:04+00:00",
+          "raw_sha256": "382ff3727521f3ac7d5b2d6bb270f0cf15ecd0be8eb0a349520898612bd9cc8a",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 15373,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 105408
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202412312300",
+            "periodEnd": "202512312300"
+          },
+          "cache_file": "DE_LU_forecast_id_ALL_10Y1001A1001A83F_202412312300_202512312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:11:20+00:00",
+          "raw_sha256": "da90cf342dcbb443e50ccfef1c3f603f28d4096304809a40158c61b5780032ce",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 15079,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 105120
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10Y1001A1001A83F",
+            "periodStart": "202512312300",
+            "periodEnd": "202609252200"
+          },
+          "cache_file": "DE_LU_forecast_id_ALL_10Y1001A1001A83F_202512312300_202609252200.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:11:27+00:00",
+          "raw_sha256": "4d736affd2ff6114b2b680af3a807d36c543ccebba1bc257670b9a0466c10cd1",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 9917,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 77172
+        }
+      ],
+      "aggregation": {
+        "actual": {
+          "conflicting_mtus": 0,
+          "incomplete_hours": 0,
+          "resolution_mismatch_hours": 0,
+          "hours_by_resolution_min": {
+            "15": 229677
+          }
+        },
+        "forecast_da": {
+          "conflicting_mtus": 0,
+          "incomplete_hours": 0,
+          "resolution_mismatch_hours": 0,
+          "hours_by_resolution_min": {
+            "15": 229677
+          }
+        },
+        "forecast_id": {
+          "conflicting_mtus": 0,
+          "incomplete_hours": 0,
+          "resolution_mismatch_hours": 0,
+          "hours_by_resolution_min": {
+            "15": 229677
+          }
+        }
+      },
+      "validation": {
+        "rows": 76559,
+        "first_hour_utc": "2017-12-31 23:00:00+00:00",
+        "last_hour_utc": "2026-09-25 21:00:00+00:00",
+        "types": {
+          "solar": {
+            "actual": {
+              "valid_hours": 76559,
+              "missing_hours": 0,
+              "first_valid_utc": "2017-12-31 23:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 0,
+                "2019": 0,
+                "2020": 0,
+                "2021": 0,
+                "2022": 0,
+                "2023": 0,
+                "2024": 0,
+                "2025": 0,
+                "2026": 0
+              },
+              "min_mw": 0.0,
+              "max_mw": 58055.5305,
+              "negative_hours": 0,
+              "zero_hours": 619,
+              "frozen_runs_ge_6h": 0,
+              "mtu_counts": {
+                "4": 76559
+              }
+            },
+            "forecast_da": {
+              "valid_hours": 76559,
+              "missing_hours": 0,
+              "first_valid_utc": "2017-12-31 23:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 0,
+                "2019": 0,
+                "2020": 0,
+                "2021": 0,
+                "2022": 0,
+                "2023": 0,
+                "2024": 0,
+                "2025": 0,
+                "2026": 0
+              },
+              "min_mw": 0.0,
+              "max_mw": 57895.894925,
+              "negative_hours": 0,
+              "zero_hours": 32226,
+              "frozen_runs_ge_6h": 0,
+              "mtu_counts": {
+                "4": 76559
+              }
+            },
+            "forecast_id": {
+              "valid_hours": 76559,
+              "missing_hours": 0,
+              "first_valid_utc": "2017-12-31 23:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 0,
+                "2019": 0,
+                "2020": 0,
+                "2021": 0,
+                "2022": 0,
+                "2023": 0,
+                "2024": 0,
+                "2025": 0,
+                "2026": 0
+              },
+              "min_mw": 0.0,
+              "max_mw": 57350.669362500004,
+              "negative_hours": 0,
+              "zero_hours": 31844,
+              "frozen_runs_ge_6h": 0,
+              "mtu_counts": {
+                "4": 76559
+              }
+            },
+            "delta_da": {
+              "hours": 76559,
+              "mean_mw": 10.408112917821551,
+              "sd_mw": 967.5060283066999,
+              "corr_actual_forecast": 0.9955457788762722,
+              "bias_by_year_mw": {
+                "2018": -19.2,
+                "2019": 16.1,
+                "2020": -9.3,
+                "2021": -52.8,
+                "2022": 36.9,
+                "2023": 7.1,
+                "2024": -99.5,
+                "2025": 38.5,
+                "2026": 236.3
+              }
+            },
+            "delta_id": {
+              "hours": 76559,
+              "mean_mw": 0.32877892826773897,
+              "sd_mw": 821.4153312121814,
+              "corr_actual_forecast": 0.996786989935169,
+              "bias_by_year_mw": {
+                "2018": 2.5,
+                "2019": 4.4,
+                "2020": -18.4,
+                "2021": -48.4,
+                "2022": -3.0,
+                "2023": -38.9,
+                "2024": -128.1,
+                "2025": 56.5,
+                "2026": 240.6
+              }
+            }
+          },
+          "wind_onshore": {
+            "actual": {
+              "valid_hours": 76559,
+              "missing_hours": 0,
+              "first_valid_utc": "2017-12-31 23:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 0,
+                "2019": 0,
+                "2020": 0,
+                "2021": 0,
+                "2022": 0,
+                "2023": 0,
+                "2024": 0,
+                "2025": 0,
+                "2026": 0
+              },
+              "min_mw": 46.565,
+              "max_mw": 48499.64,
+              "negative_hours": 0,
+              "zero_hours": 0,
+              "frozen_runs_ge_6h": 0,
+              "mtu_counts": {
+                "4": 76559
+              }
+            },
+            "forecast_da": {
+              "valid_hours": 76559,
+              "missing_hours": 0,
+              "first_valid_utc": "2017-12-31 23:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 0,
+                "2019": 0,
+                "2020": 0,
+                "2021": 0,
+                "2022": 0,
+                "2023": 0,
+                "2024": 0,
+                "2025": 0,
+                "2026": 0
+              },
+              "min_mw": 161.3775,
+              "max_mw": 46758.4391,
+              "negative_hours": 0,
+              "zero_hours": 0,
+              "frozen_runs_ge_6h": 0,
+              "mtu_counts": {
+                "4": 76559
+              }
+            },
+            "forecast_id": {
+              "valid_hours": 76559,
+              "missing_hours": 0,
+              "first_valid_utc": "2017-12-31 23:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 0,
+                "2019": 0,
+                "2020": 0,
+                "2021": 0,
+                "2022": 0,
+                "2023": 0,
+                "2024": 0,
+                "2025": 0,
+                "2026": 0
+              },
+              "min_mw": 92.515,
+              "max_mw": 47472.4675,
+              "negative_hours": 0,
+              "zero_hours": 0,
+              "frozen_runs_ge_6h": 0,
+              "mtu_counts": {
+                "4": 76559
+              }
+            },
+            "delta_da": {
+              "hours": 76559,
+              "mean_mw": 67.80726436660287,
+              "sd_mw": 1554.9327768734124,
+              "corr_actual_forecast": 0.9858818622545407,
+              "bias_by_year_mw": {
+                "2018": 93.4,
+                "2019": 152.2,
+                "2020": 72.8,
+                "2021": 25.5,
+                "2022": 209.4,
+                "2023": 51.1,
+                "2024": 23.1,
+                "2025": 106.0,
+                "2026": -192.4
+              }
+            },
+            "delta_id": {
+              "hours": 76559,
+              "mean_mw": 51.18284353959365,
+              "sd_mw": 1107.534261714579,
+              "corr_actual_forecast": 0.992858468377695,
+              "bias_by_year_mw": {
+                "2018": 101.1,
+                "2019": 141.1,
+                "2020": 58.6,
+                "2021": 21.0,
+                "2022": 276.3,
+                "2023": 17.0,
+                "2024": 10.0,
+                "2025": -20.4,
+                "2026": -214.7
+              }
+            }
+          },
+          "wind_offshore": {
+            "actual": {
+              "valid_hours": 76559,
+              "missing_hours": 0,
+              "first_valid_utc": "2017-12-31 23:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 0,
+                "2019": 0,
+                "2020": 0,
+                "2021": 0,
+                "2022": 0,
+                "2023": 0,
+                "2024": 0,
+                "2025": 0,
+                "2026": 0
+              },
+              "min_mw": 0.0,
+              "max_mw": 8448.33725,
+              "negative_hours": 0,
+              "zero_hours": 18,
+              "frozen_runs_ge_6h": 0,
+              "mtu_counts": {
+                "4": 76559
+              }
+            },
+            "forecast_da": {
+              "valid_hours": 76559,
+              "missing_hours": 0,
+              "first_valid_utc": "2017-12-31 23:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 0,
+                "2019": 0,
+                "2020": 0,
+                "2021": 0,
+                "2022": 0,
+                "2023": 0,
+                "2024": 0,
+                "2025": 0,
+                "2026": 0
+              },
+              "min_mw": 12.905,
+              "max_mw": 7344.1925,
+              "negative_hours": 0,
+              "zero_hours": 0,
+              "frozen_runs_ge_6h": 0,
+              "mtu_counts": {
+                "4": 76559
+              }
+            },
+            "forecast_id": {
+              "valid_hours": 76559,
+              "missing_hours": 0,
+              "first_valid_utc": "2017-12-31 23:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 0,
+                "2019": 0,
+                "2020": 0,
+                "2021": 0,
+                "2022": 0,
+                "2023": 0,
+                "2024": 0,
+                "2025": 0,
+                "2026": 0
+              },
+              "min_mw": 4.64,
+              "max_mw": 7534.975,
+              "negative_hours": 0,
+              "zero_hours": 0,
+              "frozen_runs_ge_6h": 0,
+              "mtu_counts": {
+                "4": 76559
+              }
+            },
+            "delta_da": {
+              "hours": 76559,
+              "mean_mw": 8.685444977076502,
+              "sd_mw": 688.6408308887454,
+              "corr_actual_forecast": 0.9343148255496992,
+              "bias_by_year_mw": {
+                "2018": -16.1,
+                "2019": -24.8,
+                "2020": -35.9,
+                "2021": 3.8,
+                "2022": -12.0,
+                "2023": 35.4,
+                "2024": -45.4,
+                "2025": 79.5,
+                "2026": 124.9
+              }
+            },
+            "delta_id": {
+              "hours": 76559,
+              "mean_mw": 28.43431798678144,
+              "sd_mw": 538.5434217096357,
+              "corr_actual_forecast": 0.9601742336967547,
+              "bias_by_year_mw": {
+                "2018": -26.1,
+                "2019": -21.0,
+                "2020": 11.3,
+                "2021": 25.3,
+                "2022": -7.8,
+                "2023": 53.6,
+                "2024": -6.9,
+                "2025": 99.7,
+                "2026": 163.9
+              }
+            }
+          }
+        }
+      }
+    },
+    "ES": {
+      "file": "ES_wind_solar_2018_2026.parquet",
+      "sha256": "954c4b3612e23628a386751bbb43f3fdd17a9dde5931a1022e12bc677174ce26",
+      "content_sha256": "8496e77852f36a8b1bd593d268a1dd3f98ba32d4ed7b0ebc0ae0c213ce738535",
+      "stored_at_utc": "2026-09-28T21:28:06+00:00",
+      "libraries": {
+        "python": "3.12.3",
+        "pandas": "3.0.6",
+        "numpy": "2.5.3",
+        "pyarrow": "25.0.1",
+        "requests": "2.34.2"
+      },
+      "zone": "ES",
+      "eic": "10YES-REE------0",
+      "name": "Spanien",
+      "gen_types": [
+        "solar",
+        "wind_onshore"
+      ],
+      "first_delivery_day": "2018-01-01",
+      "last_delivery_day": "2026-09-25",
+      "batches": [
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "201712312300",
+            "periodEnd": "201812312300",
+            "psrType": "B16"
+          },
+          "cache_file": "ES_actual_B16_10YES-REE------0_201712312300_201812312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:11:31+00:00",
+          "raw_sha256": "8a40c509a917ebc0de3a7f25a13f468f939b4d45c26b6baf86be943cc065b754",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 2
+          },
+          "a03_repeated_positions": 1125,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 8759
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "201812312300",
+            "periodEnd": "201912312300",
+            "psrType": "B16"
+          },
+          "cache_file": "ES_actual_B16_10YES-REE------0_201812312300_201912312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:11:33+00:00",
+          "raw_sha256": "34941edb5dbe9e8c88e3903ab6e6a1c0586d9f2593b732e6775fa469b5f178d2",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 2
+          },
+          "a03_repeated_positions": 1199,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 8755
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "201912312300",
+            "periodEnd": "202012312300",
+            "psrType": "B16"
+          },
+          "cache_file": "ES_actual_B16_10YES-REE------0_201912312300_202012312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:11:36+00:00",
+          "raw_sha256": "268bd559265c78eb5a4ed3213a9c47e982cd26a97240b374a9f3c9ad8e047113",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 2
+          },
+          "a03_repeated_positions": 1212,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 8783
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202012312300",
+            "periodEnd": "202112312300",
+            "psrType": "B16"
+          },
+          "cache_file": "ES_actual_B16_10YES-REE------0_202012312300_202112312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:11:38+00:00",
+          "raw_sha256": "61c2a0f60e74611132074e23c18189d9f906fdc26d2d32272202ede434c7a891",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 1
+          },
+          "a03_repeated_positions": 1198,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 8760
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202112312300",
+            "periodEnd": "202212312300",
+            "psrType": "B16"
+          },
+          "cache_file": "ES_actual_B16_10YES-REE------0_202112312300_202212312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:11:40+00:00",
+          "raw_sha256": "0f19582a9502073e75e3494a652a0148654f4949bb11b7607e950afe89e6e3e8",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 1,
+            "15": 1
+          },
+          "a03_repeated_positions": 6256,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 24813
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202212312300",
+            "periodEnd": "202312312300",
+            "psrType": "B16"
+          },
+          "cache_file": "ES_actual_B16_10YES-REE------0_202212312300_202312312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:11:44+00:00",
+          "raw_sha256": "6146dca72b66d6ed42b96a3b6002d32a0698bedd8d484f13c7625d04831312e5",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 5
+          },
+          "a03_repeated_positions": 8759,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35036
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202312312300",
+            "periodEnd": "202412312300",
+            "psrType": "B16"
+          },
+          "cache_file": "ES_actual_B16_10YES-REE------0_202312312300_202412312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:11:48+00:00",
+          "raw_sha256": "8282dfa7cd0148b6d054106336aa46a6c54b617796a065a70afcd353f836da28",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 2
+          },
+          "a03_repeated_positions": 9139,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35133
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202412312300",
+            "periodEnd": "202512312300",
+            "psrType": "B16"
+          },
+          "cache_file": "ES_actual_B16_10YES-REE------0_202412312300_202512312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:11:52+00:00",
+          "raw_sha256": "f6b7371d3b0b65b494c6bb4301224e8007edb4b1ec05270dec77b1f3cd92ca6b",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 9052,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 34897
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202512312300",
+            "periodEnd": "202609252200",
+            "psrType": "B16"
+          },
+          "cache_file": "ES_actual_B16_10YES-REE------0_202512312300_202609252200.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:11:55+00:00",
+          "raw_sha256": "318e690c7febc47c944b2afbf07a8a4bc5b5a0b82065e192004cadba17264760",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 2
+          },
+          "a03_repeated_positions": 5566,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 25723
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "201712312300",
+            "periodEnd": "201812312300",
+            "psrType": "B19"
+          },
+          "cache_file": "ES_actual_B19_10YES-REE------0_201712312300_201812312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:11:56+00:00",
+          "raw_sha256": "c0caf19c96e645b2c181c6354a6b3b9bd827bee1ce09b698c69d9160908b5ef8",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 2
+          },
+          "a03_repeated_positions": 8,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 8759
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "201812312300",
+            "periodEnd": "201912312300",
+            "psrType": "B19"
+          },
+          "cache_file": "ES_actual_B19_10YES-REE------0_201812312300_201912312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:11:58+00:00",
+          "raw_sha256": "0acc357b5a8512f1df2bcff09346f301565d48caf42b81eb921a9ef2ca2f002c",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 2
+          },
+          "a03_repeated_positions": 6,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 8755
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "201912312300",
+            "periodEnd": "202012312300",
+            "psrType": "B19"
+          },
+          "cache_file": "ES_actual_B19_10YES-REE------0_201912312300_202012312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:12:00+00:00",
+          "raw_sha256": "0f6d6cd4d1060a6491f50bdd47c8285c82325b5244ecbb290d8184ee252487b3",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 2
+          },
+          "a03_repeated_positions": 15,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 8783
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202012312300",
+            "periodEnd": "202112312300",
+            "psrType": "B19"
+          },
+          "cache_file": "ES_actual_B19_10YES-REE------0_202012312300_202112312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:12:02+00:00",
+          "raw_sha256": "b76895fb10ff19b1e6209f66ca1e11afde7fa1e3a6883b8be48bba934c452bf3",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 1
+          },
+          "a03_repeated_positions": 9,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 8760
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202112312300",
+            "periodEnd": "202212312300",
+            "psrType": "B19"
+          },
+          "cache_file": "ES_actual_B19_10YES-REE------0_202112312300_202212312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:12:06+00:00",
+          "raw_sha256": "c8fd09a9966fbd7f429ce712de4c00d12e4045ffcbeed2fa1fe5db51b28345e2",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 1,
+            "15": 1
+          },
+          "a03_repeated_positions": 343,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 24813
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202212312300",
+            "periodEnd": "202312312300",
+            "psrType": "B19"
+          },
+          "cache_file": "ES_actual_B19_10YES-REE------0_202212312300_202312312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:12:10+00:00",
+          "raw_sha256": "ebaa0154283622c2b480f0551fdaf977b7d903063a05113625094deb0ff71510",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 5
+          },
+          "a03_repeated_positions": 479,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35036
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202312312300",
+            "periodEnd": "202412312300",
+            "psrType": "B19"
+          },
+          "cache_file": "ES_actual_B19_10YES-REE------0_202312312300_202412312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:12:14+00:00",
+          "raw_sha256": "9aee1c5cb41ec3a7e2cdc491789b9eb69d6e7c67591e612f85bfc83274538988",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 2
+          },
+          "a03_repeated_positions": 412,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35133
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202412312300",
+            "periodEnd": "202512312300",
+            "psrType": "B19"
+          },
+          "cache_file": "ES_actual_B19_10YES-REE------0_202412312300_202512312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:12:18+00:00",
+          "raw_sha256": "80bfb23a501e507b8490f82be79cec225294b118b622ab42f3901b9c0108a2bd",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 433,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 34897
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202512312300",
+            "periodEnd": "202609252200",
+            "psrType": "B19"
+          },
+          "cache_file": "ES_actual_B19_10YES-REE------0_202512312300_202609252200.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:12:20+00:00",
+          "raw_sha256": "d9ac7ff991286adf07918ef0aa8935d1682b76b2d960bc9c319e547c53012c1c",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 2
+          },
+          "a03_repeated_positions": 286,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 25723
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "201712312300",
+            "periodEnd": "201812312300"
+          },
+          "cache_file": "ES_forecast_da_ALL_10YES-REE------0_201712312300_201812312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:12:23+00:00",
+          "raw_sha256": "15b74bc040a7b9a8fdbe14077f8cd64b67498a25e38e9bbd4f62790cbfd135c8",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "60": 2
+          },
+          "a03_repeated_positions": 44,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 17520
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "201812312300",
+            "periodEnd": "201912312300"
+          },
+          "cache_file": "ES_forecast_da_ALL_10YES-REE------0_201812312300_201912312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:12:26+00:00",
+          "raw_sha256": "47275ac64b33401fab6a719dde406d9e33aef194deb31cdf6cf58e221090af8c",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "60": 2
+          },
+          "a03_repeated_positions": 68,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 17520
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "201912312300",
+            "periodEnd": "202012312300"
+          },
+          "cache_file": "ES_forecast_da_ALL_10YES-REE------0_201912312300_202012312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:12:28+00:00",
+          "raw_sha256": "e091b18ecdebf1c765655aba98c01e71a29e342ccedb3b0143f33e7bc5870cd1",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "60": 3
+          },
+          "a03_repeated_positions": 54,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 17544
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202012312300",
+            "periodEnd": "202112312300"
+          },
+          "cache_file": "ES_forecast_da_ALL_10YES-REE------0_202012312300_202112312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:12:31+00:00",
+          "raw_sha256": "0ef4cb6da09787eb79159349c65094dab4d4f6c355ec2a11706a720940f7dd08",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "60": 2
+          },
+          "a03_repeated_positions": 79,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 17520
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202112312300",
+            "periodEnd": "202212312300"
+          },
+          "cache_file": "ES_forecast_da_ALL_10YES-REE------0_202112312300_202212312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:12:36+00:00",
+          "raw_sha256": "35e00256026756ef305556bdd877890942a2dbd74b1acbdc7809c7fcaba4f2e5",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "60": 2,
+            "15": 4
+          },
+          "a03_repeated_positions": 1160,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 49474
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202212312300",
+            "periodEnd": "202312312300"
+          },
+          "cache_file": "ES_forecast_da_ALL_10YES-REE------0_202212312300_202312312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:12:40+00:00",
+          "raw_sha256": "629a040274ca91a5957039ae990698bd7c4cb000de05851af476940d93a0ffef",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "15": 2
+          },
+          "a03_repeated_positions": 1055,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 70080
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202312312300",
+            "periodEnd": "202412312300"
+          },
+          "cache_file": "ES_forecast_da_ALL_10YES-REE------0_202312312300_202412312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:13:14+00:00",
+          "raw_sha256": "7ed74eda14cd4f89728f17e4f552d1f8968e9df46dfccc272ccd66372a616fb9",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "15": 4
+          },
+          "a03_repeated_positions": 740,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 69696
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202412312300",
+            "periodEnd": "202512312300"
+          },
+          "cache_file": "ES_forecast_da_ALL_10YES-REE------0_202412312300_202512312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:14:07+00:00",
+          "raw_sha256": "a90a01add609c02f1ba7db3b937ea50c6414c48c4dd1f28f889d08d0b079cee4",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 1468,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 69984
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202512312300",
+            "periodEnd": "202609252200"
+          },
+          "cache_file": "ES_forecast_da_ALL_10YES-REE------0_202512312300_202609252200.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:14:11+00:00",
+          "raw_sha256": "22a2c54b90a33c8f33bdbd7390644280c5ac386a5b540099dc6d7808032bced7",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "15": 12
+          },
+          "a03_repeated_positions": 1056,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 50008
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "201712312300",
+            "periodEnd": "201812312300"
+          },
+          "cache_file": "ES_forecast_id_ALL_10YES-REE------0_201712312300_201812312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:14:14+00:00",
+          "raw_sha256": "8b86fd86c21f1593c44cb763f57265277f76ff88e50f5485b2a7fc8a5c47f37b",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "60": 2
+          },
+          "a03_repeated_positions": 37,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 15456
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "201812312300",
+            "periodEnd": "201912312300"
+          },
+          "cache_file": "ES_forecast_id_ALL_10YES-REE------0_201812312300_201912312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:14:17+00:00",
+          "raw_sha256": "ae64c0e92a481e0bf401afade2495770ba867315e6f69bd6463c218541c5ea83",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "60": 2
+          },
+          "a03_repeated_positions": 71,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 17520
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "201912312300",
+            "periodEnd": "202012312300"
+          },
+          "cache_file": "ES_forecast_id_ALL_10YES-REE------0_201912312300_202012312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:14:21+00:00",
+          "raw_sha256": "afec2f3f8695cf7beeb85bbd4221984318bcc66f93272dad57852408f72178eb",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "60": 2
+          },
+          "a03_repeated_positions": 81,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 17568
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202012312300",
+            "periodEnd": "202112312300"
+          },
+          "cache_file": "ES_forecast_id_ALL_10YES-REE------0_202012312300_202112312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:14:24+00:00",
+          "raw_sha256": "98a1919c555b78bc1cbb7156038796e59ea90c6643fe1358bd9f74bdbfc1d2e6",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "60": 2
+          },
+          "a03_repeated_positions": 104,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 17520
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202112312300",
+            "periodEnd": "202212312300"
+          },
+          "cache_file": "ES_forecast_id_ALL_10YES-REE------0_202112312300_202212312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:14:29+00:00",
+          "raw_sha256": "533b0c46252126f4810ba18250de32d3f11ca6093dc0996d750fdcce6ffc1f8a",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "60": 2,
+            "15": 6
+          },
+          "a03_repeated_positions": 1207,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 49282
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202212312300",
+            "periodEnd": "202312312300"
+          },
+          "cache_file": "ES_forecast_id_ALL_10YES-REE------0_202212312300_202312312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:14:35+00:00",
+          "raw_sha256": "8c13f55e43b206038f6cadc6a45918457e3f266110c3218b143fb7eb8e54c61a",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "15": 2
+          },
+          "a03_repeated_positions": 1300,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 70080
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202312312300",
+            "periodEnd": "202412312300"
+          },
+          "cache_file": "ES_forecast_id_ALL_10YES-REE------0_202312312300_202412312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:14:42+00:00",
+          "raw_sha256": "17546e66c490c935b10b23f6b54d5c9393002eddaf46b7b027b86ba1902ae6e6",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "15": 4
+          },
+          "a03_repeated_positions": 922,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 69788
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202412312300",
+            "periodEnd": "202512312300"
+          },
+          "cache_file": "ES_forecast_id_ALL_10YES-REE------0_202412312300_202512312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:14:52+00:00",
+          "raw_sha256": "92c6a51cfb4e07a0e6f5a8f66c879f7d48fc5f7234f50c60abafffa56c69ae98",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "15": 5
+          },
+          "a03_repeated_positions": 2441,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 69792
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10YES-REE------0",
+            "periodStart": "202512312300",
+            "periodEnd": "202609252200"
+          },
+          "cache_file": "ES_forecast_id_ALL_10YES-REE------0_202512312300_202609252200.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:14:55+00:00",
+          "raw_sha256": "cb31df26b49473ff6ec35eef9f281ab91bf88786c87adfa3f97a548df1f709b2",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "15": 5
+          },
+          "a03_repeated_positions": 1476,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 51228
+        }
+      ],
+      "aggregation": {
+        "actual": {
+          "conflicting_mtus": 0,
+          "incomplete_hours": 16,
+          "resolution_mismatch_hours": 0,
+          "hours_by_resolution_min": {
+            "60": 76932,
+            "15": 76086
+          }
+        },
+        "forecast_da": {
+          "conflicting_mtus": 0,
+          "incomplete_hours": 0,
+          "resolution_mismatch_hours": 0,
+          "hours_by_resolution_min": {
+            "60": 76970,
+            "15": 75594
+          }
+        },
+        "forecast_id": {
+          "conflicting_mtus": 0,
+          "incomplete_hours": 0,
+          "resolution_mismatch_hours": 0,
+          "hours_by_resolution_min": {
+            "15": 75826,
+            "60": 74930
+          }
+        }
+      },
+      "validation": {
+        "rows": 76559,
+        "first_hour_utc": "2017-12-31 23:00:00+00:00",
+        "last_hour_utc": "2026-09-25 21:00:00+00:00",
+        "types": {
+          "solar": {
+            "actual": {
+              "valid_hours": 76509,
+              "missing_hours": 50,
+              "first_valid_utc": "2017-12-31 23:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 1,
+                "2019": 5,
+                "2020": 1,
+                "2021": 0,
+                "2022": 0,
+                "2023": 4,
+                "2024": 1,
+                "2025": 37,
+                "2026": 1
+              },
+              "min_mw": 0.0,
+              "max_mw": 29678.0,
+              "negative_hours": 0,
+              "zero_hours": 151,
+              "frozen_runs_ge_6h": 685,
+              "mtu_counts": {
+                "1": 38466,
+                "4": 38043
+              }
+            },
+            "forecast_da": {
+              "valid_hours": 76390,
+              "missing_hours": 169,
+              "first_valid_utc": "2017-12-31 23:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 0,
+                "2019": 0,
+                "2020": 0,
+                "2021": 0,
+                "2022": 1,
+                "2023": 0,
+                "2024": 120,
+                "2025": 0,
+                "2026": 48
+              },
+              "min_mw": 0.0,
+              "max_mw": 29023.75,
+              "negative_hours": 0,
+              "zero_hours": 383,
+              "frozen_runs_ge_6h": 1,
+              "mtu_counts": {
+                "1": 38497,
+                "4": 37893
+              }
+            },
+            "forecast_id": {
+              "valid_hours": 75334,
+              "missing_hours": 1225,
+              "first_valid_utc": "2018-02-12 23:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 1032,
+                "2019": 0,
+                "2020": 0,
+                "2021": 0,
+                "2022": 25,
+                "2023": 0,
+                "2024": 120,
+                "2025": 24,
+                "2026": 24
+              },
+              "min_mw": 0.0,
+              "max_mw": 28490.25,
+              "negative_hours": 0,
+              "zero_hours": 867,
+              "frozen_runs_ge_6h": 0,
+              "mtu_counts": {
+                "4": 37869,
+                "1": 37465
+              }
+            },
+            "delta_da": {
+              "hours": 76340,
+              "mean_mw": -10.850098244694786,
+              "sd_mw": 864.5742599736473,
+              "corr_actual_forecast": 0.9877939008215301,
+              "bias_by_year_mw": {
+                "2018": -22.4,
+                "2019": -19.3,
+                "2020": -53.0,
+                "2021": -16.9,
+                "2022": -26.3,
+                "2023": -60.5,
+                "2024": -53.8,
+                "2025": 129.1,
+                "2026": 39.1
+              }
+            },
+            "delta_id": {
+              "hours": 75284,
+              "mean_mw": -17.05015507943255,
+              "sd_mw": 852.87655371073,
+              "corr_actual_forecast": 0.9882408624384154,
+              "bias_by_year_mw": {
+                "2018": -15.6,
+                "2019": -19.7,
+                "2020": -66.9,
+                "2021": -34.8,
+                "2022": -32.5,
+                "2023": -73.1,
+                "2024": -58.8,
+                "2025": 62.4,
+                "2026": 123.7
+              }
+            }
+          },
+          "wind_onshore": {
+            "actual": {
+              "valid_hours": 76509,
+              "missing_hours": 50,
+              "first_valid_utc": "2017-12-31 23:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 1,
+                "2019": 5,
+                "2020": 1,
+                "2021": 0,
+                "2022": 0,
+                "2023": 4,
+                "2024": 1,
+                "2025": 37,
+                "2026": 1
+              },
+              "min_mw": 0.0,
+              "max_mw": 20718.0,
+              "negative_hours": 0,
+              "zero_hours": 1,
+              "frozen_runs_ge_6h": 0,
+              "mtu_counts": {
+                "1": 38466,
+                "4": 38043
+              }
+            },
+            "forecast_da": {
+              "valid_hours": 76174,
+              "missing_hours": 385,
+              "first_valid_utc": "2017-12-31 23:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 0,
+                "2019": 0,
+                "2020": 24,
+                "2021": 0,
+                "2022": 1,
+                "2023": 0,
+                "2024": 24,
+                "2025": 24,
+                "2026": 312
+              },
+              "min_mw": 289.0,
+              "max_mw": 19753.75,
+              "negative_hours": 0,
+              "zero_hours": 0,
+              "frozen_runs_ge_6h": 0,
+              "mtu_counts": {
+                "1": 38473,
+                "4": 37701
+              }
+            },
+            "forecast_id": {
+              "valid_hours": 75422,
+              "missing_hours": 1137,
+              "first_valid_utc": "2018-02-12 23:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 1032,
+                "2019": 0,
+                "2020": 0,
+                "2021": 0,
+                "2022": 25,
+                "2023": 0,
+                "2024": 1,
+                "2025": 48,
+                "2026": 31
+              },
+              "min_mw": 325.0,
+              "max_mw": 19816.0,
+              "negative_hours": 0,
+              "zero_hours": 0,
+              "frozen_runs_ge_6h": 0,
+              "mtu_counts": {
+                "4": 37957,
+                "1": 37465
+              }
+            },
+            "delta_da": {
+              "hours": 76124,
+              "mean_mw": -80.30866612369293,
+              "sd_mw": 1027.8437201522902,
+              "corr_actual_forecast": 0.963026616007854,
+              "bias_by_year_mw": {
+                "2018": -21.7,
+                "2019": -54.3,
+                "2020": 43.7,
+                "2021": 40.3,
+                "2022": -20.5,
+                "2023": -1.3,
+                "2024": -101.6,
+                "2025": -98.2,
+                "2026": -694.5
+              }
+            },
+            "delta_id": {
+              "hours": 75372,
+              "mean_mw": -161.27286193812026,
+              "sd_mw": 894.7564378579542,
+              "corr_actual_forecast": 0.9721683601289793,
+              "bias_by_year_mw": {
+                "2018": -11.2,
+                "2019": -32.7,
+                "2020": -5.3,
+                "2021": -4.6,
+                "2022": -53.7,
+                "2023": -76.7,
+                "2024": -215.9,
+                "2025": -319.5,
+                "2026": -920.0
+              }
+            }
+          }
+        }
+      }
+    },
+    "FR": {
+      "file": "FR_wind_solar_2018_2026.parquet",
+      "sha256": "08fd06d95ff8145e2702d0c2526f162a1021119063287ea0f81bbfc316a498f9",
+      "content_sha256": "6a9f7252824c7179a4ed72e46c0fea9d56743bf0e3a490deb3bfa61af09bd53b",
+      "stored_at_utc": "2026-09-28T21:28:11+00:00",
+      "libraries": {
+        "python": "3.12.3",
+        "pandas": "3.0.6",
+        "numpy": "2.5.3",
+        "pyarrow": "25.0.1",
+        "requests": "2.34.2"
+      },
+      "zone": "FR",
+      "eic": "10YFR-RTE------C",
+      "name": "Frankreich (Offshore ab 2022)",
+      "gen_types": [
+        "solar",
+        "wind_onshore",
+        "wind_offshore"
+      ],
+      "first_delivery_day": "2018-01-01",
+      "last_delivery_day": "2026-09-25",
+      "batches": [
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "201712312300",
+            "periodEnd": "201812312300",
+            "psrType": "B16"
+          },
+          "cache_file": "FR_actual_B16_10YFR-RTE------C_201712312300_201812312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:14:58+00:00",
+          "raw_sha256": "be9976fea2651e819386a63a9cb86fddec9b453d9ba2394b13fe2bf0105c75d2",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 2
+          },
+          "a03_repeated_positions": 3444,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 8759
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "201812312300",
+            "periodEnd": "201912312300",
+            "psrType": "B16"
+          },
+          "cache_file": "FR_actual_B16_10YFR-RTE------C_201812312300_201912312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:15:00+00:00",
+          "raw_sha256": "792846847f322ae695e9f113888b9f3af2d536b8fa1d5d290560119edcba39ca",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 3
+          },
+          "a03_repeated_positions": 3425,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 8758
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "201912312300",
+            "periodEnd": "202012312300",
+            "psrType": "B16"
+          },
+          "cache_file": "FR_actual_B16_10YFR-RTE------C_201912312300_202012312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:15:04+00:00",
+          "raw_sha256": "c20ac4ff971c43664c74b06734d613da486adaabfba138d3b05cbd3796687db6",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 1
+          },
+          "a03_repeated_positions": 3373,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 8784
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202012312300",
+            "periodEnd": "202112312300",
+            "psrType": "B16"
+          },
+          "cache_file": "FR_actual_B16_10YFR-RTE------C_202012312300_202112312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:15:09+00:00",
+          "raw_sha256": "be21198752b03fdd52e1e0a1022cb1fd1c5581caa916ac3d3190444081c6f212",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 1
+          },
+          "a03_repeated_positions": 3554,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 8760
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202112312300",
+            "periodEnd": "202212312300",
+            "psrType": "B16"
+          },
+          "cache_file": "FR_actual_B16_10YFR-RTE------C_202112312300_202212312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:15:14+00:00",
+          "raw_sha256": "cdc70410d8a108acf68ab4f23d22a7f1811c11182bdf19f6d571fab36040bab1",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 2
+          },
+          "a03_repeated_positions": 3415,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 8759
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202212312300",
+            "periodEnd": "202312312300",
+            "psrType": "B16"
+          },
+          "cache_file": "FR_actual_B16_10YFR-RTE------C_202212312300_202312312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:15:20+00:00",
+          "raw_sha256": "a40d9e8435a2e3d8b53a2ca4b5f0d564b14ec069ea863b2fd3f77fb5259899b1",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 4
+          },
+          "a03_repeated_positions": 3285,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 8756
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202312312300",
+            "periodEnd": "202412312300",
+            "psrType": "B16"
+          },
+          "cache_file": "FR_actual_B16_10YFR-RTE------C_202312312300_202412312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:15:23+00:00",
+          "raw_sha256": "f05e3a49962b0d75833b66b260665070374f806d65a55347eb8e06e509c1c445",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 1,
+            "15": 1
+          },
+          "a03_repeated_positions": 3847,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 9717
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202412312300",
+            "periodEnd": "202512312300",
+            "psrType": "B16"
+          },
+          "cache_file": "FR_actual_B16_10YFR-RTE------C_202412312300_202512312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:15:30+00:00",
+          "raw_sha256": "7209602e3ee24e36414ab4c75f9338ddc8fc5b93d0dcc17aa48736427c06a476",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 3
+          },
+          "a03_repeated_positions": 12939,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35021
+        },
+        {
+          "series": "actual",
+          "psr_type": "B16",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202512312300",
+            "periodEnd": "202609252200",
+            "psrType": "B16"
+          },
+          "cache_file": "FR_actual_B16_10YFR-RTE------C_202512312300_202609252200.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:15:37+00:00",
+          "raw_sha256": "074e0357ed479351c29567eb492576a5a383b0cd53e85b758f1b299e76ce1a8d",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 2
+          },
+          "a03_repeated_positions": 8558,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 25621
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "201712312300",
+            "periodEnd": "201812312300",
+            "psrType": "B19"
+          },
+          "cache_file": "FR_actual_B19_10YFR-RTE------C_201712312300_201812312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:15:40+00:00",
+          "raw_sha256": "82e47299ba863e60b7be44cf5f5ce69c311867fc768fa405f211afc2b1df699e",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 3
+          },
+          "a03_repeated_positions": 19,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 8758
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "201812312300",
+            "periodEnd": "201912312300",
+            "psrType": "B19"
+          },
+          "cache_file": "FR_actual_B19_10YFR-RTE------C_201812312300_201912312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:15:42+00:00",
+          "raw_sha256": "33848e9ba590b507b6eeab05f79f78131fa2c79254df40ce8eca5190b913125c",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 3
+          },
+          "a03_repeated_positions": 24,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 8758
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "201912312300",
+            "periodEnd": "202012312300",
+            "psrType": "B19"
+          },
+          "cache_file": "FR_actual_B19_10YFR-RTE------C_201912312300_202012312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:15:45+00:00",
+          "raw_sha256": "8d0af19ca00c56d5df51f99b00b4e9c47c059d9c7ffcbd7f61eb350863add0e5",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 1
+          },
+          "a03_repeated_positions": 21,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 8784
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202012312300",
+            "periodEnd": "202112312300",
+            "psrType": "B19"
+          },
+          "cache_file": "FR_actual_B19_10YFR-RTE------C_202012312300_202112312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:15:48+00:00",
+          "raw_sha256": "3d4d8affc0a81de095f42363fffd9f9bff00c82ca27398a0d6f6a42d50ae6fff",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 1
+          },
+          "a03_repeated_positions": 22,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 8760
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202112312300",
+            "periodEnd": "202212312300",
+            "psrType": "B19"
+          },
+          "cache_file": "FR_actual_B19_10YFR-RTE------C_202112312300_202212312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:15:52+00:00",
+          "raw_sha256": "bedba6edb8005b345240ed83eaf4c41b7e4756e541ea0190df3af29623d43048",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 2
+          },
+          "a03_repeated_positions": 13,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 8759
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202212312300",
+            "periodEnd": "202312312300",
+            "psrType": "B19"
+          },
+          "cache_file": "FR_actual_B19_10YFR-RTE------C_202212312300_202312312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:15:55+00:00",
+          "raw_sha256": "34e628f8fde32987cd042b5a0ad580ee635b53a8d8d323f89230becab7243923",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 4
+          },
+          "a03_repeated_positions": 8,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 8756
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202312312300",
+            "periodEnd": "202412312300",
+            "psrType": "B19"
+          },
+          "cache_file": "FR_actual_B19_10YFR-RTE------C_202312312300_202412312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:15:59+00:00",
+          "raw_sha256": "6a335fb504752d502d2100e3ffeedb8798b3407b2a5705ff2b530d80afb8a9d8",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 1,
+          "n_accepted": 1,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 1,
+            "15": 1
+          },
+          "a03_repeated_positions": 83,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 9717
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202412312300",
+            "periodEnd": "202512312300",
+            "psrType": "B19"
+          },
+          "cache_file": "FR_actual_B19_10YFR-RTE------C_202412312300_202512312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:16:05+00:00",
+          "raw_sha256": "568712903e3719b95ca6909f64da3e75f3fd2372b8827b1f76675db3cacda507",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 1,
+          "dropped_consumption_series": 1,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 4
+          },
+          "a03_repeated_positions": 2,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 35009
+        },
+        {
+          "series": "actual",
+          "psr_type": "B19",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202512312300",
+            "periodEnd": "202609252200",
+            "psrType": "B19"
+          },
+          "cache_file": "FR_actual_B19_10YFR-RTE------C_202512312300_202609252200.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:16:11+00:00",
+          "raw_sha256": "705a0c524935b02d9e320c70f989516f56e95c822c29f3350e9577497e9c7fcc",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 1,
+          "dropped_consumption_series": 1,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 2
+          },
+          "a03_repeated_positions": 4,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 25598
+        },
+        {
+          "series": "actual",
+          "psr_type": "B18",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "201712312300",
+            "periodEnd": "201812312300",
+            "psrType": "B18"
+          },
+          "cache_file": "FR_actual_B18_10YFR-RTE------C_201712312300_201812312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:16:13+00:00",
+          "raw_sha256": "721624c0f39dbad9f9c443a5edd09277229608b8729ddc83358d991f4832eef5",
+          "mtus_outside_batch": 0,
+          "no_data": true,
+          "reason": "999: No matching data found for Data item AGGREGATED_GENERATION_PER_TYPE_R3 [16.1.B&C] (10YFR-RTE------C) and interval 2017-12-31T23:00:00Z/2018-12-31T23:00:00Z."
+        },
+        {
+          "series": "actual",
+          "psr_type": "B18",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "201812312300",
+            "periodEnd": "201912312300",
+            "psrType": "B18"
+          },
+          "cache_file": "FR_actual_B18_10YFR-RTE------C_201812312300_201912312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:16:14+00:00",
+          "raw_sha256": "5eee0387ff33c2087676b0da09ab2da75b9f71c139ccb4511a6b2ebb2d9678c1",
+          "mtus_outside_batch": 0,
+          "no_data": true,
+          "reason": "999: No matching data found for Data item AGGREGATED_GENERATION_PER_TYPE_R3 [16.1.B&C] (10YFR-RTE------C) and interval 2018-12-31T23:00:00Z/2019-12-31T23:00:00Z."
+        },
+        {
+          "series": "actual",
+          "psr_type": "B18",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "201912312300",
+            "periodEnd": "202012312300",
+            "psrType": "B18"
+          },
+          "cache_file": "FR_actual_B18_10YFR-RTE------C_201912312300_202012312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:16:15+00:00",
+          "raw_sha256": "4fb4d8b56886a479d069f3245d13d65b015d172c888369527d826e3b08d22626",
+          "mtus_outside_batch": 0,
+          "no_data": true,
+          "reason": "999: No matching data found for Data item AGGREGATED_GENERATION_PER_TYPE_R3 [16.1.B&C] (10YFR-RTE------C) and interval 2019-12-31T23:00:00Z/2020-12-31T23:00:00Z."
+        },
+        {
+          "series": "actual",
+          "psr_type": "B18",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202012312300",
+            "periodEnd": "202112312300",
+            "psrType": "B18"
+          },
+          "cache_file": "FR_actual_B18_10YFR-RTE------C_202012312300_202112312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:16:19+00:00",
+          "raw_sha256": "98164ad2f165da2c73e1b01293f11d396caefa759ece0b2297352b72fe8f68f8",
+          "mtus_outside_batch": 0,
+          "no_data": true,
+          "reason": "999: No matching data found for Data item AGGREGATED_GENERATION_PER_TYPE_R3 [16.1.B&C] (10YFR-RTE------C) and interval 2020-12-31T23:00:00Z/2021-12-31T23:00:00Z."
+        },
+        {
+          "series": "actual",
+          "psr_type": "B18",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202112312300",
+            "periodEnd": "202212312300",
+            "psrType": "B18"
+          },
+          "cache_file": "FR_actual_B18_10YFR-RTE------C_202112312300_202212312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:16:21+00:00",
+          "raw_sha256": "d5526d06e9a21717a0f2e752e0dca087fddd55ad13ced11fa0f07845bbbb28c6",
+          "mtus_outside_batch": 0,
+          "no_data": true,
+          "reason": "999: No matching data found for Data item AGGREGATED_GENERATION_PER_TYPE_R3 [16.1.B&C] (10YFR-RTE------C) and interval 2021-12-31T23:00:00Z/2022-12-31T23:00:00Z."
+        },
+        {
+          "series": "actual",
+          "psr_type": "B18",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202212312300",
+            "periodEnd": "202312312300",
+            "psrType": "B18"
+          },
+          "cache_file": "FR_actual_B18_10YFR-RTE------C_202212312300_202312312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:16:22+00:00",
+          "raw_sha256": "fc110b25f1c14df982938c9211f99227d32379f2a45503e9b6c9a5554b47d029",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 1,
+          "dropped_consumption_series": 1,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 13
+          },
+          "a03_repeated_positions": 390,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 4718
+        },
+        {
+          "series": "actual",
+          "psr_type": "B18",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202312312300",
+            "periodEnd": "202412312300",
+            "psrType": "B18"
+          },
+          "cache_file": "FR_actual_B18_10YFR-RTE------C_202312312300_202412312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:16:26+00:00",
+          "raw_sha256": "11a208f19fd559251f3c1ee19cae275b989607b9973474096e262ccee6553e33",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 1,
+          "dropped_consumption_series": 1,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "60": 1,
+            "15": 4
+          },
+          "a03_repeated_positions": 367,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 9631
+        },
+        {
+          "series": "actual",
+          "psr_type": "B18",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202412312300",
+            "periodEnd": "202512312300",
+            "psrType": "B18"
+          },
+          "cache_file": "FR_actual_B18_10YFR-RTE------C_202412312300_202512312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:16:30+00:00",
+          "raw_sha256": "f5cc4db8ea1a92519a44c4092091d261e9932689c8c7fdeba779321fe02e7855",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 1,
+          "dropped_consumption_series": 1,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 54
+          },
+          "a03_repeated_positions": 8,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 34721
+        },
+        {
+          "series": "actual",
+          "psr_type": "B18",
+          "params": {
+            "documentType": "A75",
+            "processType": "A16",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202512312300",
+            "periodEnd": "202609252200",
+            "psrType": "B18"
+          },
+          "cache_file": "FR_actual_B18_10YFR-RTE------C_202512312300_202609252200.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:16:34+00:00",
+          "raw_sha256": "5abd695e412ae851f2c2af5c9a2ecae25487a2dc4cfaa55fa52019ad534ec66f",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 1,
+          "dropped_consumption_series": 1,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A01": 1
+          },
+          "curve_types": {
+            "A03": 1
+          },
+          "periods_by_resolution_min": {
+            "15": 34
+          },
+          "a03_repeated_positions": 8,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 25400
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "201712312300",
+            "periodEnd": "201812312300"
+          },
+          "cache_file": "FR_forecast_da_ALL_10YFR-RTE------C_201712312300_201812312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:17:22+00:00",
+          "raw_sha256": "442f916e2c924b6576a4ee0c9bbdd210896e68343ab7344e418093e666db09d3",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "60": 6
+          },
+          "a03_repeated_positions": 3766,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 17443
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "201812312300",
+            "periodEnd": "201912312300"
+          },
+          "cache_file": "FR_forecast_da_ALL_10YFR-RTE------C_201812312300_201912312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:19:39+00:00",
+          "raw_sha256": "a5dfbe15044a9e1972ab098d6160aff35730581de8916f00a3976e25337a623e",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "60": 6
+          },
+          "a03_repeated_positions": 3750,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 17404
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "201912312300",
+            "periodEnd": "202012312300"
+          },
+          "cache_file": "FR_forecast_da_ALL_10YFR-RTE------C_201912312300_202012312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:19:42+00:00",
+          "raw_sha256": "6065e0291e800e943236d7e0376a585dd0a0028007114646b8b2a3c9ffacfb73",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "60": 9
+          },
+          "a03_repeated_positions": 3738,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 17283
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202012312300",
+            "periodEnd": "202112312300"
+          },
+          "cache_file": "FR_forecast_da_ALL_10YFR-RTE------C_202012312300_202112312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:19:43+00:00",
+          "raw_sha256": "2998951eb229348048db4fec8d6c12ba5089971292e94b288d4824fb714db4cf",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "60": 10
+          },
+          "a03_repeated_positions": 3752,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 17354
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202112312300",
+            "periodEnd": "202212312300"
+          },
+          "cache_file": "FR_forecast_da_ALL_10YFR-RTE------C_202112312300_202212312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:19:44+00:00",
+          "raw_sha256": "da66fe07e0a393bdbd4b57457a8250cf733681e9373a80833abec0c85ef8b74f",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "60": 9
+          },
+          "a03_repeated_positions": 3764,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 17463
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202212312300",
+            "periodEnd": "202312312300"
+          },
+          "cache_file": "FR_forecast_da_ALL_10YFR-RTE------C_202212312300_202312312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:19:47+00:00",
+          "raw_sha256": "cd1c44dd65e872b1d79058d06a417e7d316f6723c9f4039945c9251bffbcb84f",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "60": 7
+          },
+          "a03_repeated_positions": 4461,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 20999
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202312312300",
+            "periodEnd": "202412312300"
+          },
+          "cache_file": "FR_forecast_da_ALL_10YFR-RTE------C_202312312300_202412312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:19:50+00:00",
+          "raw_sha256": "6f2529f7d9f7d8a8e8f6c349f138572465118c48779833ab124b4e7c0fe5032d",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "60": 5
+          },
+          "a03_repeated_positions": 3955,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 26350
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202412312300",
+            "periodEnd": "202512312300"
+          },
+          "cache_file": "FR_forecast_da_ALL_10YFR-RTE------C_202412312300_202512312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:19:54+00:00",
+          "raw_sha256": "46ec806b755c78dbf6b64d529271f20a5cad3ebff46768ffd9304099b7563dc2",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "60": 5
+          },
+          "a03_repeated_positions": 3637,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 26278
+        },
+        {
+          "series": "forecast_da",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A01",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202512312300",
+            "periodEnd": "202609252200"
+          },
+          "cache_file": "FR_forecast_da_ALL_10YFR-RTE------C_202512312300_202609252200.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:19:59+00:00",
+          "raw_sha256": "7801d5c890c85de9453fb63c9eb9bc8e5ef7774cb88122ebeca7e71df3f36b48",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "60": 5,
+            "15": 3
+          },
+          "a03_repeated_positions": 10881,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 75396
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "201712312300",
+            "periodEnd": "201812312300"
+          },
+          "cache_file": "FR_forecast_id_ALL_10YFR-RTE------C_201712312300_201812312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:20:01+00:00",
+          "raw_sha256": "eb135d5b0ec5cca4a53cf8a8c96e09e9651078780a1119a64d94a556dfa79eb3",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "60": 496
+          },
+          "a03_repeated_positions": 641,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 8440
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "201812312300",
+            "periodEnd": "201912312300"
+          },
+          "cache_file": "FR_forecast_id_ALL_10YFR-RTE------C_201812312300_201912312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:20:05+00:00",
+          "raw_sha256": "3bf565a8521105c7a6902794cc8fd3cddca218e73c73ec4e9da0b24b388ae38c",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "60": 727
+          },
+          "a03_repeated_positions": 1088,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 12359
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "201912312300",
+            "periodEnd": "202012312300"
+          },
+          "cache_file": "FR_forecast_id_ALL_10YFR-RTE------C_201912312300_202012312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:20:14+00:00",
+          "raw_sha256": "24b7908c00a7bec03c8d57cfc351ce03b12136e218218ee1c86e73d9cb77fb56",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "60": 719
+          },
+          "a03_repeated_positions": 1080,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 12223
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202012312300",
+            "periodEnd": "202112312300"
+          },
+          "cache_file": "FR_forecast_id_ALL_10YFR-RTE------C_202012312300_202112312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:20:20+00:00",
+          "raw_sha256": "905ed664df6fe1b3a119ddffe87b4dbaac02f12707f6649c8fb227a2aca85ad2",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "60": 726
+          },
+          "a03_repeated_positions": 964,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 12342
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202112312300",
+            "periodEnd": "202212312300"
+          },
+          "cache_file": "FR_forecast_id_ALL_10YFR-RTE------C_202112312300_202212312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:20:23+00:00",
+          "raw_sha256": "e975066f731912dea99865cb409b271949108c07c9d5d25e129a61aa2518fe5a",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 2,
+          "n_accepted": 2,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 1
+          },
+          "curve_types": {
+            "A03": 2
+          },
+          "periods_by_resolution_min": {
+            "60": 177
+          },
+          "a03_repeated_positions": 3040,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 16237
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202212312300",
+            "periodEnd": "202312312300"
+          },
+          "cache_file": "FR_forecast_id_ALL_10YFR-RTE------C_202212312300_202312312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:20:28+00:00",
+          "raw_sha256": "7134ed60687c97ef370b213fd9acb83d3b4206f99d735c422eca0e296c4ae575",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "60": 6
+          },
+          "a03_repeated_positions": 4512,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 21051
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202312312300",
+            "periodEnd": "202412312300"
+          },
+          "cache_file": "FR_forecast_id_ALL_10YFR-RTE------C_202312312300_202412312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:20:34+00:00",
+          "raw_sha256": "80fdbf3ba69c42104439c2c0f1c2dfa12a3c9da48e4c2d55332a147f9f27e6d2",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "60": 3
+          },
+          "a03_repeated_positions": 3956,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 26352
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202412312300",
+            "periodEnd": "202512312300"
+          },
+          "cache_file": "FR_forecast_id_ALL_10YFR-RTE------C_202412312300_202512312300.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:20:40+00:00",
+          "raw_sha256": "5aea4156c39dec4fa834008c03b7124dc6f6d21df2db95c7ca4c2c6a60e0c97a",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "60": 5
+          },
+          "a03_repeated_positions": 3635,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 26266
+        },
+        {
+          "series": "forecast_id",
+          "psr_type": null,
+          "params": {
+            "documentType": "A69",
+            "processType": "A40",
+            "in_Domain": "10YFR-RTE------C",
+            "periodStart": "202512312300",
+            "periodEnd": "202609252200"
+          },
+          "cache_file": "FR_forecast_id_ALL_10YFR-RTE------C_202512312300_202609252200.xml.gz",
+          "origin": "cache",
+          "retrieved_at_utc": "2026-09-28 21:20:46+00:00",
+          "raw_sha256": "37d92b66a0b221d101a0ebe8e16c2f2b5b772c9209ecf809fea6384792360809",
+          "mtus_outside_batch": 0,
+          "no_data": false,
+          "n_timeseries": 3,
+          "n_accepted": 3,
+          "dropped_consumption_series": 0,
+          "dropped_psr_types": {},
+          "business_types": {
+            "A94": 1,
+            "A93": 2
+          },
+          "curve_types": {
+            "A03": 3
+          },
+          "periods_by_resolution_min": {
+            "60": 5,
+            "15": 6
+          },
+          "a03_repeated_positions": 10847,
+          "missing_positions": 0,
+          "negative_values": 0,
+          "n_mtu": 75312
+        }
+      ],
+      "aggregation": {
+        "actual": {
+          "conflicting_mtus": 0,
+          "incomplete_hours": 118,
+          "resolution_mismatch_hours": 0,
+          "hours_by_resolution_min": {
+            "60": 135288,
+            "15": 46194
+          }
+        },
+        "forecast_da": {
+          "conflicting_mtus": 0,
+          "incomplete_hours": 0,
+          "resolution_mismatch_hours": 0,
+          "hours_by_resolution_min": {
+            "60": 161102,
+            "15": 18717
+          }
+        },
+        "forecast_id": {
+          "conflicting_mtus": 0,
+          "incomplete_hours": 0,
+          "resolution_mismatch_hours": 0,
+          "hours_by_resolution_min": {
+            "60": 135798,
+            "15": 18696
+          }
+        }
+      },
+      "validation": {
+        "rows": 76559,
+        "first_hour_utc": "2017-12-31 23:00:00+00:00",
+        "last_hour_utc": "2026-09-25 21:00:00+00:00",
+        "types": {
+          "solar": {
+            "actual": {
+              "valid_hours": 76519,
+              "missing_hours": 40,
+              "first_valid_utc": "2017-12-31 23:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 1,
+                "2019": 2,
+                "2020": 0,
+                "2021": 0,
+                "2022": 1,
+                "2023": 4,
+                "2024": 0,
+                "2025": 6,
+                "2026": 26
+              },
+              "min_mw": 0.0,
+              "max_mw": 22238.9425,
+              "negative_hours": 0,
+              "zero_hours": 31452,
+              "frozen_runs_ge_6h": 0,
+              "mtu_counts": {
+                "1": 61049,
+                "4": 15470
+              }
+            },
+            "forecast_da": {
+              "valid_hours": 76135,
+              "missing_hours": 424,
+              "first_valid_utc": "2017-12-31 23:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 48,
+                "2019": 73,
+                "2020": 145,
+                "2021": 74,
+                "2022": 33,
+                "2023": 25,
+                "2024": 1,
+                "2025": 1,
+                "2026": 24
+              },
+              "min_mw": 0.0,
+              "max_mw": 22144.6015625,
+              "negative_hours": 0,
+              "zero_hours": 35507,
+              "frozen_runs_ge_6h": 0,
+              "mtu_counts": {
+                "1": 69896,
+                "4": 6239
+              }
+            },
+            "forecast_id": {
+              "valid_hours": 63360,
+              "missing_hours": 13199,
+              "first_valid_utc": "2018-04-27 05:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 4553,
+                "2019": 2606,
+                "2020": 2698,
+                "2021": 2623,
+                "2022": 681,
+                "2023": 7,
+                "2024": 0,
+                "2025": 0,
+                "2026": 31
+              },
+              "min_mw": 0.0,
+              "max_mw": 22204.66699,
+              "negative_hours": 0,
+              "zero_hours": 24258,
+              "frozen_runs_ge_6h": 0,
+              "mtu_counts": {
+                "1": 57128,
+                "4": 6232
+              }
+            },
+            "delta_da": {
+              "hours": 76099,
+              "mean_mw": -43.785237458343744,
+              "sd_mw": 870.2798119147399,
+              "corr_actual_forecast": 0.9708428178385587,
+              "bias_by_year_mw": {
+                "2018": 31.8,
+                "2019": -7.7,
+                "2020": -19.6,
+                "2021": -87.8,
+                "2022": -77.6,
+                "2023": -133.1,
+                "2024": 19.3,
+                "2025": -137.9,
+                "2026": 41.7
+              }
+            },
+            "delta_id": {
+              "hours": 63326,
+              "mean_mw": -47.651065335683604,
+              "sd_mw": 927.3612037776793,
+              "corr_actual_forecast": 0.9700722489609169,
+              "bias_by_year_mw": {
+                "2018": 75.4,
+                "2019": -8.8,
+                "2020": -31.3,
+                "2021": -125.8,
+                "2022": -70.7,
+                "2023": -128.3,
+                "2024": 16.1,
+                "2025": -119.7,
+                "2026": 44.3
+              }
+            }
+          },
+          "wind_onshore": {
+            "actual": {
+              "valid_hours": 76508,
+              "missing_hours": 51,
+              "first_valid_utc": "2017-12-31 23:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 2,
+                "2019": 2,
+                "2020": 0,
+                "2021": 0,
+                "2022": 1,
+                "2023": 4,
+                "2024": 0,
+                "2025": 10,
+                "2026": 32
+              },
+              "min_mw": 0.0,
+              "max_mw": 18120.2125,
+              "negative_hours": 0,
+              "zero_hours": 1,
+              "frozen_runs_ge_6h": 0,
+              "mtu_counts": {
+                "1": 61048,
+                "4": 15460
+              }
+            },
+            "forecast_da": {
+              "valid_hours": 76180,
+              "missing_hours": 379,
+              "first_valid_utc": "2017-12-31 23:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 29,
+                "2019": 43,
+                "2020": 140,
+                "2021": 92,
+                "2022": 24,
+                "2023": 25,
+                "2024": 1,
+                "2025": 1,
+                "2026": 24
+              },
+              "min_mw": 185.09,
+              "max_mw": 21744.76,
+              "negative_hours": 0,
+              "zero_hours": 0,
+              "frozen_runs_ge_6h": 0,
+              "mtu_counts": {
+                "1": 69941,
+                "4": 6239
+              }
+            },
+            "forecast_id": {
+              "valid_hours": 63621,
+              "missing_hours": 12938,
+              "first_valid_utc": "2018-04-27 05:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 4527,
+                "2019": 2555,
+                "2020": 2647,
+                "2021": 2555,
+                "2022": 602,
+                "2023": 7,
+                "2024": 0,
+                "2025": 14,
+                "2026": 31
+              },
+              "min_mw": 131.76,
+              "max_mw": 21342.02,
+              "negative_hours": 0,
+              "zero_hours": 0,
+              "frozen_runs_ge_6h": 0,
+              "mtu_counts": {
+                "1": 57389,
+                "4": 6232
+              }
+            },
+            "delta_da": {
+              "hours": 76138,
+              "mean_mw": -126.91118978443745,
+              "sd_mw": 850.0927369418317,
+              "corr_actual_forecast": 0.96853403566948,
+              "bias_by_year_mw": {
+                "2018": 89.6,
+                "2019": -40.2,
+                "2020": 22.5,
+                "2021": 55.8,
+                "2022": -1.9,
+                "2023": -303.4,
+                "2024": -542.7,
+                "2025": -362.8,
+                "2026": -26.2
+              }
+            },
+            "delta_id": {
+              "hours": 63583,
+              "mean_mw": -185.2823550292138,
+              "sd_mw": 788.7189060675663,
+              "corr_actual_forecast": 0.9763396294232816,
+              "bias_by_year_mw": {
+                "2018": 19.2,
+                "2019": -63.3,
+                "2020": -9.6,
+                "2021": 30.4,
+                "2022": -7.2,
+                "2023": -334.1,
+                "2024": -583.1,
+                "2025": -360.8,
+                "2026": -53.9
+              }
+            }
+          },
+          "wind_offshore": {
+            "actual": {
+              "valid_hours": 28455,
+              "missing_hours": 48104,
+              "first_valid_utc": "2023-05-31 22:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 8760,
+                "2019": 8760,
+                "2020": 8784,
+                "2021": 8760,
+                "2022": 8760,
+                "2023": 4042,
+                "2024": 23,
+                "2025": 111,
+                "2026": 104
+              },
+              "min_mw": 0.0,
+              "max_mw": 1936.1575,
+              "negative_hours": 0,
+              "zero_hours": 397,
+              "frozen_runs_ge_6h": 8,
+              "mtu_counts": {
+                "4": 15264,
+                "1": 13191
+              }
+            },
+            "forecast_da": {
+              "valid_hours": 27504,
+              "missing_hours": 49055,
+              "first_valid_utc": "2023-08-06 22:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 8760,
+                "2019": 8760,
+                "2020": 8784,
+                "2021": 8760,
+                "2022": 8760,
+                "2023": 5231,
+                "2024": 0,
+                "2025": 0,
+                "2026": 0
+              },
+              "min_mw": 0.0,
+              "max_mw": 1955.56128,
+              "negative_hours": 0,
+              "zero_hours": 447,
+              "frozen_runs_ge_6h": 13,
+              "mtu_counts": {
+                "1": 21265,
+                "4": 6239
+              }
+            },
+            "forecast_id": {
+              "valid_hours": 27513,
+              "missing_hours": 49046,
+              "first_valid_utc": "2023-08-05 22:00:00+00:00",
+              "last_valid_utc": "2026-09-25 21:00:00+00:00",
+              "missing_by_year": {
+                "2018": 8760,
+                "2019": 8760,
+                "2020": 8784,
+                "2021": 8760,
+                "2022": 8760,
+                "2023": 5215,
+                "2024": 0,
+                "2025": 0,
+                "2026": 7
+              },
+              "min_mw": 0.0,
+              "max_mw": 1963.4499825,
+              "negative_hours": 0,
+              "zero_hours": 475,
+              "frozen_runs_ge_6h": 12,
+              "mtu_counts": {
+                "1": 21281,
+                "4": 6232
+              }
+            },
+            "delta_da": {
+              "hours": 27266,
+              "mean_mw": 32.740131780147436,
+              "sd_mw": 204.38970340689468,
+              "corr_actual_forecast": 0.8989024620674062,
+              "bias_by_year_mw": {
+                "2023": 108.8,
+                "2024": -16.7,
+                "2025": 87.9,
+                "2026": -16.6
+              }
+            },
+            "delta_id": {
+              "hours": 27279,
+              "mean_mw": 16.510531715697056,
+              "sd_mw": 174.89384179784645,
+              "corr_actual_forecast": 0.9270741725089044,
+              "bias_by_year_mw": {
+                "2023": 109.9,
+                "2024": -18.0,
+                "2025": 47.5,
+                "2026": -30.4
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "source": {
+    "api": "https://web-api.tp.entsoe.eu/api",
+    "series": {
+      "actual": {
+        "documentType": "A75",
+        "processType": "A16"
+      },
+      "forecast_da": {
+        "documentType": "A69",
+        "processType": "A01"
+      },
+      "forecast_id": {
+        "documentType": "A69",
+        "processType": "A40"
+      }
+    },
+    "psr_types": {
+      "solar": "B16",
+      "wind_offshore": "B18",
+      "wind_onshore": "B19"
+    },
+    "market_tz": "Europe/Brussels",
+    "batching": "calendar year per series (A75: per production type)"
+  },
+  "rules": {
+    "hourly": "mean over complete hours; finest complete resolution; conflicting MTUs → missing; no fill",
+    "publication": {
+      "forecast_da": "D-1 18:00 Europe/Brussels (Art. 14(1)(d) 543/2013)",
+      "forecast_id": "hour start (last intraday update, vintage unknown)",
+      "actual": "hour end + 0 days 01:00:00 (Art. 16(1)(b) 543/2013) - regulatory bound, not measured"
+    },
+    "delta": "actual − forecast (MW); pct = delta / forecast if forecast ≥ 100 MW"
+  }
+}
