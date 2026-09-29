@@ -58,3 +58,7 @@ data/fundamental/benchmarks/*.tmp
 # Modul A: feature store panel + hourly zone table (reproducible via src.features.feature_store; manifest.json stays versioned)
 data/fundamental/features/*.parquet
 data/fundamental/features/*.tmp
+
+# Chapter 2 / module 1: REMIT UMM event log + raw ENTSO-E answers (src.data.remit_umm_scraper). NOT reproducible:
+# the live log is the only record of first publications and measured arrival times - back it up.
+data/remit/

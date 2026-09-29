@@ -53,8 +53,11 @@ src/
 │   │                              # bounds (DA D-1 18:00, actual MTU end + 1 h), raw cache, point-in-time load (§4k)
 │   ├── weather_fetcher.py         # MODUL A: Open-Meteo ERA5 daily mean temperature, 14 metro points → 10 zones
 │   │                              # (population weights), local day end + 1 h, raw cache (vintage 2026-09-29), manifest (§4l)
-│   └── benchmark_fetcher.py       # MODUL A: EXH9.DE (STOXX 600 Utilities ETF) / EXSA.DE (STOXX 600 ETF), total return via
-│                                  # the snapshot pipeline, ^STOXX tracking check, manifest (§4l)
+│   ├── benchmark_fetcher.py       # MODUL A: EXH9.DE (STOXX 600 Utilities ETF) / EXSA.DE (STOXX 600 ETF), total return via
+│   │                              # the snapshot pipeline, ^STOXX tracking check, manifest (§4l)
+│   └── remit_umm_scraper.py       # CHAPTER 2 / MODULE 1: REMIT UMM - ENTSO-E A80 unplanned unavailability (ZIP of XML),
+│                                  # docStatus A05/A09/A13, offset paging + window split, parser → UmmEvent, real-time
+│                                  # poller (update-axis watermarks, dedupe, fetched_at), JSONL event log, raw cache (§4m)
 ├── analysis/cost_model.py         # purchase taxes (ES/IT/FR FTT, UK SDRT), settlement-date/ticker exact -
 │                                  # stage 6 AND engines (#11; IT/FR since #14 = final cost lock before the holdout)
 ├── analysis/daily_scanner.py      # 7-stage pair scanner on log prices (Phase D2, dev window only, frozen spec v3.1,
@@ -81,6 +84,8 @@ src/
 │                                  # SHAP + null importance (max-stat FWER), interactions, regimes, verdicts V1-V6 (§4l)
 ├── features/feature_store.py      # MODUL A: point-in-time daily panel T × 25 names (37 features, decision T 17:15 CET) +
 │                                  # hourly zone table, per-family source stamps, perturbation look-ahead check (§4l)
+├── features/event_metrics.py      # CHAPTER 2 / MODULE 1: grid shock = unavailable MW / point-in-time mean zonal load,
+│                                  # 168 h energy share, revision deltas, descriptive classes, zone state as of τ (§4m)
 ├── signals/zscore_engine.py       # Phase D3: daily z-score signals, β-neutral sizing, costs, t+1 fills
 ├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
 ├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
@@ -1652,6 +1657,78 @@ same-weekday z including D, 5-day anomaly over gaps, post window with pre availa
 print, GK vol including the bar of T, k-fold without purge / embargo, walk-forward gap off by one, HOLD training on the
 future, regime thresholds from the full sample, tax on sales, rotation per ticker, no max statistic, regressor without
 winsorising, V1 without halves, inflated t) each fail the suite. Full suite 549 passed.
+
+### 4m. Chapter 2, module 1 - REMIT UMM scraper & grid shock metric (branch `feature/remit-umm-engine`)
+**Status (2026-09-29): data + feature layer only.** No signal, veto or strategy uses it; no equity series has been
+compared with it; `data/dsr_trial_log.json` unchanged. Motivation: paper §6.4 - unplanned outages are unscheduled,
+firm-specific and not neutralised by hedging. Any event study on these messages is trial N ≥ 6 with its own frozen
+specification and a forward test (paper §6.2).
+
+```bash
+docker compose --profile research run --rm bot-research python3 -m src.data.remit_umm_scraper --once          # one poll, 10 zones
+docker compose --profile research run --rm bot-research python3 -m src.data.remit_umm_scraper --loop --interval 300
+docker compose --profile research run --rm bot-research python3 -m src.data.remit_umm_scraper --parse answer.zip  # offline
+```
+```python
+from src.data.remit_umm_scraper import read_events_jsonl, default_event_log, events_to_frame
+from src.features.event_metrics import grid_shock_frame, active_unavailability, default_load_reference
+events = read_events_jsonl(default_event_log())
+shocks = grid_shock_frame(events, default_load_reference(), basis="fetched")        # live: measured arrival time
+state = active_unavailability(events, decision_time_utc, basis="fetched", load_reference=default_load_reference())
+```
+
+Source: ENTSO-E TP 15.1.A&B, document type A80 (A77 production units optional), `businessType` A54 (unplanned) by
+default. The TP is a *secondary* publication of REMIT inside information (Reg. 543/2013 Art. 15(1): ≤ 1 h after the
+change for units ≥ 100 MW); the IIP (e.g. EEX Transparency) can be earlier - TP vs. IIP latency is open.
+
+Rules:
+- Request: `documentType`, `biddingZone_domain`, `businessType`, `docStatus`, `periodStart/End` (event window ≤ 1 year),
+  `periodStartUpdate/EndUpdate` (update window), `offset` (spelling as in entsoe-py 0.8.1). docStatus A05 / A09 / A13 is
+  queried separately - no reliance on the API default. ≤ 200 documents per answer, offset 0 … 4 800; an overflowing
+  window is halved (update axis first, down to 10 min). Transport as §4f (pacing, backoff, `Retry-After`, 401/403 fatal,
+  token redacted); paging errors ("exceeds allowed limit") → `UmmPaginationError`.
+- Payload: ZIP of `Unavailability_MarketDocument` XMLs (namespace `outagedocument:3:0`), a bare document or an
+  acknowledgement ("No matching data" = empty). ZIP limits (2 000 members, 10 MB/member, 256 MB total); DOCTYPE/ENTITY
+  declarations refused. A malformed document is rejected alone (logged, `report.rejected`), never the whole answer.
+- Features per document × TimeSeries (`UmmEvent`): `timestamp_published` = `createdDateTime`; `event_status` new
+  (A05, rev 1) / update (A05, rev > 1) / cancelled (A09) / withdrawn (A13); `plant_type` psrType → nuclear, gas, coal
+  (B02/B03/B05), oil, hydro (B10-B12), wind, solar, … (`psr_type` keeps the detail, missing → `unknown`);
+  `bidding_zone` EIC → key, German control areas / DE-LU / AT → `DE_AT_LU` before 2018-09-30 22:00 UTC, unknown EIC →
+  `None`; `capacity_unavailable_mw` = peak of nominalP − available over the `Available_Period` profile (A03 variable
+  blocks, A01 fixed blocks, calendar resolutions exact), NaN without nominalP; `expected_duration` = announced end −
+  start (TimeSeries dates, else the document period).
+- Poller: one watermark per (zone, status); query `[watermark − 30 min, now]` (first poll: 6 h), event window
+  `[now − 7 d, now + 357 d]`; watermark advances only on success; dedupe by `mRID/series@revision` (memory 3 d);
+  401/403 stops the loop (exit 4). Log: `data/remit/umm_events_A80.jsonl` (append + fsync; a truncated last line is
+  skipped, corruption elsewhere raises; failed writes stay buffered); raw answers `data/remit/raw/<ZONE>/`.
+
+Causal timing (open verification items, check on the first live run):
+1. `fetched_at_utc` is the only *measured* availability time - live decisions use `basis="fetched"`.
+2. For A44 the API sets `createdDateTime` to the request time. For outage documents this is **not yet verified**; an
+   answer whose documents all share one `createdDateTime` within 120 s of the fetch is flagged
+   (`publication_time_suspect`, logged as error); a document "published" > 5 min after its receipt is rejected.
+3. Unverified whether the API serves every revision or only the latest: a backfill can miss first publications (later,
+   never earlier - conservative); only the poller log is an event history.
+
+Grid shock (`features/event_metrics.py`): `load_share = C_eff / L_z(τ)` with `C_eff` = 0 for cancelled / withdrawn;
+`energy_share` = unavailable MWh on `[τ, τ + 168 h)` / (`L_z(τ)` · 168 h); `delta_capacity_mw` against the latest earlier
+revision available no later than τ (revision 1 → previous 0; later revision without predecessor → NaN). `L_z(τ)`:
+`TrailingLoadReference` (hourly actual load, `[τ − 365 d, τ)`, rows published before τ, coverage ≥ 90 %; research
+standard) or the registered prior `REFERENCE_MEAN_LOAD_MW` (Ember 2024 demand / 8 784 h, 18 single-zone countries,
+served only from 2026-09-29 on - never for historical events). Descriptive classes fixed before any return contact:
+none 0 · minor < 1 % · moderate 1-3 % · major 3-10 % · extreme ≥ 10 %. 1 500 MW: AT 18.4 % (extreme), FR 2.8 %
+(moderate). `active_unavailability(events, τ)`: latest revision per outage known strictly before τ, capacity from the
+profile at τ, per zone (optionally × plant type). Not modelled: market coupling (AT ↔ DE_LU), interconnector headroom,
+residual load, merit-order position.
+
+Tests: `tests/test_remit_scraper.py` (109) with the official ENTSO-E A80 reference XML (gitlab.entsoe.eu, SHA-256
+pinned, `tests/fixtures/remit/`) and live-shaped ZIP answers; `tests/test_event_metrics.py` (34). Mutation-checked: 14
+mutations (active state with ≤ τ, trailing load ignoring publication time, prior served before registration, cancellation
+as shortfall, predecessor visible only later, every A05 = new, DE-AT-LU split off by one, publication after receipt,
+trough instead of peak shortfall, watermark advanced on failure, entity guard removed, A03 blocks to interval end, paging
+after one page) - 13 fail the suite; the survivor (trailing window without upper bound) is equivalent because rows
+published before their hour are rejected at construction. Full suite 692 passed (Python 3.12, pandas 3.0.6; new tests
+also on pandas 2.2.3).
 
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.

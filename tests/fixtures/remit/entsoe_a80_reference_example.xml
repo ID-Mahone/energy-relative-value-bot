@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Unavailability_MarketDocument xmlns="urn:iec62325.351:tc57wg16:451-6:outagedocument:3:0">
+    <mRID>1</mRID>
+    <revisionNumber>1</revisionNumber>
+    <type>A80</type>                                <!-- A80: Generation unit unavailability, A77: Production unit unavailability -->
+    <process.processType>A26</process.processType>  <!-- A26 = Unavailability information -->
+    <createdDateTime>2013-12-18T12:15:21Z</createdDateTime>	
+    <sender_MarketParticipant.mRID codingScheme="A01" >10XDE-VE-TRANSMK</sender_MarketParticipant.mRID>         <!-- (document owner (Code)) -->
+    <sender_MarketParticipant.marketRole.type>A04</sender_MarketParticipant.marketRole.type>   <!-- (code of Srole associated with MarketParticipant) 
+    																								A20 = Party Connected to the Grid
+																									A39 = Data Provider
+																									A04 = System Operator or TSO
+																									A32 = Market Information Aggregator -->
+    <receiver_MarketParticipant.mRID codingScheme="A01">10X1001A1001A450</receiver_MarketParticipant.mRID>  <!-- (code of doc. recipient) -->
+    <receiver_MarketParticipant.marketRole.type>A32</receiver_MarketParticipant.marketRole.type>       <!-- (code of role associated with MarketParticipant) --> 
+    <unavailability_Time_Period.timeInterval>
+		<start>2013-12-20T10:00Z</start>
+		<end>2013-12-20T21:00Z</end>
+	</unavailability_Time_Period.timeInterval>
+    <docStatus>
+        <value>A05</value> <!-- Optional; A05: Active, A09: Cancelled, A13: Withdrawn -->
+    </docStatus>
+    <TimeSeries>
+        <mRID>1</mRID>
+        <businessType>A53</businessType>    <!-- A53: Planned maintenance, A54: Forced unavailability -->
+        <biddingZone_Domain.mRID codingScheme="A01">10YDE-VE-------2</biddingZone_Domain.mRID>
+        <!-- Outage time interval -->
+        <start_DateAndOrTime.date>2013-12-20</start_DateAndOrTime.date> 	<!-- Outage start date -->
+        <start_DateAndOrTime.time>10:00:00Z</start_DateAndOrTime.time> 		<!-- Outage start time -->
+        <end_DateAndOrTime.date>2013-12-20</end_DateAndOrTime.date>			<!-- Outage end date -->
+        <end_DateAndOrTime.time>11:00:00Z</end_DateAndOrTime.time>			<!-- Outage end time -->
+        <quantity_Measure_Unit.name>MAW</quantity_Measure_Unit.name>
+        <curveType>A03</curveType>          <!-- A01 = Sequential Fixed Block; A03 = Variable Sized Block -->
+		<production_RegisteredResource.mRID codingScheme="A01">21W000000000999P</production_RegisteredResource.mRID>	<!-- Production Unit Identification -->         
+		<production_RegisteredResource.pSRType.powerSystemResources.mRID codingScheme="A01">21W000000000999G</production_RegisteredResource.pSRType.powerSystemResources.mRID>		<!--  Generation Unit Identification - used only for Generation Unit outages -->
+		<Available_Period>
+            <timeInterval>
+				<start>2013-12-20T10:00Z</start>
+				<end>2013-12-20T11:00Z</end>
+			</timeInterval>
+            <resolution>PT60M</resolution>      <!-- PT1M, PT15M, PT30M, PT60M, PT1D, PT7D, P1M, P1Y -->
+            <Point>
+                <position>1</position>
+                <quantity>100</quantity>	<!-- Available capacity -->
+            </Point>
+        </Available_Period>
+	   	<Reason>                <!-- optional comment -->
+			<code>A95</code> 	<!-- 	A95: complementary information (this requires the use of the ReasonText attribute.) -->
+			<text>Some comment</text>	<!-- Dependent - This provides additional textual information concerning the unavailability which may be provided as necessary. -->
+		</Reason>
+    </TimeSeries>
+	<Reason>
+		<code>B20</code> 	    <!-- B18: Failure, B19: Foreseen Maintenance, B20: Shutdown -->
+	</Reason>
+</Unavailability_MarketDocument>
