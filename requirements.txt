@@ -16,5 +16,9 @@ yfinance>=0.2.38
 # Legacy fundamentals quarantine (src/legacy_fundamentals: entsoe_client calls load_dotenv at import)
 python-dotenv>=1.0.1
 
+# Research ML (Modul A: src/analysis/ml_alpha_engine.py - LightGBM, TreeSHAP interaction values)
+lightgbm>=4.5.0
+shap>=0.46.0
+
 # Tests
 pytest>=8.0.0

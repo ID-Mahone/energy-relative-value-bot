@@ -1,0 +1,546 @@
+{
+ "spec_sha256": "709d70e1463182794cfa3afdff6933bdff2b1041e5834306d6ddae33c77c07e8",
+ "generated_at_utc": "2026-09-29T06:41:32+00:00",
+ "power_check": {
+  "effect_0.0": {
+   "rows": [
+    {
+     "seed": 0,
+     "fund_ic": -0.00256826,
+     "fund_t": -0.34575011,
+     "v1_t_part": false,
+     "inc_t": 1.17166106,
+     "v2": false,
+     "lin_t": 1.70347674,
+     "v3": false
+    },
+    {
+     "seed": 1,
+     "fund_ic": -0.00646956,
+     "fund_t": -0.95154762,
+     "v1_t_part": false,
+     "inc_t": -0.58436326,
+     "v2": false,
+     "lin_t": -1.23076851,
+     "v3": false
+    },
+    {
+     "seed": 2,
+     "fund_ic": 0.00337005,
+     "fund_t": 0.46922854,
+     "v1_t_part": false,
+     "inc_t": 0.51692845,
+     "v2": false,
+     "lin_t": 0.42562787,
+     "v3": false
+    },
+    {
+     "seed": 3,
+     "fund_ic": -0.00324954,
+     "fund_t": -0.46477307,
+     "v1_t_part": false,
+     "inc_t": -0.02110688,
+     "v2": false,
+     "lin_t": -0.25750174,
+     "v3": false
+    },
+    {
+     "seed": 4,
+     "fund_ic": 0.01191549,
+     "fund_t": 1.67383047,
+     "v1_t_part": false,
+     "inc_t": -0.89661782,
+     "v2": false,
+     "lin_t": -0.3813726,
+     "v3": false
+    }
+   ],
+   "v1_rate": 0.0,
+   "v2_rate": 0.0,
+   "v3_rate": 0.0,
+   "mean_fund_ic": 0.00059964
+  },
+  "effect_0.02": {
+   "rows": [
+    {
+     "seed": 0,
+     "fund_ic": 0.00107098,
+     "fund_t": 0.14673237,
+     "v1_t_part": false,
+     "inc_t": 0.74031298,
+     "v2": false,
+     "lin_t": 1.73678488,
+     "v3": false
+    },
+    {
+     "seed": 1,
+     "fund_ic": -0.00798275,
+     "fund_t": -1.18062274,
+     "v1_t_part": false,
+     "inc_t": -0.6579687,
+     "v2": false,
+     "lin_t": -1.35615261,
+     "v3": false
+    },
+    {
+     "seed": 2,
+     "fund_ic": 0.01062043,
+     "fund_t": 1.44369495,
+     "v1_t_part": false,
+     "inc_t": 1.56354837,
+     "v2": false,
+     "lin_t": -0.02322066,
+     "v3": false
+    },
+    {
+     "seed": 3,
+     "fund_ic": -0.00015384,
+     "fund_t": -0.02198666,
+     "v1_t_part": false,
+     "inc_t": 0.80142617,
+     "v2": false,
+     "lin_t": 0.31856528,
+     "v3": false
+    },
+    {
+     "seed": 4,
+     "fund_ic": 0.00751088,
+     "fund_t": 1.03314968,
+     "v1_t_part": false,
+     "inc_t": -0.21952257,
+     "v2": false,
+     "lin_t": -0.19142122,
+     "v3": false
+    }
+   ],
+   "v1_rate": 0.0,
+   "v2_rate": 0.0,
+   "v3_rate": 0.0,
+   "mean_fund_ic": 0.00221314
+  },
+  "effect_0.04": {
+   "rows": [
+    {
+     "seed": 0,
+     "fund_ic": 0.00828011,
+     "fund_t": 1.16362532,
+     "v1_t_part": false,
+     "inc_t": 1.89957226,
+     "v2": false,
+     "lin_t": 1.87696801,
+     "v3": false
+    },
+    {
+     "seed": 1,
+     "fund_ic": 0.00353603,
+     "fund_t": 0.52794261,
+     "v1_t_part": false,
+     "inc_t": 0.5501621,
+     "v2": false,
+     "lin_t": -0.76701512,
+     "v3": false
+    },
+    {
+     "seed": 2,
+     "fund_ic": 0.02676743,
+     "fund_t": 3.73891003,
+     "v1_t_part": true,
+     "inc_t": 3.85748389,
+     "v2": true,
+     "lin_t": 0.44396317,
+     "v3": false
+    },
+    {
+     "seed": 3,
+     "fund_ic": 0.00227723,
+     "fund_t": 0.32214752,
+     "v1_t_part": false,
+     "inc_t": 2.07776495,
+     "v2": true,
+     "lin_t": -0.42479513,
+     "v3": false
+    },
+    {
+     "seed": 4,
+     "fund_ic": 0.01762327,
+     "fund_t": 2.56695191,
+     "v1_t_part": true,
+     "inc_t": 1.05842939,
+     "v2": false,
+     "lin_t": -0.21146419,
+     "v3": false
+    }
+   ],
+   "v1_rate": 0.4,
+   "v2_rate": 0.4,
+   "v3_rate": 0.0,
+   "mean_fund_ic": 0.01169681
+  },
+  "effect_0.08": {
+   "rows": [
+    {
+     "seed": 0,
+     "fund_ic": 0.05312621,
+     "fund_t": 7.3399513,
+     "v1_t_part": true,
+     "inc_t": 5.62929503,
+     "v2": true,
+     "lin_t": 3.2881617,
+     "v3": true
+    },
+    {
+     "seed": 1,
+     "fund_ic": 0.04267212,
+     "fund_t": 5.93789467,
+     "v1_t_part": true,
+     "inc_t": 5.59151023,
+     "v2": true,
+     "lin_t": 0.83661582,
+     "v3": false
+    },
+    {
+     "seed": 2,
+     "fund_ic": 0.06921169,
+     "fund_t": 9.25951691,
+     "v1_t_part": true,
+     "inc_t": 7.74374784,
+     "v2": true,
+     "lin_t": 1.01767472,
+     "v3": false
+    },
+    {
+     "seed": 3,
+     "fund_ic": 0.04779768,
+     "fund_t": 6.80952998,
+     "v1_t_part": true,
+     "inc_t": 6.53789228,
+     "v2": true,
+     "lin_t": 1.48128903,
+     "v3": false
+    },
+    {
+     "seed": 4,
+     "fund_ic": 0.05895908,
+     "fund_t": 8.20160412,
+     "v1_t_part": true,
+     "inc_t": 5.35055162,
+     "v2": true,
+     "lin_t": 1.21118603,
+     "v3": false
+    }
+   ],
+   "v1_rate": 1.0,
+   "v2_rate": 1.0,
+   "v3_rate": 0.2,
+   "mean_fund_ic": 0.05435335
+  }
+ },
+ "plumbing": [
+  {
+   "seed": 0,
+   "verdicts": {
+    "V1_fundamental_information": {
+     "checks": {
+      "mean_ic_positive": true,
+      "t_ge_crit": false,
+      "perm_p_lt_alpha": false,
+      "both_halves_positive": false
+     },
+     "pass": false
+    },
+    "V2_incremental_over_controls": {
+     "checks": {
+      "diff_positive": true,
+      "t_ge_crit": false
+     },
+     "pass": false
+    },
+    "V3_nonlinearity_over_ridge": {
+     "checks": {
+      "diff_positive": false,
+      "t_ge_crit": false
+     },
+     "pass": false
+    },
+    "V4_tradeable_after_costs": {
+     "checks": {
+      "net_mean_positive": false,
+      "dsr_ge_threshold": false
+     },
+     "pass": false
+    },
+    "V5_classifier": {
+     "checks": {
+      "auc_gt_half": true,
+      "perm_p_lt_alpha": false
+     },
+     "pass": false
+    },
+    "V6_regime_alpha": {
+     "pass": false,
+     "n_pass": 0
+    },
+    "MODUL_A": {
+     "pass": false
+    }
+   },
+   "hold_fund_ic": {
+    "n_days": 862.0,
+    "mean_ic": 0.00887721,
+    "t": 1.27355826,
+    "p": 0.20316371,
+    "ic_first_half": 0.01855124,
+    "ic_second_half": -0.00079683,
+    "share_positive": 0.51856148
+   },
+   "hold_all_ic": {
+    "n_days": 862.0,
+    "mean_ic": 0.00376504,
+    "t": 0.51650561,
+    "p": 0.60563395,
+    "ic_first_half": 0.0163923,
+    "ic_second_half": -0.00886222,
+    "share_positive": 0.49303944
+   },
+   "permutation": {
+    "lgbm_reg|FUND": {
+     "n": 19,
+     "null_mean_ic": -0.00324685,
+     "null_q95_ic": 0.00585758,
+     "p_ic": 0.05
+    },
+    "lgbm_clf|FUND": {
+     "n": 19,
+     "null_mean_ic": -0.00479507,
+     "null_q95_ic": 0.00435893,
+     "p_ic": 0.45,
+     "null_mean_auc": 0.50047954,
+     "null_q95_auc": 0.51261337,
+     "p_auc": 0.35
+    },
+    "lgbm_reg|ALL": {
+     "n": 19,
+     "null_mean_ic": -0.00152543,
+     "null_q95_ic": 0.00681895,
+     "p_ic": 0.25
+    },
+    "lgbm_clf|ALL": {
+     "n": 19,
+     "null_mean_ic": -0.0043347,
+     "null_q95_ic": 0.00774289,
+     "p_ic": 0.6,
+     "null_mean_auc": 0.50069886,
+     "null_q95_auc": 0.51211516,
+     "p_auc": 0.85
+    }
+   },
+   "informative_features": [],
+   "regime_pass": 0,
+   "runtime_s": 617.5
+  },
+  {
+   "seed": 1,
+   "verdicts": {
+    "V1_fundamental_information": {
+     "checks": {
+      "mean_ic_positive": true,
+      "t_ge_crit": false,
+      "perm_p_lt_alpha": false,
+      "both_halves_positive": false
+     },
+     "pass": false
+    },
+    "V2_incremental_over_controls": {
+     "checks": {
+      "diff_positive": true,
+      "t_ge_crit": false
+     },
+     "pass": false
+    },
+    "V3_nonlinearity_over_ridge": {
+     "checks": {
+      "diff_positive": true,
+      "t_ge_crit": false
+     },
+     "pass": false
+    },
+    "V4_tradeable_after_costs": {
+     "checks": {
+      "net_mean_positive": false,
+      "dsr_ge_threshold": false
+     },
+     "pass": false
+    },
+    "V5_classifier": {
+     "checks": {
+      "auc_gt_half": false,
+      "perm_p_lt_alpha": false
+     },
+     "pass": false
+    },
+    "V6_regime_alpha": {
+     "pass": false,
+     "n_pass": 0
+    },
+    "MODUL_A": {
+     "pass": false
+    }
+   },
+   "hold_fund_ic": {
+    "n_days": 862.0,
+    "mean_ic": 0.01027702,
+    "t": 1.50456316,
+    "p": 0.13280315,
+    "ic_first_half": 0.03279594,
+    "ic_second_half": -0.01224189,
+    "share_positive": 0.52668213
+   },
+   "hold_all_ic": {
+    "n_days": 862.0,
+    "mean_ic": -0.0040207,
+    "t": -0.58838421,
+    "p": 0.55642874,
+    "ic_first_half": 0.01956134,
+    "ic_second_half": -0.02760274,
+    "share_positive": 0.49767981
+   },
+   "permutation": {
+    "lgbm_reg|FUND": {
+     "n": 19,
+     "null_mean_ic": 0.00074286,
+     "null_q95_ic": 0.01226737,
+     "p_ic": 0.2
+    },
+    "lgbm_clf|FUND": {
+     "n": 19,
+     "null_mean_ic": 0.00370355,
+     "null_q95_ic": 0.01262277,
+     "p_ic": 0.6,
+     "null_mean_auc": 0.49961246,
+     "null_q95_auc": 0.51358983,
+     "p_auc": 0.95
+    },
+    "lgbm_reg|ALL": {
+     "n": 19,
+     "null_mean_ic": 0.00113244,
+     "null_q95_ic": 0.00929128,
+     "p_ic": 0.8
+    },
+    "lgbm_clf|ALL": {
+     "n": 19,
+     "null_mean_ic": 0.00213188,
+     "null_q95_ic": 0.01315481,
+     "p_ic": 0.55,
+     "null_mean_auc": 0.49806627,
+     "null_q95_auc": 0.51046548,
+     "p_auc": 0.85
+    }
+   },
+   "informative_features": [],
+   "regime_pass": 0,
+   "runtime_s": 608.4
+  },
+  {
+   "seed": 2,
+   "verdicts": {
+    "V1_fundamental_information": {
+     "checks": {
+      "mean_ic_positive": true,
+      "t_ge_crit": false,
+      "perm_p_lt_alpha": false,
+      "both_halves_positive": false
+     },
+     "pass": false
+    },
+    "V2_incremental_over_controls": {
+     "checks": {
+      "diff_positive": true,
+      "t_ge_crit": false
+     },
+     "pass": false
+    },
+    "V3_nonlinearity_over_ridge": {
+     "checks": {
+      "diff_positive": false,
+      "t_ge_crit": false
+     },
+     "pass": false
+    },
+    "V4_tradeable_after_costs": {
+     "checks": {
+      "net_mean_positive": false,
+      "dsr_ge_threshold": false
+     },
+     "pass": false
+    },
+    "V5_classifier": {
+     "checks": {
+      "auc_gt_half": true,
+      "perm_p_lt_alpha": false
+     },
+     "pass": false
+    },
+    "V6_regime_alpha": {
+     "pass": false,
+     "n_pass": 0
+    },
+    "MODUL_A": {
+     "pass": false
+    }
+   },
+   "hold_fund_ic": {
+    "n_days": 862.0,
+    "mean_ic": 0.00392538,
+    "t": 0.56601729,
+    "p": 0.57152951,
+    "ic_first_half": -0.00501978,
+    "ic_second_half": 0.01287055,
+    "share_positive": 0.51972158
+   },
+   "hold_all_ic": {
+    "n_days": 862.0,
+    "mean_ic": -0.00207869,
+    "t": -0.30016117,
+    "p": 0.76412668,
+    "ic_first_half": -0.00858691,
+    "ic_second_half": 0.00442954,
+    "share_positive": 0.49071926
+   },
+   "permutation": {
+    "lgbm_reg|FUND": {
+     "n": 19,
+     "null_mean_ic": -0.00255576,
+     "null_q95_ic": 0.00617874,
+     "p_ic": 0.2
+    },
+    "lgbm_clf|FUND": {
+     "n": 19,
+     "null_mean_ic": -0.00089555,
+     "null_q95_ic": 0.00984114,
+     "p_ic": 0.3,
+     "null_mean_auc": 0.50152136,
+     "null_q95_auc": 0.51217824,
+     "p_auc": 0.3
+    },
+    "lgbm_reg|ALL": {
+     "n": 19,
+     "null_mean_ic": -0.00207056,
+     "null_q95_ic": 0.00894201,
+     "p_ic": 0.55
+    },
+    "lgbm_clf|ALL": {
+     "n": 19,
+     "null_mean_ic": -0.0012993,
+     "null_q95_ic": 0.01404357,
+     "p_ic": 0.15,
+     "null_mean_auc": 0.50167117,
+     "null_q95_auc": 0.51496607,
+     "p_auc": 0.15
+    }
+   },
+   "informative_features": [],
+   "regime_pass": 0,
+   "runtime_s": 624.9
+  }
+ ]
+}

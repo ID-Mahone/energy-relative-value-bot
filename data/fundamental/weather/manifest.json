@@ -1,0 +1,380 @@
+{
+  "schema_version": 1,
+  "generated_at_utc": "2026-09-29T05:24:41+00:00",
+  "source": {
+    "url": "https://archive-api.open-meteo.com/v1/archive",
+    "model": "era5",
+    "variable": "temperature_2m_mean",
+    "unit": "°C",
+    "first_day": "2012-01-01",
+    "last_day": "2026-09-25"
+  },
+  "timing": {
+    "available_from": "local day end + 0 days 01:00:00",
+    "zone_tz": {
+      "DE_LU": "Europe/Berlin",
+      "AT": "Europe/Vienna",
+      "FR": "Europe/Paris",
+      "BE": "Europe/Brussels",
+      "ES": "Europe/Madrid",
+      "PT": "Europe/Lisbon",
+      "IT_NORD": "Europe/Rome",
+      "IT_CSUD": "Europe/Rome",
+      "IT_SUD": "Europe/Rome",
+      "FI": "Europe/Helsinki"
+    },
+    "limitation": "ERA5 reanalysis (not the d+1 vintage) - stands in for station observations"
+  },
+  "points": [
+    {
+      "key": "DE_LU_rhine_ruhr",
+      "zone": "DE_LU",
+      "name": "rhine_ruhr",
+      "latitude": 51.46,
+      "longitude": 7.01,
+      "weight": 10.0,
+      "tz": "Europe/Berlin"
+    },
+    {
+      "key": "DE_LU_berlin",
+      "zone": "DE_LU",
+      "name": "berlin",
+      "latitude": 52.52,
+      "longitude": 13.4,
+      "weight": 4.5,
+      "tz": "Europe/Berlin"
+    },
+    {
+      "key": "DE_LU_munich",
+      "zone": "DE_LU",
+      "name": "munich",
+      "latitude": 48.14,
+      "longitude": 11.58,
+      "weight": 3.0,
+      "tz": "Europe/Berlin"
+    },
+    {
+      "key": "AT_vienna",
+      "zone": "AT",
+      "name": "vienna",
+      "latitude": 48.21,
+      "longitude": 16.37,
+      "weight": 2.9,
+      "tz": "Europe/Vienna"
+    },
+    {
+      "key": "FR_paris",
+      "zone": "FR",
+      "name": "paris",
+      "latitude": 48.86,
+      "longitude": 2.35,
+      "weight": 12.5,
+      "tz": "Europe/Paris"
+    },
+    {
+      "key": "FR_lyon",
+      "zone": "FR",
+      "name": "lyon",
+      "latitude": 45.76,
+      "longitude": 4.84,
+      "weight": 2.3,
+      "tz": "Europe/Paris"
+    },
+    {
+      "key": "BE_brussels",
+      "zone": "BE",
+      "name": "brussels",
+      "latitude": 50.85,
+      "longitude": 4.35,
+      "weight": 2.1,
+      "tz": "Europe/Brussels"
+    },
+    {
+      "key": "ES_madrid",
+      "zone": "ES",
+      "name": "madrid",
+      "latitude": 40.42,
+      "longitude": -3.7,
+      "weight": 6.8,
+      "tz": "Europe/Madrid"
+    },
+    {
+      "key": "ES_barcelona",
+      "zone": "ES",
+      "name": "barcelona",
+      "latitude": 41.39,
+      "longitude": 2.17,
+      "weight": 5.6,
+      "tz": "Europe/Madrid"
+    },
+    {
+      "key": "PT_lisbon",
+      "zone": "PT",
+      "name": "lisbon",
+      "latitude": 38.72,
+      "longitude": -9.14,
+      "weight": 2.9,
+      "tz": "Europe/Lisbon"
+    },
+    {
+      "key": "IT_NORD_milan",
+      "zone": "IT_NORD",
+      "name": "milan",
+      "latitude": 45.46,
+      "longitude": 9.19,
+      "weight": 4.3,
+      "tz": "Europe/Rome"
+    },
+    {
+      "key": "IT_CSUD_rome",
+      "zone": "IT_CSUD",
+      "name": "rome",
+      "latitude": 41.9,
+      "longitude": 12.5,
+      "weight": 4.3,
+      "tz": "Europe/Rome"
+    },
+    {
+      "key": "IT_SUD_bari",
+      "zone": "IT_SUD",
+      "name": "bari",
+      "latitude": 41.12,
+      "longitude": 16.87,
+      "weight": 1.2,
+      "tz": "Europe/Rome"
+    },
+    {
+      "key": "FI_helsinki",
+      "zone": "FI",
+      "name": "helsinki",
+      "latitude": 60.17,
+      "longitude": 24.94,
+      "weight": 1.5,
+      "tz": "Europe/Helsinki"
+    }
+  ],
+  "raw_sha256": {
+    "DE_LU_rhine_ruhr": "37f22d453f2aa46625ee241f042c5db5789d922f743faaf13e7d981abde32b12",
+    "DE_LU_berlin": "89f192fbdac14be83076427e78397db25f9e991b176eb5fc688bb7ae38164d81",
+    "DE_LU_munich": "867edfc3ec8461e8ca67c15fb3d46b3b0942ebb01ed13bb57917dd6c48bbc0ab",
+    "AT_vienna": "c9f1bc4fe2208016602c016cba518edc3f06a23b6264a7d1e35b6e897202d19a",
+    "FR_paris": "97ff981179075a9d9cb4e3fb0eacb1b9ba85e82d721220629d6d8e0bea1fbd5a",
+    "FR_lyon": "f51a7bea4d22444a56207982bfd91fe1ab3afb8eac17415e36db82de496bb5f3",
+    "BE_brussels": "012a89ca4866a3eb68fdb1bf01d5b395f4e00e5a13916ee9dfaec239f7d7fc83",
+    "ES_madrid": "4c44a6c60ce3dfdb8084eb35b2a0a11103634d1ecf1f1076f81c42f942c521c9",
+    "ES_barcelona": "4de40520cd3d1694ab9c64fbd2409b3878fbd224615027f0ce0817af66221c7e",
+    "PT_lisbon": "0400c9b7315332358cc46151faf7d63af90c3802bda73b6ae3887f58aa56d60d",
+    "IT_NORD_milan": "920f0a6213b9bfc9f1a931019292faaff75c07d6fb4182f6642bea80646fa317",
+    "IT_CSUD_rome": "9823e52ee3e8b21363996b1788d2d02e82bd7de050e78a348442f66d7b39b057",
+    "IT_SUD_bari": "563a6d2833358df166f5ae1a1f38ae4ebd9f51ea5a4bcc24d51736fc8b7a35c2",
+    "FI_helsinki": "bc1c012d12092e8de280cad3d991c3cdb20cc17ffc4eedb70b5d82dc496ea753"
+  },
+  "files": {
+    "points_daily.parquet": {
+      "sha256": "c30de9cb0da971ee1bf399cc1dd35439c60dc19f6b6bb1329a441b3b0b82ab61",
+      "content_sha256": "b2da4f0c0752b6013f7f709271dbe26f94cd5efe5047986d5a08b3c3a4e6ae27"
+    },
+    "zones_daily.parquet": {
+      "sha256": "ac656ae3964d14d007476a3588e73db0fec8fc38ef9e5deb1c12213767701b94",
+      "content_sha256": "c62ff9de6654b34076646c02a1da489458296f07a76e9882fa5d29332a003a18"
+    }
+  },
+  "report": {
+    "points": {
+      "DE_LU_rhine_ruhr": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "missing_days": 2,
+        "outside_soft_bounds": 0,
+        "day_jumps_over_limit": 0,
+        "min_c": -9.7,
+        "max_c": 30.8
+      },
+      "DE_LU_berlin": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "missing_days": 2,
+        "outside_soft_bounds": 0,
+        "day_jumps_over_limit": 0,
+        "min_c": -16.3,
+        "max_c": 31.4
+      },
+      "DE_LU_munich": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "missing_days": 2,
+        "outside_soft_bounds": 0,
+        "day_jumps_over_limit": 0,
+        "min_c": -15.4,
+        "max_c": 28.4
+      },
+      "AT_vienna": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "missing_days": 2,
+        "outside_soft_bounds": 0,
+        "day_jumps_over_limit": 0,
+        "min_c": -12.8,
+        "max_c": 31.6
+      },
+      "FR_paris": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "missing_days": 2,
+        "outside_soft_bounds": 0,
+        "day_jumps_over_limit": 0,
+        "min_c": -6.1,
+        "max_c": 32.7
+      },
+      "FR_lyon": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "missing_days": 2,
+        "outside_soft_bounds": 0,
+        "day_jumps_over_limit": 0,
+        "min_c": -6.9,
+        "max_c": 32.1
+      },
+      "BE_brussels": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "missing_days": 2,
+        "outside_soft_bounds": 0,
+        "day_jumps_over_limit": 0,
+        "min_c": -9.8,
+        "max_c": 30.1
+      },
+      "ES_madrid": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "missing_days": 2,
+        "outside_soft_bounds": 0,
+        "day_jumps_over_limit": 0,
+        "min_c": -2.2,
+        "max_c": 32.5
+      },
+      "ES_barcelona": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "missing_days": 2,
+        "outside_soft_bounds": 0,
+        "day_jumps_over_limit": 0,
+        "min_c": 1.6,
+        "max_c": 30.7
+      },
+      "PT_lisbon": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "missing_days": 2,
+        "outside_soft_bounds": 0,
+        "day_jumps_over_limit": 0,
+        "min_c": 6.2,
+        "max_c": 29.2
+      },
+      "IT_NORD_milan": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "missing_days": 2,
+        "outside_soft_bounds": 0,
+        "day_jumps_over_limit": 0,
+        "min_c": -4.2,
+        "max_c": 32.0
+      },
+      "IT_CSUD_rome": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "missing_days": 2,
+        "outside_soft_bounds": 0,
+        "day_jumps_over_limit": 0,
+        "min_c": -3.8,
+        "max_c": 32.3
+      },
+      "IT_SUD_bari": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "missing_days": 2,
+        "outside_soft_bounds": 0,
+        "day_jumps_over_limit": 0,
+        "min_c": -0.6,
+        "max_c": 36.7
+      },
+      "FI_helsinki": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "missing_days": 2,
+        "outside_soft_bounds": 0,
+        "day_jumps_over_limit": 0,
+        "min_c": -24.2,
+        "max_c": 25.7
+      }
+    },
+    "zones": {
+      "AT": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "valid_days": 5380,
+        "mean_c": 11.919349442379183
+      },
+      "BE": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "valid_days": 5380,
+        "mean_c": 11.648066914498143
+      },
+      "DE_LU": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "valid_days": 5380,
+        "mean_c": 11.031884227296866
+      },
+      "ES": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "valid_days": 5380,
+        "mean_c": 16.29084482551865
+      },
+      "FI": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "valid_days": 5380,
+        "mean_c": 6.802620817843866
+      },
+      "FR": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "valid_days": 5380,
+        "mean_c": 12.859916356877322
+      },
+      "IT_CSUD": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "valid_days": 5380,
+        "mean_c": 17.215371747211897
+      },
+      "IT_NORD": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "valid_days": 5380,
+        "mean_c": 14.886171003717473
+      },
+      "IT_SUD": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "valid_days": 5380,
+        "mean_c": 18.377992565055763
+      },
+      "PT": {
+        "first_valid": "2012-01-01",
+        "last_valid": "2026-09-23",
+        "valid_days": 5380,
+        "mean_c": 16.481449814126393
+      }
+    }
+  },
+  "library_versions": {
+    "pandas": "3.0.6",
+    "numpy": "2.5.3",
+    "pyarrow": "25.0.1",
+    "requests": "2.34.2"
+  }
+}

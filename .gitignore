@@ -45,3 +45,16 @@ data/fundamental/futures/*.tmp
 data/fundamental/imbalance/*.parquet
 data/fundamental/imbalance/*.tmp
 data/fundamental/imbalance/raw/
+
+# Modul A (feature store): ERA5 temperature (reproducible from the raw cache via src.data.weather_fetcher; manifest.json stays versioned)
+data/fundamental/weather/*.parquet
+data/fundamental/weather/*.tmp
+data/fundamental/weather/raw/
+
+# Modul A: STOXX 600 / Utilities ETF benchmarks (src.data.benchmark_fetcher; Yahoo rewrites history - the files are the vintage; manifest.json stays versioned)
+data/fundamental/benchmarks/*.parquet
+data/fundamental/benchmarks/*.tmp
+
+# Modul A: feature store panel + hourly zone table (reproducible via src.features.feature_store; manifest.json stays versioned)
+data/fundamental/features/*.parquet
+data/fundamental/features/*.tmp

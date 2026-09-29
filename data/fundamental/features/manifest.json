@@ -1,0 +1,787 @@
+{
+  "schema_version": 1,
+  "generated_at_utc": "2026-09-29T05:52:10+00:00",
+  "config": {
+    "version": "features-v1-2026-09-29",
+    "first_signal_day": "2018-01-02",
+    "last_signal_day": "2026-09-24",
+    "decision_local": "17:15",
+    "equity_open_local": "09:05",
+    "equity_close_available_local": "17:35",
+    "tickers": [
+      "RWE.DE",
+      "EOAN.DE",
+      "ENGI.PA",
+      "IBE.MC",
+      "ENEL.MI",
+      "EDP.LS",
+      "VER.VI",
+      "FORTUM.HE",
+      "ELE.MC",
+      "NTGY.MC",
+      "A2A.MI",
+      "IRE.MI",
+      "ACE.MI",
+      "HER.MI",
+      "EVN.VI",
+      "TRN.MI",
+      "SRG.MI",
+      "RED.MC",
+      "ENG.MC",
+      "ELI.BR",
+      "RENE.LS",
+      "IG.MI",
+      "EDPR.LS",
+      "ERG.MI",
+      "SLR.MC"
+    ],
+    "sector": "EXH9.DE",
+    "market": "EXSA.DE",
+    "zdow_weeks": 8,
+    "zdow_min_obs": 6,
+    "z_window": 60,
+    "z_min_obs": 40,
+    "z_sd_floor": 1.0,
+    "vol_window": 20,
+    "vol_min_obs": 15,
+    "price_floor": 5.0,
+    "clim_years": 5,
+    "clim_halfwidth_days": 7,
+    "clim_min_years": 5,
+    "hdd_base_c": 18.0,
+    "hdd_threshold_c": 15.0,
+    "anomaly_days": 5,
+    "neighbour": [
+      [
+        "DE_LU",
+        "FR"
+      ],
+      [
+        "AT",
+        "DE_LU"
+      ],
+      [
+        "FR",
+        "DE_LU"
+      ],
+      [
+        "BE",
+        "FR"
+      ],
+      [
+        "ES",
+        "FR"
+      ],
+      [
+        "PT",
+        "ES"
+      ],
+      [
+        "IT_NORD",
+        "FR"
+      ],
+      [
+        "IT_CSUD",
+        "IT_NORD"
+      ],
+      [
+        "IT_SUD",
+        "IT_CSUD"
+      ],
+      [
+        "FI",
+        "DE_LU"
+      ]
+    ],
+    "imbalance_zone": [
+      [
+        "DE_LU",
+        "DE_LU"
+      ],
+      [
+        "AT",
+        "DE_LU"
+      ],
+      [
+        "FR",
+        "FR"
+      ],
+      [
+        "BE",
+        "FR"
+      ],
+      [
+        "ES",
+        "ES"
+      ],
+      [
+        "PT",
+        "ES"
+      ],
+      [
+        "IT_NORD",
+        null
+      ],
+      [
+        "IT_CSUD",
+        null
+      ],
+      [
+        "IT_SUD",
+        null
+      ],
+      [
+        "FI",
+        null
+      ]
+    ],
+    "imbalance_types": [
+      [
+        "DE_LU",
+        [
+          "solar",
+          "wind_onshore",
+          "wind_offshore"
+        ]
+      ],
+      [
+        "ES",
+        [
+          "solar",
+          "wind_onshore"
+        ]
+      ],
+      [
+        "FR",
+        [
+          "solar",
+          "wind_onshore"
+        ]
+      ]
+    ],
+    "commodity_windows": [
+      5,
+      20
+    ],
+    "gas_level_window": 250,
+    "level_z_window": 250,
+    "equity_windows": [
+      5,
+      20
+    ],
+    "gk_window": 20,
+    "gk_long_window": 120,
+    "gk_min_obs": 15,
+    "max_age_days": [
+      [
+        "power",
+        -1
+      ],
+      [
+        "weather",
+        3
+      ],
+      [
+        "imbalance",
+        0
+      ],
+      [
+        "commodity",
+        5
+      ]
+    ],
+    "return_gap_max": 5
+  },
+  "config_sha256": "2c9c4f9685a22d12e942bbd71f511a6d40fcda4c761c10edf2b65f8cef597355",
+  "features": [
+    {
+      "name": "pw_zdow",
+      "family": "power",
+      "feature_set": "FUND",
+      "unit": "σ",
+      "definition": "baseload B(D) vs. the same weekday of the 8 previous weeks"
+    },
+    {
+      "name": "css_zdow",
+      "family": "power",
+      "feature_set": "FUND",
+      "unit": "σ",
+      "definition": "CSS baseload vs. the same weekday of the 8 previous weeks"
+    },
+    {
+      "name": "cds_zdow",
+      "family": "power",
+      "feature_set": "FUND",
+      "unit": "σ",
+      "definition": "CDS baseload vs. the same weekday of the 8 previous weeks"
+    },
+    {
+      "name": "css_margin_share",
+      "family": "power",
+      "feature_set": "FUND",
+      "unit": "1",
+      "definition": "CSS / max(|B|, floor), clipped to [−5, 1]"
+    },
+    {
+      "name": "cds_margin_share",
+      "family": "power",
+      "feature_set": "FUND",
+      "unit": "1",
+      "definition": "CDS / max(|B|, floor), clipped to [−5, 1]"
+    },
+    {
+      "name": "css_cds_ratio",
+      "family": "power",
+      "feature_set": "FUND",
+      "unit": "1",
+      "definition": "(CSS − CDS) / (|CSS| + |CDS| + 1): gas vs. coal margin"
+    },
+    {
+      "name": "css_gk_rel20",
+      "family": "power",
+      "feature_set": "FUND",
+      "unit": "1",
+      "definition": "Garman-Klass vol of the hourly CSS profile (level form, 20 delivery days) / mean |B|"
+    },
+    {
+      "name": "css_rv_rel20",
+      "family": "power",
+      "feature_set": "FUND",
+      "unit": "1",
+      "definition": "std of daily ΔCSS baseload (20 delivery days) / mean |B|"
+    },
+    {
+      "name": "xz_diff_rel",
+      "family": "power",
+      "feature_set": "FUND",
+      "unit": "1",
+      "definition": "(B_home − B_neighbour) / max(mean(|B_home|, |B_nb|), floor)"
+    },
+    {
+      "name": "xz_diff_z60",
+      "family": "power",
+      "feature_set": "FUND",
+      "unit": "σ",
+      "definition": "B_home − B_neighbour vs. the 60 previous delivery days"
+    },
+    {
+      "name": "g_de_fr_z60",
+      "family": "power",
+      "feature_set": "FUND",
+      "unit": "σ",
+      "definition": "global: B_DE_LU − B_FR vs. the 60 previous delivery days"
+    },
+    {
+      "name": "g_es_pt_rel",
+      "family": "power",
+      "feature_set": "FUND",
+      "unit": "1",
+      "definition": "global: (B_ES − B_PT) / max(mean |B|, floor) (MIBEL split)"
+    },
+    {
+      "name": "temp_anom_1d",
+      "family": "weather",
+      "feature_set": "FUND",
+      "unit": "°C",
+      "definition": "T(d) − 5-year same-window climatology, last day"
+    },
+    {
+      "name": "temp_anom_5d",
+      "family": "weather",
+      "feature_set": "FUND",
+      "unit": "°C",
+      "definition": "mean anomaly of the last 5 days"
+    },
+    {
+      "name": "hdd_anom_5d",
+      "family": "weather",
+      "feature_set": "FUND",
+      "unit": "K·d/d",
+      "definition": "mean HDD − climatological HDD over the last 5 days"
+    },
+    {
+      "name": "imb_z_pre",
+      "family": "imbalance",
+      "feature_set": "FUND",
+      "unit": "σ",
+      "definition": "Σ types (actual − DA forecast) 08-12, causal 60-day z"
+    },
+    {
+      "name": "imb_z_post",
+      "family": "imbalance",
+      "feature_set": "FUND",
+      "unit": "σ",
+      "definition": "Σ types (actual − DA forecast) 12-16, causal 60-day z"
+    },
+    {
+      "name": "grid_stress_keur_h",
+      "family": "imbalance",
+      "feature_set": "FUND",
+      "unit": "kEUR/h",
+      "definition": "shortfall 12-16 (−Δ, MW) × gas marginal cost (TTF/0.50 + 0.375·EUA) / 1000"
+    },
+    {
+      "name": "grid_stress_x",
+      "family": "imbalance",
+      "feature_set": "FUND",
+      "unit": "1",
+      "definition": "−imb_z_post × gas marginal cost / its 250-day median"
+    },
+    {
+      "name": "ttf_ret5",
+      "family": "commodity",
+      "feature_set": "FUND",
+      "unit": "log",
+      "definition": "TTF roll-neutralised log return, 5 grid days"
+    },
+    {
+      "name": "ttf_ret20",
+      "family": "commodity",
+      "feature_set": "FUND",
+      "unit": "log",
+      "definition": "TTF roll-neutralised log return, 20 grid days"
+    },
+    {
+      "name": "ttf_rv20",
+      "family": "commodity",
+      "feature_set": "FUND",
+      "unit": "ann.",
+      "definition": "TTF realised volatility, 20 grid days, √252"
+    },
+    {
+      "name": "ttf_z250",
+      "family": "commodity",
+      "feature_set": "FUND",
+      "unit": "σ",
+      "definition": "TTF level vs. the 250 grid days up to T − 1"
+    },
+    {
+      "name": "eua_ret5",
+      "family": "commodity",
+      "feature_set": "FUND",
+      "unit": "log",
+      "definition": "EUA log return, 5 grid days"
+    },
+    {
+      "name": "eua_ret20",
+      "family": "commodity",
+      "feature_set": "FUND",
+      "unit": "log",
+      "definition": "EUA log return, 20 grid days"
+    },
+    {
+      "name": "coal_ret20",
+      "family": "commodity",
+      "feature_set": "FUND",
+      "unit": "log",
+      "definition": "API2 roll-neutralised log return, 20 grid days"
+    },
+    {
+      "name": "eq_ret1_x",
+      "family": "equity",
+      "feature_set": "CTRL",
+      "unit": "log",
+      "definition": "stock − sector log return of T − 1"
+    },
+    {
+      "name": "eq_ret5_x",
+      "family": "equity",
+      "feature_set": "CTRL",
+      "unit": "log",
+      "definition": "stock − sector log return T − 5 … T − 1"
+    },
+    {
+      "name": "eq_ret20_x",
+      "family": "equity",
+      "feature_set": "CTRL",
+      "unit": "log",
+      "definition": "stock − sector log return T − 20 … T − 1"
+    },
+    {
+      "name": "eq_gap_x",
+      "family": "equity",
+      "feature_set": "CTRL",
+      "unit": "log",
+      "definition": "overnight gap close T − 1 → open T, stock − sector"
+    },
+    {
+      "name": "eq_gk_vol20",
+      "family": "equity",
+      "feature_set": "CTRL",
+      "unit": "ann.",
+      "definition": "Garman-Klass vol (log form) of the stock, 20 sessions"
+    },
+    {
+      "name": "eq_vol_ratio",
+      "family": "equity",
+      "feature_set": "CTRL",
+      "unit": "1",
+      "definition": "GK vol 20 / GK vol 120 sessions"
+    },
+    {
+      "name": "sec_ret5",
+      "family": "equity",
+      "feature_set": "CTRL",
+      "unit": "log",
+      "definition": "sector ETF log return T − 5 … T − 1"
+    },
+    {
+      "name": "sec_ret20",
+      "family": "equity",
+      "feature_set": "CTRL",
+      "unit": "log",
+      "definition": "sector ETF log return T − 20 … T − 1"
+    },
+    {
+      "name": "mkt_ret5",
+      "family": "equity",
+      "feature_set": "CTRL",
+      "unit": "log",
+      "definition": "STOXX 600 ETF log return T − 5 … T − 1"
+    },
+    {
+      "name": "sec_gk_vol20",
+      "family": "equity",
+      "feature_set": "CTRL",
+      "unit": "ann.",
+      "definition": "Garman-Klass vol of the sector ETF, 20 sessions"
+    },
+    {
+      "name": "exposure",
+      "family": "static",
+      "feature_set": "BOTH",
+      "unit": "code",
+      "definition": "power_zone_mapping exposure category (categorical)"
+    }
+  ],
+  "feature_sets": {
+    "FUND": [
+      "pw_zdow",
+      "css_zdow",
+      "cds_zdow",
+      "css_margin_share",
+      "cds_margin_share",
+      "css_cds_ratio",
+      "css_gk_rel20",
+      "css_rv_rel20",
+      "xz_diff_rel",
+      "xz_diff_z60",
+      "g_de_fr_z60",
+      "g_es_pt_rel",
+      "temp_anom_1d",
+      "temp_anom_5d",
+      "hdd_anom_5d",
+      "imb_z_pre",
+      "imb_z_post",
+      "grid_stress_keur_h",
+      "grid_stress_x",
+      "ttf_ret5",
+      "ttf_ret20",
+      "ttf_rv20",
+      "ttf_z250",
+      "eua_ret5",
+      "eua_ret20",
+      "coal_ret20",
+      "exposure"
+    ],
+    "CTRL": [
+      "eq_ret1_x",
+      "eq_ret5_x",
+      "eq_ret20_x",
+      "eq_gap_x",
+      "eq_gk_vol20",
+      "eq_vol_ratio",
+      "sec_ret5",
+      "sec_ret20",
+      "mkt_ret5",
+      "sec_gk_vol20",
+      "exposure"
+    ],
+    "ALL": [
+      "pw_zdow",
+      "css_zdow",
+      "cds_zdow",
+      "css_margin_share",
+      "cds_margin_share",
+      "css_cds_ratio",
+      "css_gk_rel20",
+      "css_rv_rel20",
+      "xz_diff_rel",
+      "xz_diff_z60",
+      "g_de_fr_z60",
+      "g_es_pt_rel",
+      "temp_anom_1d",
+      "temp_anom_5d",
+      "hdd_anom_5d",
+      "imb_z_pre",
+      "imb_z_post",
+      "grid_stress_keur_h",
+      "grid_stress_x",
+      "ttf_ret5",
+      "ttf_ret20",
+      "ttf_rv20",
+      "ttf_z250",
+      "eua_ret5",
+      "eua_ret20",
+      "coal_ret20",
+      "eq_ret1_x",
+      "eq_ret5_x",
+      "eq_ret20_x",
+      "eq_gap_x",
+      "eq_gk_vol20",
+      "eq_vol_ratio",
+      "sec_ret5",
+      "sec_ret20",
+      "mkt_ret5",
+      "sec_gk_vol20",
+      "exposure"
+    ]
+  },
+  "inputs": {
+    "snapshot": {
+      "dir": "2026-09-27",
+      "fingerprint": "581badda1f33b9ab"
+    },
+    "power": {
+      "DE_LU": "4b2250c8f1089a5a43433f47fc737c94009c19b57ac45a47191e36e21c1eebbd",
+      "ES": "3ada7f46f469c486e47e0343badf26b20c1736ca35de3bf3c445548c2d8c34c7",
+      "FR": "bca5f9f8f2baff94d9909e3b569813ad3b2678e1e3ad5e2ee1c9b2d036cbd283",
+      "IT_NORD": "afff84c51f8792345e15e24e4db3dcf92aa4045d0a138ea22385fbd2bfd595c4",
+      "PT": "49ca6defbfbbb27b0f6a9ed6269de96ce568514ef128f8cf62c217f813948caf",
+      "AT": "d57a01df332115415f6ed7b71df068f4fa100afecf2d38e5751e8d02d97d8083",
+      "BE": "2e2f00ea4bf9ca1f56ca682a97cf6e44c8584e80db5517f0c3d8d63c3508540a",
+      "FI": "d6b3d2de17705b1ee947f7d5ebbad842e7415b9b16933759f57a4ef37544d359",
+      "IT_CSUD": "fc7d900eb900d946a3284b026f907fe76ab630af87ec1cdc5df073c83a5b22f9",
+      "IT_SUD": "89d2ddbb6274bdb2788db47af27de908f2bb5a6a2202316aebad2dcbc7279890"
+    },
+    "commodities": {
+      "coal": "5de7a67ca09841eb61ff73e295e833a9292fb9416841a91fbf0aeb0a4b491448",
+      "eua": "e4075e1f640e1a11005a4ca1e23aeb846591e74717a991c6fccce933563e24af",
+      "eua_icap": "67cb44bd239c17738e726ffee553f8a4e7cb76e8ae4caa1da143f1013d15f35c",
+      "eurusd": "f83537a2955c223ee3ba389ec4751b6fc7ccb6c016f6d86aea4cb906e407c388",
+      "ttf": "a91dfbb227c6945f43bf5ebc8f7e77f39ecf39430a8b5e0bf2fd9a586ea64542"
+    },
+    "futures": "296216063633b56d02bddb97a958b8db7b1dfa40a9670277d8a312c67342371d",
+    "imbalance": {
+      "DE_LU": "30fcc334ec3b3d510fb26ba8575829229f756ff47ca2da4c1e3e42a81e09f3cb",
+      "ES": "954c4b3612e23628a386751bbb43f3fdd17a9dde5931a1022e12bc677174ce26",
+      "FR": "08fd06d95ff8145e2702d0c2526f162a1021119063287ea0f81bbfc316a498f9"
+    },
+    "weather": {
+      "points_daily.parquet": {
+        "sha256": "c30de9cb0da971ee1bf399cc1dd35439c60dc19f6b6bb1329a441b3b0b82ab61",
+        "content_sha256": "b2da4f0c0752b6013f7f709271dbe26f94cd5efe5047986d5a08b3c3a4e6ae27"
+      },
+      "zones_daily.parquet": {
+        "sha256": "ac656ae3964d14d007476a3588e73db0fec8fc38ef9e5deb1c12213767701b94",
+        "content_sha256": "c62ff9de6654b34076646c02a1da489458296f07a76e9882fa5d29332a003a18"
+      }
+    },
+    "benchmarks": {
+      "benchmarks_daily.parquet": {
+        "sha256": "90be0b4e25d115602a7ef91db0a1ab55521b21f1034747fe15fda780b2f594be",
+        "content_sha256": "cb98d4c1b0e71ce5e9177a54864240f573e232bc160e55609a25fd8e30bf8192"
+      },
+      "benchmarks_raw.parquet": {
+        "sha256": "d576b9cbe82dce06e58466ff0300e892462f0d9cce0d6d8881b95862a66219b8",
+        "content_sha256": "93d2f01924799e9024b1ead837281f1ad1634255047817453faf17c03c1a63cb"
+      }
+    }
+  },
+  "files": {
+    "feature_panel_daily.parquet": {
+      "sha256": "ee5077f9c91d0edddac6c7a977c34542e5937b9df4433e29db2cc857c01d8fa9",
+      "content_sha256": "f9d2727de1e557ddca440b590f831e556e9c2792ebea37fce739f52e15684fbf"
+    },
+    "hourly_zone_features.parquet": {
+      "sha256": "956ba9239c0eb473cc822c42462842fd1690ad3ff89da69f514374f04c0edb01",
+      "content_sha256": "2fc53ddb7ba1cd82989970e5175e975a6b7d07aa2f9bf5694cd3c0b558701d4b"
+    }
+  },
+  "report": {
+    "rows": 55423,
+    "days": 2223,
+    "tickers": 25,
+    "features": 37,
+    "target_rows": 54867,
+    "family_rows": {
+      "power": 55423,
+      "weather": 55423,
+      "imbalance": 33277,
+      "commodity": 55423,
+      "equity": 55423
+    },
+    "coverage": {
+      "pw_zdow": {
+        "nan_share": 0.0,
+        "first_valid": "2018-01-02"
+      },
+      "css_zdow": {
+        "nan_share": 0.0,
+        "first_valid": "2018-01-02"
+      },
+      "cds_zdow": {
+        "nan_share": 0.0843,
+        "first_valid": "2018-01-02"
+      },
+      "css_margin_share": {
+        "nan_share": 0.0,
+        "first_valid": "2018-01-02"
+      },
+      "cds_margin_share": {
+        "nan_share": 0.0843,
+        "first_valid": "2018-01-02"
+      },
+      "css_cds_ratio": {
+        "nan_share": 0.0843,
+        "first_valid": "2018-01-02"
+      },
+      "css_gk_rel20": {
+        "nan_share": 0.0,
+        "first_valid": "2018-01-02"
+      },
+      "css_rv_rel20": {
+        "nan_share": 0.0,
+        "first_valid": "2018-01-02"
+      },
+      "xz_diff_rel": {
+        "nan_share": 0.0,
+        "first_valid": "2018-01-02"
+      },
+      "xz_diff_z60": {
+        "nan_share": 0.0,
+        "first_valid": "2018-01-02"
+      },
+      "g_de_fr_z60": {
+        "nan_share": 0.0,
+        "first_valid": "2018-01-02"
+      },
+      "g_es_pt_rel": {
+        "nan_share": 0.0,
+        "first_valid": "2018-01-02"
+      },
+      "temp_anom_1d": {
+        "nan_share": 0.0,
+        "first_valid": "2018-01-02"
+      },
+      "temp_anom_5d": {
+        "nan_share": 0.0,
+        "first_valid": "2018-01-02"
+      },
+      "hdd_anom_5d": {
+        "nan_share": 0.0,
+        "first_valid": "2018-01-02"
+      },
+      "imb_z_pre": {
+        "nan_share": 0.4107,
+        "first_valid": "2018-02-12"
+      },
+      "imb_z_post": {
+        "nan_share": 0.4108,
+        "first_valid": "2018-02-12"
+      },
+      "grid_stress_keur_h": {
+        "nan_share": 0.403,
+        "first_valid": "2018-01-02"
+      },
+      "grid_stress_x": {
+        "nan_share": 0.4245,
+        "first_valid": "2018-04-26"
+      },
+      "ttf_ret5": {
+        "nan_share": 0.0,
+        "first_valid": "2018-01-02"
+      },
+      "ttf_ret20": {
+        "nan_share": 0.0,
+        "first_valid": "2018-01-02"
+      },
+      "ttf_rv20": {
+        "nan_share": 0.0,
+        "first_valid": "2018-01-02"
+      },
+      "ttf_z250": {
+        "nan_share": 0.036,
+        "first_valid": "2018-04-26"
+      },
+      "eua_ret5": {
+        "nan_share": 0.0,
+        "first_valid": "2018-01-02"
+      },
+      "eua_ret20": {
+        "nan_share": 0.0,
+        "first_valid": "2018-01-02"
+      },
+      "coal_ret20": {
+        "nan_share": 0.0838,
+        "first_valid": "2018-01-02"
+      },
+      "eq_ret1_x": {
+        "nan_share": 0.0068,
+        "first_valid": "2018-01-02"
+      },
+      "eq_ret5_x": {
+        "nan_share": 0.0301,
+        "first_valid": "2018-01-02"
+      },
+      "eq_ret20_x": {
+        "nan_share": 0.113,
+        "first_valid": "2018-01-02"
+      },
+      "eq_gap_x": {
+        "nan_share": 0.0041,
+        "first_valid": "2018-01-02"
+      },
+      "eq_gk_vol20": {
+        "nan_share": 0.0,
+        "first_valid": "2018-01-02"
+      },
+      "eq_vol_ratio": {
+        "nan_share": 0.0,
+        "first_valid": "2018-01-02"
+      },
+      "sec_ret5": {
+        "nan_share": 0.0189,
+        "first_valid": "2018-01-02"
+      },
+      "sec_ret20": {
+        "nan_share": 0.0729,
+        "first_valid": "2018-01-02"
+      },
+      "mkt_ret5": {
+        "nan_share": 0.0189,
+        "first_valid": "2018-01-02"
+      },
+      "sec_gk_vol20": {
+        "nan_share": 0.0,
+        "first_valid": "2018-01-02"
+      },
+      "exposure": {
+        "nan_share": 0.0,
+        "first_valid": "2018-01-02"
+      }
+    }
+  },
+  "hourly_rows": 1116230,
+  "look_ahead_checks": [
+    {
+      "cut_utc": "2021-03-10 14:00:00+00:00",
+      "rows_before": 20116,
+      "identical_before": true,
+      "rows_after": 35307,
+      "share_changed_after": 0.9997
+    },
+    {
+      "cut_utc": "2024-11-06 16:20:00+00:00",
+      "rows_before": 43564,
+      "identical_before": true,
+      "rows_after": 11859,
+      "share_changed_after": 1.0
+    }
+  ],
+  "library_versions": {
+    "pandas": "3.0.6",
+    "numpy": "2.5.3",
+    "pyarrow": "25.0.1"
+  }
+}

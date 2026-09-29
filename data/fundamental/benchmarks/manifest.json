@@ -1,0 +1,643 @@
+{
+  "schema_version": 1,
+  "generated_at_utc": "2026-09-29T05:22:26+00:00",
+  "request": {
+    "first_day": "2014-01-01",
+    "last_day": "2026-09-25",
+    "interval": "1d",
+    "auto_adjust": false
+  },
+  "benchmarks": [
+    {
+      "ticker": "EXH9.DE",
+      "role": "sector",
+      "description": "iShares STOXX Europe 600 Utilities UCITS ETF (DE), Xetra"
+    },
+    {
+      "ticker": "EXSA.DE",
+      "role": "market",
+      "description": "iShares STOXX Europe 600 UCITS ETF (DE), Xetra"
+    },
+    {
+      "ticker": "^STOXX",
+      "role": "check",
+      "description": "STOXX Europe 600 price index (verification only)"
+    }
+  ],
+  "files": {
+    "benchmarks_daily.parquet": {
+      "sha256": "90be0b4e25d115602a7ef91db0a1ab55521b21f1034747fe15fda780b2f594be",
+      "content_sha256": "cb98d4c1b0e71ce5e9177a54864240f573e232bc160e55609a25fd8e30bf8192"
+    },
+    "benchmarks_raw.parquet": {
+      "sha256": "d576b9cbe82dce06e58466ff0300e892462f0d9cce0d6d8881b95862a66219b8",
+      "content_sha256": "93d2f01924799e9024b1ead837281f1ad1634255047817453faf17c03c1a63cb"
+    }
+  },
+  "report": {
+    "EXH9.DE": {
+      "role": "sector",
+      "currency": "EUR",
+      "rows": 3232,
+      "live_days": 3224,
+      "first": "2014-01-02",
+      "last": "2026-09-25",
+      "dividend_events": [
+        {
+          "date": "2014-01-15",
+          "amount": 0.177703,
+          "prev_close": 28.27,
+          "status": "applied",
+          "yield": 0.006286
+        },
+        {
+          "date": "2014-04-15",
+          "amount": 0.251593,
+          "prev_close": 30.41,
+          "status": "applied",
+          "yield": 0.008273
+        },
+        {
+          "date": "2014-07-15",
+          "amount": 0.388806,
+          "prev_close": 32.490002,
+          "status": "applied",
+          "yield": 0.011967
+        },
+        {
+          "date": "2014-10-15",
+          "amount": 0.502171,
+          "prev_close": 31.1,
+          "status": "applied",
+          "yield": 0.016147
+        },
+        {
+          "date": "2015-01-15",
+          "amount": 0.314019,
+          "prev_close": 30.379999,
+          "status": "applied",
+          "yield": 0.010336
+        },
+        {
+          "date": "2015-04-15",
+          "amount": 0.206512,
+          "prev_close": 33.900002,
+          "status": "applied",
+          "yield": 0.006092
+        },
+        {
+          "date": "2015-07-15",
+          "amount": 0.341194,
+          "prev_close": 33.09,
+          "status": "applied",
+          "yield": 0.010311
+        },
+        {
+          "date": "2015-10-15",
+          "amount": 0.556522,
+          "prev_close": 30.57,
+          "status": "applied",
+          "yield": 0.018205
+        },
+        {
+          "date": "2016-01-15",
+          "amount": 0.194603,
+          "prev_close": 29.17,
+          "status": "applied",
+          "yield": 0.006671
+        },
+        {
+          "date": "2016-04-15",
+          "amount": 0.31582,
+          "prev_close": 29.23,
+          "status": "applied",
+          "yield": 0.010805
+        },
+        {
+          "date": "2016-07-15",
+          "amount": 0.195237,
+          "prev_close": 30.49,
+          "status": "applied",
+          "yield": 0.006403
+        },
+        {
+          "date": "2016-10-17",
+          "amount": 0.649352,
+          "prev_close": 28.34,
+          "status": "applied",
+          "yield": 0.022913
+        },
+        {
+          "date": "2017-01-16",
+          "amount": 0.228762,
+          "prev_close": 27.34,
+          "status": "applied",
+          "yield": 0.008367
+        },
+        {
+          "date": "2017-04-18",
+          "amount": 0.402025,
+          "prev_close": 29.35,
+          "status": "applied",
+          "yield": 0.013698
+        },
+        {
+          "date": "2017-04-27",
+          "amount": 0.2018,
+          "prev_close": 28.389999,
+          "status": "applied",
+          "yield": 0.007108
+        },
+        {
+          "date": "2017-07-17",
+          "amount": 0.576054,
+          "prev_close": 29.639999,
+          "status": "applied",
+          "yield": 0.019435
+        },
+        {
+          "date": "2017-10-16",
+          "amount": 0.465555,
+          "prev_close": 30.17,
+          "status": "applied",
+          "yield": 0.015431
+        },
+        {
+          "date": "2018-01-02",
+          "amount": 0.071345,
+          "prev_close": 28.58,
+          "status": "applied",
+          "yield": 0.002496
+        },
+        {
+          "date": "2018-04-16",
+          "amount": 0.173783,
+          "prev_close": 28.48,
+          "status": "applied",
+          "yield": 0.006102
+        },
+        {
+          "date": "2018-07-16",
+          "amount": 0.319763,
+          "prev_close": 29.91,
+          "status": "applied",
+          "yield": 0.010691
+        },
+        {
+          "date": "2018-10-15",
+          "amount": 0.364096,
+          "prev_close": 27.040001,
+          "status": "applied",
+          "yield": 0.013465
+        },
+        {
+          "date": "2019-01-15",
+          "amount": 0.205478,
+          "prev_close": 29.040001,
+          "status": "applied",
+          "yield": 0.007076
+        },
+        {
+          "date": "2019-04-15",
+          "amount": 0.186616,
+          "prev_close": 30.9,
+          "status": "applied",
+          "yield": 0.006039
+        },
+        {
+          "date": "2019-07-15",
+          "amount": 0.575668,
+          "prev_close": 32.625,
+          "status": "applied",
+          "yield": 0.017645
+        },
+        {
+          "date": "2019-10-15",
+          "amount": 0.245629,
+          "prev_close": 33.904999,
+          "status": "applied",
+          "yield": 0.007245
+        },
+        {
+          "date": "2020-01-15",
+          "amount": 0.110717,
+          "prev_close": 35.810001,
+          "status": "applied",
+          "yield": 0.003092
+        },
+        {
+          "date": "2020-04-15",
+          "amount": 0.183378,
+          "prev_close": 31.07,
+          "status": "applied",
+          "yield": 0.005902
+        },
+        {
+          "date": "2020-07-15",
+          "amount": 0.140728,
+          "prev_close": 35.555,
+          "status": "applied",
+          "yield": 0.003958
+        },
+        {
+          "date": "2020-10-15",
+          "amount": 0.473682,
+          "prev_close": 37.119999,
+          "status": "applied",
+          "yield": 0.012761
+        },
+        {
+          "date": "2021-01-15",
+          "amount": 0.089567,
+          "prev_close": 39.91,
+          "status": "applied",
+          "yield": 0.002244
+        },
+        {
+          "date": "2021-04-15",
+          "amount": 0.215721,
+          "prev_close": 38.775002,
+          "status": "applied",
+          "yield": 0.005563
+        },
+        {
+          "date": "2021-07-15",
+          "amount": 0.283701,
+          "prev_close": 38.865002,
+          "status": "applied",
+          "yield": 0.0073
+        },
+        {
+          "date": "2021-10-15",
+          "amount": 0.671544,
+          "prev_close": 37.985001,
+          "status": "applied",
+          "yield": 0.017679
+        },
+        {
+          "date": "2022-01-17",
+          "amount": 0.041456,
+          "prev_close": 39.619999,
+          "status": "applied",
+          "yield": 0.001046
+        },
+        {
+          "date": "2022-04-19",
+          "amount": 0.295013,
+          "prev_close": 39.950001,
+          "status": "applied",
+          "yield": 0.007385
+        },
+        {
+          "date": "2022-07-15",
+          "amount": 0.291824,
+          "prev_close": 36.355,
+          "status": "applied",
+          "yield": 0.008027
+        },
+        {
+          "date": "2022-10-17",
+          "amount": 0.577526,
+          "prev_close": 32.240002,
+          "status": "applied",
+          "yield": 0.017913
+        },
+        {
+          "date": "2023-01-16",
+          "amount": 0.119521,
+          "prev_close": 37.494999,
+          "status": "applied",
+          "yield": 0.003188
+        },
+        {
+          "date": "2023-04-17",
+          "amount": 0.218708,
+          "prev_close": 39.235001,
+          "status": "applied",
+          "yield": 0.005574
+        },
+        {
+          "date": "2023-07-17",
+          "amount": 0.439095,
+          "prev_close": 39.395,
+          "status": "applied",
+          "yield": 0.011146
+        }
+      ],
+      "split_events": []
+    },
+    "EXSA.DE": {
+      "role": "market",
+      "currency": "EUR",
+      "rows": 3232,
+      "live_days": 3226,
+      "first": "2014-01-02",
+      "last": "2026-09-25",
+      "dividend_events": [
+        {
+          "date": "2014-03-17",
+          "amount": 0.112275,
+          "prev_close": 32.490002,
+          "status": "applied",
+          "yield": 0.003456
+        },
+        {
+          "date": "2014-06-16",
+          "amount": 0.45222,
+          "prev_close": 35.540001,
+          "status": "applied",
+          "yield": 0.012724
+        },
+        {
+          "date": "2014-09-15",
+          "amount": 0.369911,
+          "prev_close": 34.900002,
+          "status": "applied",
+          "yield": 0.010599
+        },
+        {
+          "date": "2014-12-15",
+          "amount": 0.142135,
+          "prev_close": 33.380001,
+          "status": "applied",
+          "yield": 0.004258
+        },
+        {
+          "date": "2015-03-16",
+          "amount": 0.100242,
+          "prev_close": 40.040001,
+          "status": "applied",
+          "yield": 0.002504
+        },
+        {
+          "date": "2015-06-15",
+          "amount": 0.451435,
+          "prev_close": 39.849998,
+          "status": "applied",
+          "yield": 0.011328
+        },
+        {
+          "date": "2015-09-15",
+          "amount": 0.372099,
+          "prev_close": 35.77,
+          "status": "applied",
+          "yield": 0.010403
+        },
+        {
+          "date": "2015-12-15",
+          "amount": 0.172783,
+          "prev_close": 35.209999,
+          "status": "applied",
+          "yield": 0.004907
+        },
+        {
+          "date": "2016-03-15",
+          "amount": 0.113364,
+          "prev_close": 34.66,
+          "status": "applied",
+          "yield": 0.003271
+        },
+        {
+          "date": "2016-06-15",
+          "amount": 0.449355,
+          "prev_close": 32.740002,
+          "status": "applied",
+          "yield": 0.013725
+        },
+        {
+          "date": "2016-09-01",
+          "amount": 0.097062,
+          "prev_close": 34.700001,
+          "status": "applied",
+          "yield": 0.002797
+        },
+        {
+          "date": "2016-09-15",
+          "amount": 0.37519,
+          "prev_close": 34.119999,
+          "status": "applied",
+          "yield": 0.010996
+        },
+        {
+          "date": "2016-12-15",
+          "amount": 0.200144,
+          "prev_close": 35.650002,
+          "status": "applied",
+          "yield": 0.005614
+        },
+        {
+          "date": "2017-03-15",
+          "amount": 0.117792,
+          "prev_close": 37.360001,
+          "status": "applied",
+          "yield": 0.003153
+        },
+        {
+          "date": "2017-04-27",
+          "amount": 0.3904,
+          "prev_close": 39.029999,
+          "status": "applied",
+          "yield": 0.010003
+        },
+        {
+          "date": "2017-06-15",
+          "amount": 0.47522,
+          "prev_close": 39.029999,
+          "status": "applied",
+          "yield": 0.012176
+        },
+        {
+          "date": "2017-09-15",
+          "amount": 0.548083,
+          "prev_close": 38.130001,
+          "status": "applied",
+          "yield": 0.014374
+        },
+        {
+          "date": "2017-12-15",
+          "amount": 0.158131,
+          "prev_close": 38.419998,
+          "status": "applied",
+          "yield": 0.004116
+        },
+        {
+          "date": "2018-01-02",
+          "amount": 0.029779,
+          "prev_close": 38.259998,
+          "status": "suspicious_small_yield",
+          "yield": 0.000778
+        },
+        {
+          "date": "2018-06-15",
+          "amount": 0.44153,
+          "prev_close": 39.424999,
+          "status": "applied",
+          "yield": 0.011199
+        },
+        {
+          "date": "2018-09-17",
+          "amount": 0.377264,
+          "prev_close": 37.605,
+          "status": "applied",
+          "yield": 0.010032
+        },
+        {
+          "date": "2018-12-17",
+          "amount": 0.156002,
+          "prev_close": 34.349998,
+          "status": "applied",
+          "yield": 0.004542
+        },
+        {
+          "date": "2019-03-15",
+          "amount": 0.120628,
+          "prev_close": 37.435001,
+          "status": "applied",
+          "yield": 0.003222
+        },
+        {
+          "date": "2019-06-17",
+          "amount": 0.464529,
+          "prev_close": 38.095001,
+          "status": "applied",
+          "yield": 0.012194
+        },
+        {
+          "date": "2019-09-16",
+          "amount": 0.413564,
+          "prev_close": 39.049999,
+          "status": "applied",
+          "yield": 0.010591
+        },
+        {
+          "date": "2019-12-16",
+          "amount": 0.185131,
+          "prev_close": 40.759998,
+          "status": "applied",
+          "yield": 0.004542
+        },
+        {
+          "date": "2020-03-16",
+          "amount": 0.091748,
+          "prev_close": 29.780001,
+          "status": "applied",
+          "yield": 0.003081
+        },
+        {
+          "date": "2020-06-15",
+          "amount": 0.294214,
+          "prev_close": 35.325001,
+          "status": "applied",
+          "yield": 0.008329
+        },
+        {
+          "date": "2020-09-15",
+          "amount": 0.216403,
+          "prev_close": 36.605,
+          "status": "applied",
+          "yield": 0.005912
+        },
+        {
+          "date": "2020-12-15",
+          "amount": 0.132962,
+          "prev_close": 38.785,
+          "status": "applied",
+          "yield": 0.003428
+        },
+        {
+          "date": "2021-03-15",
+          "amount": 0.083037,
+          "prev_close": 41.860001,
+          "status": "applied",
+          "yield": 0.001984
+        },
+        {
+          "date": "2021-06-15",
+          "amount": 0.428937,
+          "prev_close": 45.93,
+          "status": "applied",
+          "yield": 0.009339
+        },
+        {
+          "date": "2021-09-15",
+          "amount": 0.25772,
+          "prev_close": 46.535,
+          "status": "applied",
+          "yield": 0.005538
+        },
+        {
+          "date": "2021-12-15",
+          "amount": 0.305314,
+          "prev_close": 46.564999,
+          "status": "applied",
+          "yield": 0.006557
+        },
+        {
+          "date": "2022-03-15",
+          "amount": 0.091854,
+          "prev_close": 43.18,
+          "status": "applied",
+          "yield": 0.002127
+        },
+        {
+          "date": "2022-06-15",
+          "amount": 0.489316,
+          "prev_close": 40.860001,
+          "status": "applied",
+          "yield": 0.011975
+        },
+        {
+          "date": "2022-09-15",
+          "amount": 0.403317,
+          "prev_close": 41.555,
+          "status": "applied",
+          "yield": 0.009706
+        },
+        {
+          "date": "2022-12-15",
+          "amount": 0.177415,
+          "prev_close": 43.889999,
+          "status": "applied",
+          "yield": 0.004042
+        },
+        {
+          "date": "2023-03-15",
+          "amount": 0.13488,
+          "prev_close": 44.494999,
+          "status": "applied",
+          "yield": 0.003031
+        },
+        {
+          "date": "2023-06-15",
+          "amount": 0.525431,
+          "prev_close": 46.68,
+          "status": "applied",
+          "yield": 0.011256
+        }
+      ],
+      "split_events": []
+    },
+    "^STOXX": {
+      "role": "check",
+      "currency": "EUR",
+      "rows": 3196,
+      "live_days": 3196,
+      "first": "2014-01-03",
+      "last": "2026-09-25",
+      "dividend_events": [],
+      "split_events": []
+    }
+  },
+  "tracking_check": {
+    "corr_daily_returns": 0.9932,
+    "common_days": 3185,
+    "annual_tr_minus_pr": 0.0302,
+    "ok": true
+  },
+  "library_versions": {
+    "pandas": "3.0.6",
+    "numpy": "2.5.3",
+    "pyarrow": "25.0.1",
+    "yfinance": "1.7.0"
+  }
+}
