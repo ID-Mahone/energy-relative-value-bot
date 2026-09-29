@@ -1,0 +1,111 @@
+# energy-relative-value-bot
+
+Quantitative research and execution framework for **European power & utility equities**: a z-score pair-trading
+engine with a multi-layer risk architecture (fundamental vetoes, microstructure spread guard, OU-coupled exits), and a
+research stack that tested - and falsified - every alpha hypothesis it was built on.
+
+> **Research status (2026-09-29): no tradeable alpha found.** Five isolated hypothesis families were tested under
+> pre-registered, leakage-proof protocols with date-exact transaction costs. **0 of 43 pre-registered verdicts
+> pass**, no multiplicity-controlled test family contains a discovery, and the single out-of-sample holdout returned
+> a Sharpe ratio of −0.06 (DSR 9.0 %). The live engine runs in alert/paper mode only.
+>
+> 📄 Full paper: [`docs/INSTITUTIONAL_QUANT_RESEARCH_PAPER.md`](docs/INSTITUTIONAL_QUANT_RESEARCH_PAPER.md)
+
+---
+
+## Research summary
+
+**Question.** Is there a tradeable alpha in European power and energy equities on EOD and intraday horizons once real
+market friction - bid-ask spreads, slippage, commissions, borrow and the ES/FR/IT financial transaction taxes - is
+accounted for?
+
+| Frontier | Hypothesis | Decisive result | Verdict |
+|---|---|---|---|
+| **F1** Statistical arbitrage & pairs | Cointegrated utility pairs revert net of costs | Hourly trials #1-#4 rejected; daily DEV Sharpe 0.85-0.90 (9 trades) → **holdout 2020-2026 Sharpe −0.06, DSR 9.0 %** | ❌ falsified |
+| **F2** Power lead-lag & auction impulse | Day-ahead prices lead returns (T+1…T+3) or drive a 13:00 → 17:30 drift | 0/540 BH tests; intraday −1.4 bps per trade (95 % CI ±6.1 bps) vs. 45 bps round trip | ❌ falsified |
+| **F3** Clean spark/dark spreads & futures | Margin shocks lead returns; spark/dark/TTF-EUA spreads revert | 0/570 BH tests; futures CSS Sharpe 1.73 earned 98-103 % by a non-tradeable spot leg; TTF↔EUA not cointegrated (EG p 0.33) | ❌ falsified / power futures not testable |
+| **F4** Renewable imbalance | Wind/solar forecast errors predict next-session returns | 0/25 verdicts, 0/272 BH tests; reactions are contemporaneous (day 0), priced before ENTSO-E publication | ❌ falsified / partly not proven |
+| **F5** ML feature store | 37 point-in-time features predict T+1 sector-relative returns | LightGBM FUND IC +0.0022 (t 0.24), AUC 0.505; 0/37 features, 0/666 interactions above the SHAP null; break-even cost −8 bps | ❌ falsified |
+
+**Why the market is efficient here** (paper §5): utilities hedge most of their next one to two years of output
+forward, so the daily spot print barely touches firm value; public fundamental data (SDAC results, ENTSO-E
+generation, settlements) arrive after faster channels (forward curves, TSO real-time data, continuous intraday
+trading) have priced them; and financial transaction taxes of 0.10-0.40 % per purchase leg tax exactly the round trips
+a relative-value book needs.
+
+**What remains open** (paper §6): quote/tick-level cost calibration, sub-minute event studies with measured publication
+timestamps, continuous intraday and balancing prices, genuine power-futures spark spreads (EEX Phelix-DE settlements),
+and REMIT inside-information (unplanned outage UMM) event studies - each only as a new pre-registered trial (N ≥ 6)
+with a forward test.
+
+## Research protocol
+
+- **Pre-registration:** every study's specification is a code constant, SHA-256-hashed and pinned in a test,
+  committed before the first contact with the real target; one real run, no recalibration afterwards.
+- **Zero look-ahead:** every datum carries its publication time; strict as-of joins with staleness limits; a
+  perturbation test proves decisions are bit-identical when later data are scrambled.
+- **Validation:** chronological 60/40 splits with embargo, purged k-fold and purged group time-series splits
+  (López de Prado), annual-refit walk-forward, a single-use holdout locked in code (`HOLDOUT_CONSUMED`).
+- **Multiple testing:** Benjamini-Hochberg FDR per family, Westfall-Young max-statistic FWER for SHAP importance,
+  rotation nulls, Deflated / Probabilistic Sharpe Ratio with a persistent trial log (`data/dsr_trial_log.json`,
+  N = 5 on the research server).
+- **Execution reality:** Corwin-Schultz / EDGE spreads, 35 bps reference round trip, commissions, borrow, and
+  date-exact ES / FR / IT FTT (plus UK SDRT) dated at settlement.
+
+## System architecture (live engine)
+
+| Layer | Rule |
+|---|---|
+| Signal | ratio / β-spread z-score, entry \|Z\| ≥ 2.4, exit \|Z\| ≤ 0.5, hard stop 3.8σ, candidates ranked by \|Z\| |
+| Exits | OU half-life holding cap, time-dynamic decay stop (disabled until validated), frozen or rolling exit frame |
+| Veto 1 | Clean Spark Spread z-score (DE-LU) - *no empirical support as a predictive filter (F2/F3)* |
+| Veto 2 | wind/solar weather veto - *no empirical support (F4/F5)* |
+| Execution guard | smoothed Corwin-Schultz / EDGE spread guard; max 3 concurrent pairs |
+| State & ops | DuckDB ledger, Streamlit dashboard, Telegram alerts, kill switch, code-version drift check |
+
+## Repository layout
+
+```
+src/
+├── strategies/pair_rules.py   # entry/exit precedence, |Z| ranking (live = backtest)
+├── execution/hourly_job.py    # live cycle: exits → ranked entries → atomic DuckDB commit
+├── data/                      # research data layers: daily equities, ENTSO-E prices (10 zones), commodities,
+│                              # futures, wind/solar imbalance, intraday 1h, ERA5 weather, benchmarks
+├── features/                  # pair signals, OU half-life, microstructure spreads, point-in-time feature store
+├── analysis/                  # scanner, cost model (FTT), lead-lag, CSS/CDS, intraday impulse, futures, imbalance, ML
+├── backtest/                  # inner walk-forward, holdout trial A1 (consumed)
+├── research/                  # hourly walk-forward trials, DSR calculator + trial registry
+└── legacy_fundamentals/       # quarantined legacy modules (never imported; see docs/FUNDAMENTAL_AUDIT.md)
+docs/                          # research paper, audit and generated study reports
+tests/                         # 549 tests (synthetic data; study modules mutation-checked)
+```
+
+## Quickstart
+
+```bash
+cp .env.example .env    # set ENTSOE_API_KEY; add TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID for alerts - never commit .env
+docker compose up -d --build bot-scheduler bot-dashboard     # live engine (alert/paper) + dashboard on :8501
+docker compose --profile research run --rm bot-research python3 -m pytest -q
+docker compose --profile research run --rm bot-research python3 -m src.analysis.ml_alpha_engine   # example study
+```
+
+After every `git pull` on the server: `docker compose restart bot-dashboard bot-scheduler` (see `DOCUMENTATION.md` §6).
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [`docs/INSTITUTIONAL_QUANT_RESEARCH_PAPER.md`](docs/INSTITUTIONAL_QUANT_RESEARCH_PAPER.md) | consolidated research paper (methodology, five frontiers, economics, future directions) |
+| [`DOCUMENTATION.md`](DOCUMENTATION.md) | technical and architecture documentation, rule-change ledger, per-study specifications |
+| [`docs/FUNDAMENTAL_AUDIT.md`](docs/FUNDAMENTAL_AUDIT.md) | audit of the legacy fundamental stack and the rebuild log |
+| [`docs/POWER_LEAD_LAG_RESULTS.md`](docs/POWER_LEAD_LAG_RESULTS.md) | F2 - day-ahead price lead-lag and event study |
+| [`docs/INTRADAY_IMPULSE_RESULTS.md`](docs/INTRADAY_IMPULSE_RESULTS.md) | F2 - intraday post-auction impulse |
+| [`docs/CLEAN_SPARK_SPREAD_RESULTS.md`](docs/CLEAN_SPARK_SPREAD_RESULTS.md) | F3 - CSS/CDS margin lead-lag |
+| [`docs/COMMODITY_FUTURES_RESULTS.md`](docs/COMMODITY_FUTURES_RESULTS.md) | F3 - commodity futures spread engine |
+| [`docs/RENEWABLE_IMBALANCE_RESULTS.md`](docs/RENEWABLE_IMBALANCE_RESULTS.md) | F4 - renewable imbalance & grid shock |
+| [`docs/ML_FEATURE_STORE_RESULTS.md`](docs/ML_FEATURE_STORE_RESULTS.md) | F5 - feature store & LightGBM regime engine |
+
+## Disclaimer
+
+Research code. Nothing in this repository is investment advice. No strategy in it has a validated edge; it must not
+be traded with real capital.
