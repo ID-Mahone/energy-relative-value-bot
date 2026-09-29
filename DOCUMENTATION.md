@@ -48,9 +48,13 @@ src/
 │   ├── futures_fetcher.py         # FRONTIER 2: continuous daily futures series from the verified stores (offline): TTF
 │   │                              # front-month + API2 (roll-window changes neutralised), EUA spot as front-Dec proxy,
 │   │                              # DE-LU day-ahead baseload as power proxy (tradeable = False), trading grid, manifest (§4j)
-│   └── imbalance_fetcher.py       # FRONTIER 3: ENTSO-E wind/solar A69 forecast (day-ahead A01, intraday A40) vs. A75
-│                                  # actual per type, DE_LU (= DE 10Y1001A1001A83F) / ES / FR 2018-2026, hourly, publication
-│                                  # bounds (DA D-1 18:00, actual MTU end + 1 h), raw cache, point-in-time load (§4k)
+│   ├── imbalance_fetcher.py       # FRONTIER 3: ENTSO-E wind/solar A69 forecast (day-ahead A01, intraday A40) vs. A75
+│   │                              # actual per type, DE_LU (= DE 10Y1001A1001A83F) / ES / FR 2018-2026, hourly, publication
+│   │                              # bounds (DA D-1 18:00, actual MTU end + 1 h), raw cache, point-in-time load (§4k)
+│   ├── weather_fetcher.py         # MODUL A: Open-Meteo ERA5 daily mean temperature, 14 metro points → 10 zones
+│   │                              # (population weights), local day end + 1 h, raw cache (vintage 2026-09-29), manifest (§4l)
+│   └── benchmark_fetcher.py       # MODUL A: EXH9.DE (STOXX 600 Utilities ETF) / EXSA.DE (STOXX 600 ETF), total return via
+│                                  # the snapshot pipeline, ^STOXX tracking check, manifest (§4l)
 ├── analysis/cost_model.py         # purchase taxes (ES/IT/FR FTT, UK SDRT), settlement-date/ticker exact -
 │                                  # stage 6 AND engines (#11; IT/FR since #14 = final cost lock before the holdout)
 ├── analysis/daily_scanner.py      # 7-stage pair scanner on log prices (Phase D2, dev window only, frozen spec v3.1,
@@ -72,6 +76,11 @@ src/
 ├── analysis/renewable_imbalance_engine.py # FRONTIER 3, exploratory (no trial): window deviation Actual − Forecast
 │                                  # (08-12 / 12-16 CET), causal z (60 d), shock A (z ≤ −2) → long RWE/VER/ENGI, shock B
 │                                  # (z ≥ +2) → short EDPR/SLR/ERG, 1h 13:00 → 17:30 and EOD T+1/T+2, BH over titles + groups (§4k)
+├── analysis/ml_alpha_engine.py    # MODUL A, exploratory (no trial): LightGBM regressor/classifier + ridge on FUND / CTRL /
+│                                  # ALL, purged k-fold + purged group TS split (DEV), HOLD walk-forward, rotation null,
+│                                  # SHAP + null importance (max-stat FWER), interactions, regimes, verdicts V1-V6 (§4l)
+├── features/feature_store.py      # MODUL A: point-in-time daily panel T × 25 names (37 features, decision T 17:15 CET) +
+│                                  # hourly zone table, per-family source stamps, perturbation look-ahead check (§4l)
 ├── signals/zscore_engine.py       # Phase D3: daily z-score signals, β-neutral sizing, costs, t+1 fills
 ├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
 ├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
@@ -1498,6 +1507,152 @@ look-ahead check off, short FTT at entry, direction ignored, Newey-West-only SE,
 same-day open, min-dates filter off, glitch rule off, 1h entry at 12:00, excess without β, verdict ignoring net) each
 fail the suite. Full suite 489 passed.
 
+### 4l. Modul A - multi-factor feature store & LightGBM regime engine (branch `feature/fundamental-power-signals`)
+**Status (2026-09-29): run once on real data - no fundamental information, 0 of 6 pre-registered verdicts PASS, Modul A
+FAIL; 0 of 37 features and 0 of 666 interactions above their null importance (report `docs/ML_FEATURE_STORE_RESULTS.md`,
+JSON `data/fundamental/ml_summary.json`).** Exploratory dev measurement, **not a DSR trial**
+(`data/dsr_trial_log.json` untouched): 2018-2026 lies inside the consumed holdout of the EUR sleeve (§4d). Blind protocol
+as in §4g-§4k: `ml_alpha_engine.SPEC` (`ml-v1-2026-09-29`, SHA-256 `709d70e14631…`, pinned in
+`tests/test_ml_alpha_engine.py::test_specification_is_frozen`) and the feature-store configuration (`features-v1-2026-09-29`,
+SHA-256 `2c9c4f9685a2…`, pinned in `tests/test_feature_store.py::test_config_is_frozen`) were committed in `f9b6fce`
+before any model saw the real target; before that only synthetic targets on the real features (`--plumbing`,
+`--power-check`, `data/fundamental/ml_preflight.json`). Hyperparameters fixed a priori - no tuning, no early stopping.
+
+```bash
+docker compose --profile research run --rm bot-research python3 -m src.data.weather_fetcher                # raw cache → parquet + manifest
+docker compose --profile research run --rm bot-research python3 -m src.data.weather_fetcher --verify
+docker compose --profile research run --rm bot-research python3 -m src.data.benchmark_fetcher              # EXH9.DE / EXSA.DE / ^STOXX
+docker compose --profile research run --rm bot-research python3 -m src.features.feature_store --leak-check  # panel + hourly table
+docker compose --profile research run --rm bot-research python3 -m src.analysis.ml_alpha_engine --plumbing 3 --permutations 19 --shap-null 10
+docker compose --profile research run --rm bot-research python3 -m src.analysis.ml_alpha_engine --power-check 5
+docker compose --profile research run --rm bot-research python3 -m src.analysis.ml_alpha_engine            # THE real run → JSON + report
+docker compose --profile research run --rm bot-research python3 -m pytest -q tests/test_weather_benchmark_fetchers.py tests/test_feature_store.py tests/test_ml_alpha_engine.py
+```
+
+New data layers (both gitignored parquet + versioned manifest):
+- `weather_fetcher`: the repository held no weather history (audit §4). Open-Meteo archive, `models=era5`,
+  `daily=temperature_2m_mean` per **local** day of 14 registered metro points (DE_LU Rhine-Ruhr/Berlin/Munich, FR
+  Paris/Lyon, ES Madrid/Barcelona, one point each for AT, BE, PT, IT_NORD, IT_CSUD, IT_SUD, FI; weights = metro
+  population, never fitted), 2012-01-01 → 2026-09-23 (ERA5 lag), zone value only if every point is present;
+  `available_from_utc` = local day end + 1 h, strict as-of. ERA5 is a reanalysis, not the d+1 vintage (limitation, §5).
+  The cloud IP had exhausted the Open-Meteo quota; the raw cache was downloaded on the Mac (`--download-only`, 8 s pacing,
+  429 handling: minutely/hourly wait, daily stop) and the parquet built from it.
+- `benchmark_fetcher`: no index series existed. Yahoo has no `^SX6P` → sector = `EXH9.DE` (iShares STOXX Europe 600
+  Utilities UCITS ETF, Xetra), market = `EXSA.DE` (STOXX Europe 600 ETF), both through the snapshot pipeline (split
+  detection, exact total-return factor); `^STOXX` only as a check (daily return correlation with `EXSA.DE` 0.993, TR − PR
+  ≈ 3.0 % p. a. = dividend yield).
+
+Feature store (`src/features/feature_store.py`, 55 423 rows = 2 223 signal days 2018-01-02 → 2026-09-24 × live names,
+37 features, 54 867 rows with a target):
+- One clock: decision T 17:15 Europe/Berlin (15 min before the closing auction), entry = close T, exit = close of the next
+  grid day. Every input carries its availability; a family enters a row only if its source is **strictly** earlier
+  (`asof_strict`) and not older than its staleness limit (power: exactly delivery day T + 1; imbalance: day T; weather:
+  ≤ 3 days; commodities: ≤ 5 days) - a missing day is NaN, never yesterday's value. Per-family source stamps
+  (`src_<family>_utc`) are validated row by row (`FeatureLeakageError`).
+- Look-ahead perturbation check (`--leak-check`): every input available at or after a cut is scrambled, the panel rebuilt;
+  all rows decided before the cut must stay bit-identical. Real data, cuts 2021-03-10 14:00 and 2024-11-06 16:20 UTC:
+  20 116 / 43 564 rows before the cut identical, 99.97 % / 100 % of later rows changed. (During development the check
+  caught a bug of its own perturbation, which shifted every commodity price by 0.01 - fixed before the freeze.)
+- Hourly zone table (1.1 m zone-hours): price, CSS/CDS (fuel strictly before the gate closure), Σ renewables actual /
+  DA forecast of the imbalance zone, local-day temperature, each with its availability; `hourly_asof(t)` masks everything
+  published at or after t.
+- Features (registry `FEATURES`, sets FUND 27 / CTRL 11 / ALL 37, `exposure` in both):
+  - weather anomaly: zone temperature − rolling 5-year climatology (same calendar window ± 7 days in each of the 5
+    previous years - a plain trailing 365-day mean would only measure the season), last day / 5-day mean / HDD anomaly;
+  - spark/dark spread compression & volatility: same-weekday z (8 weeks, sd floor 1 EUR/MWh) of power, CSS, CDS; CSS/|P|,
+    CDS/|P|; bounded gas-vs-coal ratio (CSS − CDS)/(|CSS| + |CDS| + 1) (a raw CSS/CDS ratio explodes around zero);
+    Garman-Klass volatility of the hourly spread profile in level form ½(H − L)² − (2 ln 2 − 1)(C − O)² over 20 delivery
+    days (spreads can be negative - the log form is undefined; the fuel term is constant within a delivery day, so the
+    intraday GK of CSS, CDS and power coincide - a test pins it) and close-to-close volatility of daily CSS, both / mean |P|;
+  - cross-zone: home zone − registered reference neighbour (relative, 60-day z with sd floor - coupled zones such as ES/PT
+    or the Italian zones are identical for weeks, an unfloored z reached |z| ≈ 3 900 in the first build), global
+    DE_LU − FR z and ES − PT relative;
+  - grid stress: Σ types (actual − DA forecast) in the windows 08-12 / 12-16 (validity and causal 60-day z of §4k),
+    shortfall × gas marginal cost (TTF/0.50 + 0.375·EUA of T − 1) in kEUR/h, and −z_post × gas level / 250-day median;
+    IT and FI have no imbalance layer (NaN, LightGBM treats missing natively);
+  - commodities: roll-neutralised TTF / EUA / coal log returns (futures layer §4j), TTF realised vol and 250-day level z;
+  - equity controls (CTRL): stock − sector log returns T − 1 / 5 / 20, overnight gap of T, GK volatility (log form)
+    20 / 120, sector and market trends. No calendar features by design.
+- Independent recomputation from the parquet files (own code): pw_zdow, y_sector, ttf_ret5, temp_anom_1d, eq_ret5_x,
+  imb_z_post - identical (≤ 4e-15).
+
+Study (`src/analysis/ml_alpha_engine.py`):
+- Target `y_sector` = simple return close T → close T + 1 of the stock minus `EXH9.DE` (tradeable, total return);
+  label 1{y > 0}; secondary `y_market` (vs. `EXSA.DE`, reported only).
+- DEV = first 60 % of signal days (2018-01-02 → 2023-03-27, 1 323 days), embargo 20 grid days, HOLD = 2023-04-27 → 2026-09-24 (862 days). DEV: purged k-fold
+  (k = 5, López de Prado §7.4: training rows whose label interval overlaps the test block are purged, 20 days after the
+  block embargoed, training on both sides) and a purged group time-series split (5 folds, only earlier dates, gap 21).
+  HOLD: expanding walk-forward in 4 blocks, gap 21 grid days. The verdict uses HOLD only; no random CV anywhere
+  (AST-tested: no KFold/shuffle/early stopping in the module).
+- Models (fixed): LightGBM regressor (L2 on the training fold's 1 %/99 % winsorised target) and classifier (400 trees,
+  learning rate 0.02, 15 leaves, depth 4, min 300 rows per leaf, 70 % row/column bagging, λ 10); ridge baseline
+  (median-imputed, winsorised, standardised, α 10). Each on FUND, CTRL, ALL.
+- Inference: daily cross-sectional Spearman IC (≥ 8 names), SE = max(Newey-West 5, iid), Student-t (as §4k); pooled
+  AUC / log-loss skill. Rotation null: the whole date × ticker target matrix is circularly shifted (≥ 60 days), keeping
+  its cross-sectional and serial structure, and the full walk-forward refitted - 200 times (FUND/ALL × reg/clf).
+- SHAP (DEV purged k-fold, ALL): TreeSHAP of every OOS row (`pred_contrib`), SHAP interaction values (`shap`, 500 rows per
+  fold), dependence by decile; null importance from 50 rotated targets. A feature (pair) counts as informative only if
+  its family-wise Westfall-Young max-statistic p < 5 % (importance normalised by its own null mean) - with 37 features
+  (666 pairs) a marginal q95 rule flags ≈ 2 (≈ 33) by chance.
+- Regimes: 8 pre-registered (R1 high spread vol & cold, R2 high vol & warm, R3 spark compression, R4 grid stress, R5/R6
+  gas rally/crash, R7/R8 zone dislocation up/down; quantile thresholds = DEV quantiles) + R9 = the SHAP top fundamental
+  interaction pair on DEV (tercile quadrant with the largest joint SHAP activity). Per regime × exposure group
+  (integrated / renewables / networks): direction = sign of the DEV mean, HOLD signed hedged return (stock vs. ETF, one
+  day), costs 35 + 10 + 15 bps (ETF leg) + FTT, BH over the family.
+- Pre-registered verdicts on HOLD: V1 FUND regressor IC > 0, t ≥ 1.96, permutation p < 5 %, both halves > 0; V2 ALL − CTRL
+  IC > 0 with t ≥ 1.96; V3 LightGBM − ridge (ALL) > 0 with t ≥ 1.96; V4 strategy view (ALL regressor, long top-3 / short
+  bottom-3 daily, turnover costs + FTT) net > 0 and DSR ≥ 95 % (N = 11); V5 FUND classifier AUC > 0.5 with permutation
+  p < 5 %; V6 a regime cell with p_BH < 5 %, t ≥ 1.96, net > 0, both halves > 0. **Modul A PASS ⇔ V1 ∧ V2 ∧ V4** - would
+  only qualify a pre-registered forward paper trial (N ≥ 6), never a live signal or veto.
+- Before the freeze (synthetic targets on the real features, `data/fundamental/ml_preflight.json`): plumbing (3 noise
+  seeds, 19 rotations, 10 SHAP nulls) - 0 verdicts PASS, 0 informative features, 0 regime cells; power (HOLD, 5 seeds
+  per effect, injected non-linear signal with row correlation 0 / 0.02 / 0.04 / 0.08) - V1 t-part in 0 / 0 / 40 / 100 %,
+  recovered FUND IC 0.001 / 0.002 / 0.012 / 0.054.
+
+Result of the single real run (code `f9b6fce`, spec unchanged; runtime 91 min; the first start was killed by a container
+restart after the DEV/HOLD fits and 10/200 rotations, before any result was printed - rerun of the identical commit with
+fixed seeds):
+- **V1 / V5 fundamentals: nothing.** FUND regressor HOLD IC +0.0022 (t 0.24, p_perm 0.22, halves −0.015 / +0.019; 95 % CI
+  ≈ [−0.016, +0.020]); FUND classifier AUC 0.5054 (p_perm 0.095) with negative log-loss skill (−0.19 %); ridge FUND
+  −0.0066; all 18 DEV cells |t| ≤ 1.25.
+- **V2: the little structure there is comes from the equity controls.** ALL +0.0137 (t 1.63), CTRL +0.0105 (t 1.31),
+  ALL − CTRL +0.0031 (t 0.31), FUND − CTRL −0.0084. The rotation null gives ALL p 0.025 (classifier AUC p 0.040) - but that
+  null is centred at −0.0035 (against zero t 1.63), neither is a registered verdict, and the increment over the controls
+  is nil. **V3** LightGBM − ridge (ALL) +0.0127 (t 1.24): non-linearity not shown.
+- **SHAP: 0 / 37 features and 0 / 666 pairs informative** (smallest FWER p 0.216, `sec_ret5`); the top contributions are
+  sector/market trend, own GK volatility and `eua_ret20`; fundamental features only marginal (`eua_ret20` p 0.020,
+  `pw_zdow` 0.039 - 3 marginal hits in 37, ≈ 1.9 expected under the null); strongest pair control × control
+  (`eq_gk_vol20` × `sec_ret5`). The DEV-discovered regime R9 (`temp_anom_5d` high × `eua_ret20` low): nothing on HOLD.
+- **V6 regimes: 0 / 27 cells**, smallest p_BH 0.804. The task example R1 (high spread vol + cold): integrated +2.2 bps
+  (t 1.35), renewables −1.7, networks +4.6 against ≈ 60 bps + FTT per hedged trade; the largest points (R4 grid stress /
+  R7, renewables, +42 / +39 bps) rest on 74 HOLD rows each, t ≤ 1.61, inconsistent halves, net negative.
+- **V4: structurally out of reach at T+1.** ALL regressor top-3 / bottom-3: gross +1.56 bps per day, turnover 2.64, net
+  −69.9 bps per day (Sharpe −9.3, DSR 0), break-even round trip −8 bps; a rough linear extrapolation needs IC ≈ 0.6 to
+  cover ≈ 71 bps of daily turnover cost + FTT - daily re-ranking at 45 bps round trips is uneconomic for any model.
+- Falsified, not merely underpowered: the CI excludes a fundamental IC > 0.020 (the power check detects IC ≈ 0.05 in 5/5
+  seeds); smaller ICs are not excluded but economically irrelevant.
+- Verdict: Modul A rejected as an exploratory dev measurement; no signal, veto (layers 1/2 included) or trial; no
+  recalibration of hyperparameters, feature sets, horizon, regimes or costs on this material; the 200 + 50 null refits
+  and every reported cell count as prior exploration. The feature store stays as infrastructure for future
+  pre-registered hypotheses (longer horizon, forward test). Numbers re-computed with independent code (own split, IC and
+  regime code: HOLD IC FUND / ALL identical to 8 decimals, strategy gross, R1 cell). After the run only the renderer
+  changed (label of the MODUL_A row, reproduction command) - no number.
+
+Tests: `tests/test_weather_benchmark_fetchers.py` (9), `tests/test_feature_store.py` (29), `tests/test_ml_alpha_engine.py`
+(22), offline and synthetic (feature store on generated inputs of all 10 zones, 25 names and 2 benchmarks: dimensions,
+source timing per family, delivery day T + 1, perturbation check + an injected leak it must catch, NaN contract - no
+imbalance for IT/FI, missing days not carried, coal tail -, GK forms and CSS = power intraday GK, z windows and sd floor,
+climatology from previous years only, targets and controls by hand, controls blind to the close of T, storage; ML:
+purge / embargo / walk-forward gap / expanding, unpurged splits rejected, IC vs. scipy, AUC pairwise, SE rule, rotation,
+max-statistic FWER, injected XOR effect recovered while ridge misses it, costs and taxes by hand, DEV-only regime
+thresholds, verdict rule, end to end, synthetic targets blind to real returns; fetchers: ERA5 contract, 429 handling,
+cache, DST availability, zone weights, total return across an ex-date, currency). Mutation-checked: 21 mutations
+(exact-time as-of, control with the return of T, power staleness D = T, climatology with the current year, trailing /
+same-weekday z including D, 5-day anomaly over gaps, post window with pre availability, target carried over a missing
+print, GK vol including the bar of T, k-fold without purge / embargo, walk-forward gap off by one, HOLD training on the
+future, regime thresholds from the full sample, tax on sales, rotation per ticker, no max statistic, regressor without
+winsorising, V1 without halves, inflated t) each fail the suite. Full suite 549 passed.
+
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
   Trials #1/#2 ran on the unaligned grid: every VER.VI pair mixed prices ~55 min apart and its
@@ -1537,6 +1692,12 @@ fail the suite. Full suite 489 passed.
   generation data (vintage 2026-09-28 pinned by the raw cache); DE_LU = Germany without LU (< 1 %); VER.VI and ERG.MI
   are mapped to zones outside their registered price zone (AT, IT_SUD not in the imbalance layer); 1h cells cover only
   2024-09-30 → 2026-09-25.
+- Modul A (§4l): ERA5 temperature is a reanalysis, not the vintage of d + 1 (a live port needs station observations);
+  weather is realised, no forecast (Open-Meteo previous runs only from 03/2024); the imbalance layer covers DE/FR/ES only
+  (AT → DE_LU, BE → FR, PT → ES by registration; IT and FI NaN); FI's cross-zone reference is DE_LU (no coupled neighbour
+  in the data); sector benchmark = EXH9.DE (ETF, tracking error vs. SX6P not measured - Yahoo has no index); the hourly
+  table (1.1 m rows) is reproducible but large (30 MB); the strategy view rebalances daily by construction of the T+1
+  target.
 - OU half-life is measured in bars; since script v3 the holding cap converts it to wall-clock hours
   (H = 2.5 · t½_bars · mean h/bar). Trials #2/#3 used the bars value as hours (cap ≈ 0.7–1.4 t½).
 

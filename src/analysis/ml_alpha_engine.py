@@ -1434,6 +1434,8 @@ def render_markdown(summary: Mapping[str, Any], existing: str | None = None) -> 
     rows = []
     for key, v in s["verdicts"].items():
         checks = ", ".join(f"{k} {'✅' if ok else '❌'}" for k, ok in v.get("checks", {}).items())
+        if key == "MODUL_A":
+            checks = "V1 ∧ V2 ∧ V4"
         rows.append([key, "✅ PASS" if v["pass"] else "❌ FAIL", checks or f"n_pass {v.get('n_pass', 0)}"])
     L.append(_md_table(["Urteil", "Ergebnis", "Kriterien"], rows) + "\n")
     L.append("## 8. Reproduktion\n")
@@ -1443,7 +1445,7 @@ def render_markdown(summary: Mapping[str, Any], existing: str | None = None) -> 
              "docker compose --profile research run --rm bot-research python3 -m src.features.feature_store --leak-check\n"
              "docker compose --profile research run --rm bot-research python3 -m src.analysis.ml_alpha_engine\n"
              "docker compose --profile research run --rm bot-research python3 -m pytest -q "
-             "tests/test_feature_store.py tests/test_ml_alpha_engine.py\n```\n")
+             "tests/test_weather_benchmark_fetchers.py tests/test_feature_store.py tests/test_ml_alpha_engine.py\n```\n")
     return "\n".join(L)
 
 

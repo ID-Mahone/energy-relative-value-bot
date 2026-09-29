@@ -263,3 +263,22 @@ nominal größten 1h-Schätzer (B/Wind +55.9 bps, t 2.70, 32 Trades) sind Sektor
 systematische Reaktion ist gleichzeitig (Tag 0: +27 … +39 bps) und vor der ENTSO-E-Veröffentlichung eingepreist. Kein
 Signal, kein Veto (auch kein Wetter-Veto), kein Trial. Bericht: `docs/RENEWABLE_IMBALANCE_RESULTS.md`,
 DOCUMENTATION.md §4k.
+
+**Schritt 9 (29.09.2026) - Modul A: Multi-Factor Feature Store & LightGBM Regime Engine:** zwei neue Datenlayer
+schließen Lücken aus §4 und §8.3: `src/data/weather_fetcher.py` (Open-Meteo-Archiv, `models=era5`, Tagesmittel 2 m je
+**lokalem** Tag an 14 registrierten Metropolpunkten → 10 Zonen, Bevölkerungsgewichte, 2012-01-01 → 2026-09-23,
+verfügbar Tagesende + 1 h; ERA5 ist Reanalyse, nicht der Stand von d + 1 - dokumentierte Einschränkung; Download auf dem
+Mac, weil das Cloud-Kontingent erschöpft war) und `src/data/benchmark_fetcher.py` (EXH9.DE = STOXX 600 Utilities ETF,
+EXSA.DE = STOXX 600 ETF, Total Return über die Snapshot-Pipeline; Yahoo führt kein `^SX6P`). `src/features/feature_store.py`
+führt alle Stores zu einem Point-in-Time-Panel T × 25 Titel (37 Features, Entscheidung T 17:15 CET/CEST, je Familie
+strikt as-of mit Veraltungsgrenze; Strom = Liefertag T+1, Imbalance = Tag T) und einer stündlichen Zonen-Tabelle
+zusammen; ein Perturbations-Check auf echten Daten (alle Inputs ab einem Stichtag verfälscht) lässt alle vorher
+entschiedenen Zeilen bitgleich. `src/analysis/ml_alpha_engine.py` (Spezifikation `ml-v1-2026-09-29`, SHA-256
+`709d70e14631…`, vor dem ersten Fit auf der echten Zielgröße in `f9b6fce` committet): LightGBM-Regressor/-Classifier und
+Ridge auf FUND / CTRL / ALL, Purged K-Fold + Purged Group TS Split (DEV 60 %), Walk-Forward (HOLD 40 %), Rotations-Null
+(200 Refits), SHAP mit Null-Importance (FWER) und Interaktionen, 8 + 1 Regime. Einziger realer Lauf: **kein
+fundamentaler Informationsgehalt** - 0/6 Urteile PASS; FUND-IC +0.0022 (t 0.24, p_perm 0.22), ALL − CTRL +0.0031
+(t 0.31); die schwache ALL-Struktur (IC +0.0137, t 1.63) stammt aus den Aktien-Kontrollen (Sektor-/Markttrend);
+0/37 Features, 0/666 Interaktionen, 0/27 Regime-Zellen; Strategie-Sicht netto −69.9 bps je Tag (T+1-Umschlag bei
+45 bps Rundreise strukturell unwirtschaftlich). Kein Signal, kein Veto, kein Trial; `data/dsr_trial_log.json`
+unverändert. Bericht: `docs/ML_FEATURE_STORE_RESULTS.md`, DOCUMENTATION.md §4l.
