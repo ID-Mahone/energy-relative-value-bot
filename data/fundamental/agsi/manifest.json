@@ -1,0 +1,275 @@
+{
+ "schema_version": 1,
+ "generated_at_utc": "2026-09-30T20:35:46+00:00",
+ "source": {
+  "url": "https://agsi.gie.eu/api",
+  "auth": "header x-key from $AGSI_API_KEY (never stored)",
+  "countries": [
+   "DE",
+   "NL",
+   "FR",
+   "IT"
+  ],
+  "first_day": "2014-01-01",
+  "last_day": "2026-09-28",
+  "page_size": 300
+ },
+ "timing": {
+  "available_from": "gas day + 1 d 23:00 Europe/Brussels",
+  "vintage": "latest revision served by the API (see revision_audit)"
+ },
+ "definition": {
+  "aggregate": "EU4 = sum(gasInStorage) / sum(workingGasVolume) over ['DE', 'NL', 'FR', 'IT']",
+  "sti_pp": "full_pct - mean(full_pct same calendar day, 5 previous years)"
+ },
+ "raw_sha256": {
+  "DE/2014-01-01_2014-12-31_p1.json.gz": "567d4e96a3caa4e270610f949a50d0975437d8138b286df210cb675eeddd29a9",
+  "DE/2014-01-01_2014-12-31_p2.json.gz": "c6032c759d64dfdc22ba1e7def27753272d6839f4bfba27f277148a9facac63c",
+  "DE/2015-01-01_2015-12-31_p1.json.gz": "8354a77179bbf20e3c1d9f280a7befd35bdd6c885dab2581688e4739c50f2db6",
+  "DE/2015-01-01_2015-12-31_p2.json.gz": "cab60df41f66034fdb1dcbcb981ca62da23c4094618eddf79e777dd9a70db3fd",
+  "DE/2016-01-01_2016-12-31_p1.json.gz": "bdaafebce4577358931df3462e1392a5a88da4a9df6e66e6076186d1373c4123",
+  "DE/2016-01-01_2016-12-31_p2.json.gz": "53654e88a91cbc36a18fa9e20b846cc469e40a4a97910d3e337c4bf8c616f771",
+  "DE/2017-01-01_2017-12-31_p1.json.gz": "1e19d2286a8e28b02c0953d9261f97bb363763cfd41d7bb759957b035c513f1c",
+  "DE/2017-01-01_2017-12-31_p2.json.gz": "45c0e4036bd1cbcbf8f6dc39e090fbc6038c7e6f1a831f6ee136e9a330b5aca5",
+  "DE/2018-01-01_2018-12-31_p1.json.gz": "4fde354be4fe27156dcc5f7ee1ec6e25c7580df6083112529b636f408cf0fbe7",
+  "DE/2018-01-01_2018-12-31_p2.json.gz": "b893347b7903684aceea378f30bddc2988aa16052a825da720ad4ce770ab20fc",
+  "DE/2019-01-01_2019-12-31_p1.json.gz": "20b2a4e398c9d1cf89d15c1b276ef733524a09df6a3832cebfa25a28711cd126",
+  "DE/2019-01-01_2019-12-31_p2.json.gz": "408a10c579bb434386e04c09c3baf71b2d30dd4cbb35c318d532933ab556a623",
+  "DE/2020-01-01_2020-12-31_p1.json.gz": "ad4aa1d475cb1b8383360f564429fc35344f304d945fc88d6725e769cc053afa",
+  "DE/2020-01-01_2020-12-31_p2.json.gz": "830b6ccb358e4a35ea08e7691ac204d4fd6ababba49c9ae802ca6359b2c39fdf",
+  "DE/2021-01-01_2021-12-31_p1.json.gz": "d3d9871f46c13d624110328d224f63740319979460253e6965e6ebc60b6de826",
+  "DE/2021-01-01_2021-12-31_p2.json.gz": "6d2f414610b2642924133991a0841193b90fb9996dc2de9363fa4569d7a2c496",
+  "DE/2022-01-01_2022-12-31_p1.json.gz": "9022fe3539ce4ed3f3e34d70afe5dd7e9456606696009210cbd634007a0d7832",
+  "DE/2022-01-01_2022-12-31_p2.json.gz": "06a90e3bd450913ef43b666365c15e18e66bce541664c1a92b1e5a6cf2aeba0c",
+  "DE/2023-01-01_2023-12-31_p1.json.gz": "07aa7bfac46feab064ebd5b684aaa2d95e8e99a717a236f7340de8f345369a2c",
+  "DE/2023-01-01_2023-12-31_p2.json.gz": "7f2541093412ee79bb120a397614a1b6011074549918bb63cecdbf3614a17ad2",
+  "DE/2024-01-01_2024-12-31_p1.json.gz": "ebc389814764cc10a93e85c8191f3684cb2aa71d8bce06cf0e13bdc4fd3b64de",
+  "DE/2024-01-01_2024-12-31_p2.json.gz": "19776f318168e8c59796b165928deed24650682884bef6af00a9ab65397e2558",
+  "DE/2025-01-01_2025-12-31_p1.json.gz": "0ed1ad891880572356dfac1e7f6830e95c12aaaba9558990cb5d5aea900c2ada",
+  "DE/2025-01-01_2025-12-31_p2.json.gz": "87e39d07a702e997932f9c1e58d37342e64d9a700edf08cc73118805884ec8db",
+  "DE/2026-01-01_2026-09-28_p1.json.gz": "ef9975b4eec5940e61599ff87cfcceb21a39b52149b3b00dda65d44df97c8099",
+  "NL/2014-01-01_2014-12-31_p1.json.gz": "3c3928238725d2ad6e7758c9801503dc076108b7993004881b6060fa603eb2ca",
+  "NL/2014-01-01_2014-12-31_p2.json.gz": "e43e947d61c8b18899673017597c0819de4d0ee5712b99847f0c6be1684a6294",
+  "NL/2015-01-01_2015-12-31_p1.json.gz": "148ff7242a5860a788eafe0549f6cf7f0a9f118aacb253a1d4cf1e5de2cb9f8e",
+  "NL/2015-01-01_2015-12-31_p2.json.gz": "d6c944ec5918f0121a68b3512bc09636213adcee14f56cf308f8ef98b10815db",
+  "NL/2016-01-01_2016-12-31_p1.json.gz": "3a5192fc0d262b460067fc7971ba3a3153af839eda7ca7d1258122e5f2d5b598",
+  "NL/2016-01-01_2016-12-31_p2.json.gz": "53192e6e55685d5bd6701de86a956fcf056ff77e8938a549aa03034361aeeed7",
+  "NL/2017-01-01_2017-12-31_p1.json.gz": "c4a1cb54d56bff2d9a41b600478f12a9c7c6494d83f5f57cd9e69e4b70efa243",
+  "NL/2017-01-01_2017-12-31_p2.json.gz": "e65844fb0a60e74de94815da02baa82616301fdb3bfc01f457d9c15580e20f6f",
+  "NL/2018-01-01_2018-12-31_p1.json.gz": "2500921d42edd64dd57a4097afe3d235d59e7041569b76f43065ede5da16908b",
+  "NL/2018-01-01_2018-12-31_p2.json.gz": "db5037bcb95f6b0e2e4442ae278478d383d726350c669173ebf3a5d3b8c4f46d",
+  "NL/2019-01-01_2019-12-31_p1.json.gz": "17f88d8be00902b3771410555964cbea489a8644dcc2bf12095f9e41230371c1",
+  "NL/2019-01-01_2019-12-31_p2.json.gz": "31bcb829d9cf4b1028253fba7b7d1dfc5dae832dd85d1b15aca774974e2c8456",
+  "NL/2020-01-01_2020-12-31_p1.json.gz": "f7397a837a1ed7414a50fd3aca98722518cac735bed4bc4233f7ba70c001c43e",
+  "NL/2020-01-01_2020-12-31_p2.json.gz": "1d476a02c7f1ff2fc84aae761213ab64224ea8507d3666edee64c26cae87f3a9",
+  "NL/2021-01-01_2021-12-31_p1.json.gz": "63d5c342ff37ab9213f17f27106fa187206b108be0c708cc7340b6d456a0805a",
+  "NL/2021-01-01_2021-12-31_p2.json.gz": "b266604ca8709430ac127ba81374078d9a3e283452229a3de3fe8df768429525",
+  "NL/2022-01-01_2022-12-31_p1.json.gz": "51fed4870026d463e3c79d448bdd534f648292588d40bf399e8764ead6a62bba",
+  "NL/2022-01-01_2022-12-31_p2.json.gz": "b3902df9ffea1a03cc306aedd185359f926b5e8f46e75d0de6ac15500130ad3f",
+  "NL/2023-01-01_2023-12-31_p1.json.gz": "bd33b29b3535f3745626f0b660755b2b445bcd976731c850091d64c503730d56",
+  "NL/2023-01-01_2023-12-31_p2.json.gz": "39f4ba4474086e17c4b57eccef789ec7cba0a7d9120b83a5836a47d1c211f709",
+  "NL/2024-01-01_2024-12-31_p1.json.gz": "738f2a21aee5db914fd27d387d47aa52bbb5eb379e127a873b8fe0a77fda5d43",
+  "NL/2024-01-01_2024-12-31_p2.json.gz": "d280dedc40cad6c4a15bd4c9490de187fd461766c6e460823f1a9af0fab22fa5",
+  "NL/2025-01-01_2025-12-31_p1.json.gz": "4257f191f85a15b02466c75f827cada8b80294de275e92b2e47a5442de1f0ad7",
+  "NL/2025-01-01_2025-12-31_p2.json.gz": "4ea9216113c8c314706fc4c6227c7fb99ae5344408a25222091c455faf5de91a",
+  "NL/2026-01-01_2026-09-28_p1.json.gz": "9072765e6daacad9438c6c3490217a670e2c60f1739608527c08b3bcd91dcf5f",
+  "FR/2014-01-01_2014-12-31_p1.json.gz": "e464fe0672fae5a149699cf3b45cbe442e7886a58682a0bedd443cd238faef33",
+  "FR/2014-01-01_2014-12-31_p2.json.gz": "f81ee127f31712701b3006ab75dd41c70ec725046332655fc5fb2a8f0add3e9f",
+  "FR/2015-01-01_2015-12-31_p1.json.gz": "e1cabe2d3bbcb2331d54d52460b12859682f9c66de7e44f7376dd82c81c63091",
+  "FR/2015-01-01_2015-12-31_p2.json.gz": "0ecd87ec63c6fe86038acfd9075f6e979fb705bd0e39a555901a35158515f7ca",
+  "FR/2016-01-01_2016-12-31_p1.json.gz": "9baf83401e112c98c492d2a17a89598c5f2eaf05306e4c7f14fa22efdccb40ba",
+  "FR/2016-01-01_2016-12-31_p2.json.gz": "75806daa63386d83b1099cef2a7e5d39761559335bfe1829a2655e8d291ef673",
+  "FR/2017-01-01_2017-12-31_p1.json.gz": "6f6402df1398f3dac50c27268a3233b9771d3b2c250ca1a389178f2719c37db8",
+  "FR/2017-01-01_2017-12-31_p2.json.gz": "d183c17fc654c2abce9f2be6f6e68499aa203455e3fce9883f18676677fa6317",
+  "FR/2018-01-01_2018-12-31_p1.json.gz": "708d39b68b594fefbf04e5891eac57ac0b70a4d0e5f2b1dea00c9c902772340f",
+  "FR/2018-01-01_2018-12-31_p2.json.gz": "fed6ce0d3b1c76578e37c8a5c48c0b967c562ada3f58327f412b8bbb38ac8581",
+  "FR/2019-01-01_2019-12-31_p1.json.gz": "6588f30c74cb68679a677e21d888c59c2b0dea29f96e09e0a332cb3fb58f9b2a",
+  "FR/2019-01-01_2019-12-31_p2.json.gz": "79377e5339e384d4bab3b79be26656d1c8508fc3762c2599ad85445cc6f0742b",
+  "FR/2020-01-01_2020-12-31_p1.json.gz": "6f1d594d308c008e76b898f1c5caa8bf3eb3723629d656ede421784b5ce56c38",
+  "FR/2020-01-01_2020-12-31_p2.json.gz": "a5c84ae18952ac579cfb88b77e6d9c04dc75221bf010e31784560ff0451230b1",
+  "FR/2021-01-01_2021-12-31_p1.json.gz": "b47126301b0b79403e6dd1d35c6ab7b9b48fff256cddfec4e107f46c8ff976a7",
+  "FR/2021-01-01_2021-12-31_p2.json.gz": "0433c4e6e7197812dc0ae09400d5bf05387b26f6fea3bc78cb96c0909fca37f6",
+  "FR/2022-01-01_2022-12-31_p1.json.gz": "d5d1226c7bad46e0d15da2dd562d9a0b3a62e2f4cca43f1936a68c2babc21bd5",
+  "FR/2022-01-01_2022-12-31_p2.json.gz": "acc376a572fef95dcd1d15096439648b2455070f2045ef11ec2a5216fda06879",
+  "FR/2023-01-01_2023-12-31_p1.json.gz": "1a9480251fd8b9ae7ff9dafd8b0e84808f030b733424b7b6dab1a9e2f82b5122",
+  "FR/2023-01-01_2023-12-31_p2.json.gz": "b4556206e4ea084049e04b315e6e3f2c3cec32b710ea9b476151849f9db6f51d",
+  "FR/2024-01-01_2024-12-31_p1.json.gz": "9d1a5190d8c9793373f238519c5c1cf6ab35d9ba0dee459eb7a953c089b47b6f",
+  "FR/2024-01-01_2024-12-31_p2.json.gz": "bee87ea6b454ac0e888bbd9ff2c120bbc6c677f0ffcf0ff87b051dfa58fd0924",
+  "FR/2025-01-01_2025-12-31_p1.json.gz": "6b575f111055adbb4cc474723eaa517fbcb4a191f32756f4e46dd0408a008c7d",
+  "FR/2025-01-01_2025-12-31_p2.json.gz": "810c8227a3a439fdd9bb40aacce5569b0d2503a87cdecb67b8f708175dfe7a99",
+  "FR/2026-01-01_2026-09-28_p1.json.gz": "92fb3ba8634a557b929b5fc64fe6f85412d381e37f25ef8aeb1251022d9c5934",
+  "IT/2014-01-01_2014-12-31_p1.json.gz": "e60409c06cacbb02ae4e9ce605c4294cec2b8e17b4752b4cac35f6a372162cae",
+  "IT/2014-01-01_2014-12-31_p2.json.gz": "16bbb0a7e6e65aa3d458d640383d84440edd50b818c9d2b787a726b61f0e9b43",
+  "IT/2015-01-01_2015-12-31_p1.json.gz": "a65e6f19174f64d32711ccd780db228e5e5ed1978b5fb9b2346f982d7ad1ce6e",
+  "IT/2015-01-01_2015-12-31_p2.json.gz": "f74cc94789f77409b7fc3ab3ab5637686d0923532d643a4db1e607742cc4eb3b",
+  "IT/2016-01-01_2016-12-31_p1.json.gz": "cff6bd10676b56c2364ac6fc529b30aec2859f1aa7b63e0ae72cfd2a72f580dd",
+  "IT/2016-01-01_2016-12-31_p2.json.gz": "92b6ef28c4b6cc5f0a601b452d6b317f57226d26ddbb7877d23f68ef7981a2cd",
+  "IT/2017-01-01_2017-12-31_p1.json.gz": "52a9346d02b2a88c4b92ac984a92cd40d7078f969e9126e2cc3f7902506bd02a",
+  "IT/2017-01-01_2017-12-31_p2.json.gz": "4c689e3d1ba81633f930bb15ab02cfc4bca62c3d26f02dd006bf9c1c55fd8150",
+  "IT/2018-01-01_2018-12-31_p1.json.gz": "0d31b72bc22ea6bc3a1849e8cdeffd10e676ef4f1c90d10e7f27313c41defdeb",
+  "IT/2018-01-01_2018-12-31_p2.json.gz": "db424016196e984200c0fee362aa0443466181203c20d219f4f36052fc1d36f3",
+  "IT/2019-01-01_2019-12-31_p1.json.gz": "8aa0319088000c34b7a060ad8157e42acd41e990cd6402c8705d0d1d7126e0b8",
+  "IT/2019-01-01_2019-12-31_p2.json.gz": "5f84d837097bafdcf743f741e43739f761fb2620910ebe431b084151fa7d837d",
+  "IT/2020-01-01_2020-12-31_p1.json.gz": "bf63a09e1d541aa736ca3bfa55588c162086c034aed74c7197b6cea46b6443f7",
+  "IT/2020-01-01_2020-12-31_p2.json.gz": "444741654ea9ebbd7a8bc843802a5adc7493f3f3d04e4e175ffc940f4dd3fc4b",
+  "IT/2021-01-01_2021-12-31_p1.json.gz": "5a178780b3d87e62e5556e181dd74c7e105013c6b2339315dad7a9ea0c699864",
+  "IT/2021-01-01_2021-12-31_p2.json.gz": "2b53ea9fbfdcd0b7b56dd739e50b6296b28c009201ae1a0cccbf252b67151626",
+  "IT/2022-01-01_2022-12-31_p1.json.gz": "2922b10604c5d224e5a21de2a191009e1d675971435ac417f97c3fab652b6deb",
+  "IT/2022-01-01_2022-12-31_p2.json.gz": "f05eee54c66a546d53150c2acbc6131319343d400742fb514c5c4e9def29b596",
+  "IT/2023-01-01_2023-12-31_p1.json.gz": "2fe506ff031dbbfdb58fe1f341840ba8535b092923bdf67a2306bf8cb79105cb",
+  "IT/2023-01-01_2023-12-31_p2.json.gz": "6e385e8b39b1ffee2f55d30757935b0d3c7703a56947da3e43e52cbc99a32745",
+  "IT/2024-01-01_2024-12-31_p1.json.gz": "943401db6df021cdba3fb2c5a5b4b61dbe8385549dfefa83d56cf2ff095d0918",
+  "IT/2024-01-01_2024-12-31_p2.json.gz": "db1baad4e75ebd15b11657c28c4e67fa2008bef0f2bc981546698202093f03e9",
+  "IT/2025-01-01_2025-12-31_p1.json.gz": "617ab8d491397593820e6295d6a4e0411f338a5d9cfbbfe1e075e860b8ab5a85",
+  "IT/2025-01-01_2025-12-31_p2.json.gz": "383f1adc1f243bdcf2c365a3ab35e5edbc7625819e67ad6eae86a40389ad76eb",
+  "IT/2026-01-01_2026-09-28_p1.json.gz": "a70909e00eb47d5bad6b2719f0af37e70052008d3179bb386fa738ab98fb71f0"
+ },
+ "files": {
+  "storage_daily.parquet": {
+   "sha256": "98f9ad11f7ba7040e48e427aefd4d79ee1bdaebd701752dd107ba36b108288ce",
+   "content_sha256": "df27e0aae34fb232f9798ffea3912503b8a5d3970a787409fb63789662ea9274"
+  }
+ },
+ "report": {
+  "DE": {
+   "first_ok": "2014-01-01",
+   "last_ok": "2026-09-28",
+   "ok_days": 4654,
+   "missing_days": 0,
+   "status_counts": {
+    "E": 2767,
+    "C": 1887
+   },
+   "full_above_100": 19,
+   "full_reported_mismatch_gt_0_5pp": 0,
+   "sti_days": 2828,
+   "first_sti": "2019-01-01"
+  },
+  "EU4": {
+   "first_ok": "2014-01-01",
+   "last_ok": "2026-09-28",
+   "ok_days": 4654,
+   "missing_days": 0,
+   "status_counts": {
+    "AGG": 4654
+   },
+   "full_above_100": 0,
+   "full_reported_mismatch_gt_0_5pp": 0,
+   "sti_days": 2828,
+   "first_sti": "2019-01-01"
+  },
+  "FR": {
+   "first_ok": "2014-01-01",
+   "last_ok": "2026-09-28",
+   "ok_days": 4654,
+   "missing_days": 0,
+   "status_counts": {
+    "C": 4624,
+    "E": 30
+   },
+   "full_above_100": 14,
+   "full_reported_mismatch_gt_0_5pp": 0,
+   "sti_days": 2828,
+   "first_sti": "2019-01-01"
+  },
+  "IT": {
+   "first_ok": "2014-01-01",
+   "last_ok": "2026-09-28",
+   "ok_days": 4654,
+   "missing_days": 0,
+   "status_counts": {
+    "C": 4281,
+    "E": 373
+   },
+   "full_above_100": 1,
+   "full_reported_mismatch_gt_0_5pp": 0,
+   "sti_days": 2828,
+   "first_sti": "2019-01-01"
+  },
+  "NL": {
+   "first_ok": "2014-01-01",
+   "last_ok": "2026-09-28",
+   "ok_days": 4654,
+   "missing_days": 0,
+   "status_counts": {
+    "C": 4481,
+    "E": 173
+   },
+   "full_above_100": 0,
+   "full_reported_mismatch_gt_0_5pp": 0,
+   "sti_days": 2828,
+   "first_sti": "2019-01-01"
+  }
+ },
+ "revision_audit": {
+  "DE": {
+   "with_updated_at": 4654,
+   "updated_later_than_publication": {
+    "2014": 365,
+    "2015": 365,
+    "2016": 366,
+    "2017": 365,
+    "2018": 365,
+    "2019": 365,
+    "2020": 366,
+    "2021": 365,
+    "2022": 365,
+    "2023": 350,
+    "2024": 275,
+    "2025": 306,
+    "2026": 270
+   }
+  },
+  "FR": {
+   "with_updated_at": 4654,
+   "updated_later_than_publication": {
+    "2014": 365,
+    "2015": 365,
+    "2016": 97,
+    "2020": 213,
+    "2021": 273,
+    "2022": 134,
+    "2023": 357,
+    "2024": 114,
+    "2025": 74,
+    "2026": 29
+   }
+  },
+  "IT": {
+   "with_updated_at": 4654,
+   "updated_later_than_publication": {
+    "2014": 365,
+    "2015": 365,
+    "2016": 97,
+    "2022": 20,
+    "2023": 120,
+    "2024": 243,
+    "2025": 365,
+    "2026": 246
+   }
+  },
+  "NL": {
+   "with_updated_at": 4654,
+   "updated_later_than_publication": {
+    "2014": 365,
+    "2015": 365,
+    "2016": 366,
+    "2017": 365,
+    "2018": 365,
+    "2019": 365,
+    "2020": 366,
+    "2021": 365,
+    "2022": 365,
+    "2023": 365,
+    "2024": 366,
+    "2025": 365,
+    "2026": 270
+   }
+  }
+ },
+ "library_versions": {
+  "pandas": "3.0.6",
+  "numpy": "2.5.3",
+  "requests": "2.34.2"
+ }
+}

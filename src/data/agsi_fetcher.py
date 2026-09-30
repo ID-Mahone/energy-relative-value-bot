@@ -203,8 +203,9 @@ def _payload(body: bytes) -> dict[str, Any]:
 
 def fetch_page(chunk: Chunk, page: int, key: str, *, getter: Getter = _requests_get, sleeper: Sleeper = time.sleep,
                attempts: int = 5, backoff_s: float = 5.0, rate_wait_s: float = 65.0) -> bytes:
-    """Raw answer of one page; retries timeouts, 5xx and 429. A key error (HTTP 401/403 or an ``error`` payload that
-    mentions the key) raises :class:`AgsiAuthError` at once.
+    """Raw answer of one page; retries timeouts, 5xx, 429 and transient ``error`` payloads (the API answered a valid key
+    once with ``"Try/Catch error: API key"``, 2026-09-30). A rejected key (HTTP 401/403, "access denied", "Invalid or
+    missing API key") raises :class:`AgsiAuthError` at once.
 
     Raises:
         AgsiAuthError: key missing or rejected.
@@ -225,12 +226,13 @@ def fetch_page(chunk: Chunk, page: int, key: str, *, getter: Getter = _requests_
             except AgsiDataError as exc:
                 raise AgsiFetchError(f"{chunk.label} p{page}: {exc}") from None
             error = payload.get("error")
-            if error:
-                message = _redact(f"{error}: {payload.get('message', '')}", key)
-                if "key" in message.lower() or "access denied" in message.lower():
-                    raise AgsiAuthError(f"{chunk.label}: {message}")
-                raise AgsiFetchError(f"{chunk.label} p{page}: {message}")
-            return body
+            if not error:
+                return body
+            message = _redact(f"{error}: {payload.get('message', '')}", key)
+            lowered = message.lower()
+            if "access denied" in lowered or "invalid or missing" in lowered:
+                raise AgsiAuthError(f"{chunk.label}: {message}")
+            status, last_error = -1, f"Fehlerantwort {message}"          # e.g. "Try/Catch error" - transient, retried
         wait = backoff_s * 2 ** (attempt - 1)
         if status in (401, 403):
             raise AgsiAuthError(f"{chunk.label}: HTTP {status} - Schlüssel abgelehnt.")

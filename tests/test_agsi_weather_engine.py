@@ -106,6 +106,9 @@ def test_fetch_page_auth_error_payload_retry_and_redaction() -> None:
         return next(answers)
 
     body = ag.fetch_page(chunk, 1, KEY, getter=getter, sleeper=waits.append)
+    transient = iter([(200, json.dumps({"error": "Try/Catch error", "message": f"API key: {KEY}"}).encode()),
+                      (200, _page([_record("2024-01-01", "DE")]))])
+    assert ag.fetch_page(chunk, 1, KEY, getter=lambda u, p, h: next(transient), sleeper=lambda s: None)
     assert json.loads(body)["data"][0]["code"] == "DE"
     assert all(c["x-key"] == KEY for c in calls) and waits[0] == 65.0 and len(waits) == 2
     with pytest.raises(ag.AgsiFetchError) as exc:
