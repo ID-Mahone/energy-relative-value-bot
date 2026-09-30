@@ -62,3 +62,8 @@ data/fundamental/features/*.tmp
 # Chapter 2 / module 1: REMIT UMM event log + raw ENTSO-E answers (src.data.remit_umm_scraper). NOT reproducible:
 # the live log is the only record of first publications and measured arrival times - back it up.
 data/remit/
+
+# Chapter 2 / module 3: ENTSO-E A65 zonal load (src.data.zonal_load_fetcher) - manifest is versioned, data + raw not
+data/fundamental/load/*.parquet
+data/fundamental/load/*.tmp
+data/fundamental/load/raw/
