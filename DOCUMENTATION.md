@@ -55,9 +55,14 @@ src/
 │   │                              # (population weights), local day end + 1 h, raw cache (vintage 2026-09-29), manifest (§4l)
 │   ├── benchmark_fetcher.py       # MODUL A: EXH9.DE (STOXX 600 Utilities ETF) / EXSA.DE (STOXX 600 ETF), total return via
 │   │                              # the snapshot pipeline, ^STOXX tracking check, manifest (§4l)
-│   └── remit_umm_scraper.py       # CHAPTER 2 / MODULE 1: REMIT UMM - ENTSO-E A80 unplanned unavailability (ZIP of XML),
-│                                  # docStatus A05/A09/A13, offset paging + window split, parser → UmmEvent, real-time
-│                                  # poller (update-axis watermarks, dedupe, fetched_at), JSONL event log, raw cache (§4m)
+│   ├── remit_umm_scraper.py       # CHAPTER 2 / MODULE 1: REMIT UMM - ENTSO-E A80 unplanned unavailability (ZIP of XML),
+│   │                              # docStatus A05/A09/A13, offset paging + window split, parser → UmmEvent, real-time
+│   │                              # poller (update-axis watermarks, dedupe, fetched_at), JSONL event log, raw cache (§4m)
+│   ├── plant_unit_master.py       # CHAPTER 2 / MODULE 2: ENTSO-E master data A95 (units + generation units) / A71
+│   │                              # (capacity per unit and year, zone history), 19 zone EICs, EIC check character,
+│   │                              # kW quirk, raw cache → versioned extract data/reference/entsoe_unit_master (§4n)
+│   └── plant_ownership_registry.py# CHAPTER 2 / MODULE 2: 232 plants > 500 MW (13 zones + 4 Italian poles), real EICs,
+│                                  # point-in-time stakes / drawing rights / look-through → 25 EUR tickers, frozen hash (§4n)
 ├── analysis/cost_model.py         # purchase taxes (ES/IT/FR FTT, UK SDRT), settlement-date/ticker exact -
 │                                  # stage 6 AND engines (#11; IT/FR since #14 = final cost lock before the holdout)
 ├── analysis/daily_scanner.py      # 7-stage pair scanner on log prices (Phase D2, dev window only, frozen spec v3.1,
@@ -86,6 +91,8 @@ src/
 │                                  # hourly zone table, per-family source stamps, perturbation look-ahead check (§4l)
 ├── features/event_metrics.py      # CHAPTER 2 / MODULE 1: grid shock = unavailable MW / point-in-time mean zonal load,
 │                                  # 168 h energy share, revision deltas, descriptive classes, zone state as of τ (§4m)
+├── features/exposure_mapper.py    # CHAPTER 2 / MODULE 2: unplanned outage ΔMW → DIRECT VICTIM (owners, −1) and INDIRECT
+│                                  # BENEFICIARY (flexible capacity in the zone at τ, +1) hypotheses, frozen SPEC hash (§4n)
 ├── signals/zscore_engine.py       # Phase D3: daily z-score signals, β-neutral sizing, costs, t+1 fills
 ├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
 ├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
@@ -1730,6 +1737,89 @@ after one page) - 13 fail the suite; the survivor (trailing window without upper
 published before their hour are rejected at construction. Full suite 692 passed (Python 3.12, pandas 3.0.6; new tests
 also on pandas 2.2.3).
 
+### 4n. Chapter 2, module 2 - plant-to-equity registry & exposure mapper (branch `feature/remit-umm-engine`)
+**Status (2026-09-30): reference data + hypothesis layer only, frozen before any equity contact.** No price or return
+is read (AST guard in the tests); `data/dsr_trial_log.json` unchanged. The event study that tests these hypotheses is a
+later, separately registered trial (N ≥ 6, forward test; paper §6.2, §6.4). Registry `plants-v1-2026-09-30`
+(SHA-256 `b2098a2a…9c59`), mapper `exposure-v1-2026-09-30` (SHA-256 `7c05f3a2…b441`) - both pinned in the tests; any
+change is a new version, never an edit.
+
+```bash
+docker compose --profile research run --rm bot-research python3 -m src.data.plant_unit_master --verify   # offline
+docker compose --profile research run --rm bot-research python3 -m src.data.plant_unit_master --fetch    # ENTSOE_API_KEY
+docker compose --profile research run --rm bot-research python3 -m src.data.plant_unit_master --build    # raw → extract
+```
+```python
+from src.data.remit_umm_scraper import read_events_jsonl, default_event_log
+from src.features.event_metrics import grid_shock_frame, default_load_reference
+from src.features.exposure_mapper import map_grid_shocks
+from src.data.plant_ownership_registry import mapping_table, controlling_ticker, get_plant
+events = read_events_jsonl(default_event_log())
+hypotheses = map_grid_shocks(events, grid_shock_frame(events, default_load_reference(), basis="fetched"),
+                             basis="fetched")          # one row per (message, ticker, role); unmapped messages kept
+```
+
+**Unit master (`src/data/plant_unit_master.py`, ground truth for every EIC).** ENTSO-E TP A95/B11 (production units
+with nested generation units; implementation dates 2015-01-01, 2018-01-01, 2021-01-01, 2024-01-01, 2026-09-01) and
+A71/A33 (installed capacity per production unit and calendar year 2015-2026; its `inBiddingZone_Domain` gives the zone
+of each year) for 19 zone EICs: DE_LU, DE_AT_LU, AT, FR, BE, ES, PT, FI, the seven Italian zones and the four Italian
+production poles (BRNN, ROSN, FOGN, PRGP). 323 queries → 275 answers + 48 "No matching data"; extract (versioned,
+vintage 2026-09-29): 2 274 production units, 2 331 generation units, 0 production-unit EIC check failures (8 generation
+units carry a TSO code that fails the check character - none is used), 217 rows with kW reported as MW (> 10 000 → ÷
+1 000, flagged). `manifest.json` holds the SHA-256 of every raw answer and both CSVs; raw answers (gitignored) under
+`data/remit/unit_master_raw/<ZONE>/`, so a rebuild needs no token.
+
+**Registry (`src/data/plant_ownership_registry.py`, generated from a curated specification + the extract).**
+- Scope: dispatchable technologies (nuclear, lignite, hard coal, gas, oil, coal-derived gas, pumped storage, reservoir
+  hydro; run-of-river only where ENTSO-E types a > 500 MW site so) in DE_LU, AT, FR, BE, ES, PT, FI and every Italian
+  zone. Site capacity = max over 2015-2026 of the concurrently registered positive A71 capacity (pumping side not
+  counted, Italian 2022 re-registrations counted once), strictly > 500 MW. 27 production units ≥ 500 MW (or at such a
+  site) are excluded with a written reason (`EXCLUDED_UNITS`, e.g. exactly 500 MW, A71 far below A95 nominal).
+- Content: 232 plant records (ownership-homogeneous groups of production units), 448 production units, 1 092 EICs
+  (production + generation units), each checked against the extract and the check character. Technology per unit from
+  the psrType; 5 documented overrides where the psrType is only a noise code (B09/B20 at gas-only Italian sites,
+  Fusina) (`UNIT_TECHNOLOGY_OVERRIDES`). By technology: gas 90, hard coal 42, nuclear 40, pumped storage 22, reservoir
+  10, mixed thermal 10, lignite 9, oil 5, coal gas 3, run-of-river 1. Confidence: 153 high, 78 medium, 1 low.
+- Ownership, point in time: stakes half-open `[valid_from, valid_to)` at 00:00 UTC per owner entity; entity → ticker
+  links (self / subsidiary / joint venture / associate / parent) with their own dates; look-through only for holdings
+  ≥ 25 %; drawing rights (French nuclear, Vianden, GKM/Schluchsee halves) take precedence over equity; generation-unit
+  overrides (Walsum 10, Irsching 4/5); grid-reserve periods; closures. Uncertain dates carry a precision (month 31 d,
+  quarter 92 d, year 366 d) per boundary → the mapper sees `ambiguous_tickers` inside that window. Encoded chains
+  include E.ON → Uniper → Fortum (2016-2022, nationalised 2022-12-21), the E.ON/RWE asset swap (2019-09-30), the
+  Doel 3/4 and Tihange 2/3 records → 50 % Engie JV with the Belgian state (2025-03-14), Endesa (70.1 % Enel), Edipower
+  (A2A 79.5 % → 100 %), Nuclenor (Trillo split 2020-07-31), Trustenergy (Pego; Engie 50 % → 100 % on 2024-11-18).
+- Coverage of the 25 EUR names: 14 own registered plants (ENEL 33, EOAN 26, ENGI 17, FORTUM 17, ELE 17, RWE 16,
+  IBE 16, NTGY 16, EDP 12, A2A 9, VER 4, EVN 3, IRE 2, HER 1); 11 have a written `NO_PLANT_TICKERS` reason (TSOs /
+  gas networks: TRN, SRG, RED, ENG, ELI, RENE, IG; renewables only: EDPR, SLR; no station > 500 MW: ACE, ERG).
+- API: `resolve_unit(unit_eic, production_unit_eic)` (generation unit first), `ticker_exposures`, `controlling_ticker`
+  (largest direct exposure, majority ≥ 50 %, parent look-through never controls), `zone_at` (DE_AT_LU before
+  2018-09-30 22:00 UTC, Italian poles as registered), `producing_capacity_mw`, `mapping_table`, `registry_sha256`.
+  `_validate_registry` runs at import (share sums ≤ 1 per kind and time, known owners/precisions, valid EICs, universe
+  coverage).
+
+**Exposure mapper (`src/features/exposure_mapper.py`).** Input = one REMIT message and its grid shock
+`ΔMW = GridShock.delta_capacity_mw` (§4m: capacity of this revision minus the latest earlier revision known at τ).
+Eligible: business type A54, status new/update, ΔMW > 0, unit resolvable in the registry. For each eligible message:
+- DIRECT VICTIM - every universe ticker with exposure `s` to the plant at τ: direction −1, `weight = s`,
+  `attributable_mw = s · ΔMW`.
+- INDIRECT BENEFICIARY - every other universe ticker with producing flexible capacity (gas, pumped storage, reservoir)
+  in the same zone at τ (the event plant excluded): direction +1, `attributable_mw` = share-weighted flexible MW,
+  `weight` = that / all registered producing flexible MW of the zone (listed or not).
+- A victim is never a beneficiary of the same message (`victim_excluded:<ticker>`); weights are exposures, not a
+  partition (Enel and Endesa both carry the same MW; without parent-only exposures they sum to ≤ 1 - tested).
+- Fail-safes: uncertain ownership boundary → no hypothesis, `ambiguous_ownership:<ticker>`; message zone missing →
+  registry zone, `zone_from_registry`; disagreement → `zone_mismatch` (message wins); plant closed or in reserve at τ
+  → `plant_not_producing_at_tau`; no universe owner → `no_universe_owner`; a registry with another hash → refusal.
+
+Tests: `tests/test_plant_ownership_registry.py` (90: frozen hash, mutations, no date after 2026-09-30, AST guard, every
+EIC real and attribute-matching, zone history vs. A71, independent site-capacity recomputation, completeness of all
+> 500 MW units, 25 tickers against real EICs, 22 controlling-ticker anchors, ownership chains, validation guards),
+`tests/test_exposure_mapper.py` (47: frozen SPEC + registry coupling, eligibility, independent recomputation of victims
+and beneficiaries, DE_AT_LU split to the minute, ambiguity, reserve, GU override, invariants over all 232 plants at 4
+dates, end-to-end with `grid_shock_frame` revisions), `tests/test_plant_unit_master.py` (55: check character, synthetic
+A95/A71, kW quirk, transport + token redaction, fetch/build/verify round trip, tamper detection). Full suite
+884 passed (Python 3.12).
+
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
   Trials #1/#2 ran on the unaligned grid: every VER.VI pair mixed prices ~55 min apart and its
@@ -1775,6 +1865,13 @@ also on pandas 2.2.3).
   in the data); sector benchmark = EXH9.DE (ETF, tracking error vs. SX6P not measured - Yahoo has no index); the hourly
   table (1.1 m rows) is reproducible but large (30 MB); the strategy view rebalances daily by construction of the T+1
   target.
+- Plant registry (§4n): ownership is curated from public sources (annual reports, press releases, regulators) - dates
+  without a day carry a precision window, but some steps remain approximate (Fortum's Uniper steps to ~78 % undated
+  inside 2020, Gissi 89.8 %, Pego 43.75 % vs. 44 %, EBRACC low confidence); ENTSO-E typing is kept (Grosio is B11
+  run-of-river although a storage scheme - not counted as flexible; 5 noise-code overrides); A71 lists units ≥ 100 MW
+  only, so the beneficiary denominator omits flexible capacity below that and outside the registry; San Quirico /
+  San Filippo del Mela CCGT are registered by the TP but their operating status is unverified; market coupling, merit
+  order, hedge ratios and interconnector headroom are not modelled.
 - OU half-life is measured in bars; since script v3 the holding cap converts it to wall-clock hours
   (H = 2.5 · t½_bars · mean h/bar). Trials #2/#3 used the bars value as hours (cap ≈ 0.7–1.4 t½).
 

@@ -1,0 +1,3899 @@
+{
+ "source": "ENTSO-E Transparency Platform",
+ "api": "https://web-api.tp.entsoe.eu/api",
+ "vintage": "2026-09-29",
+ "built_at_utc": "2026-09-29T22:15:40Z",
+ "documents": {
+  "A95": "businessType B11 (production and generation units)",
+  "A71": "processType A33 (installed capacity per production unit)"
+ },
+ "zones": {
+  "DE_LU": "10Y1001A1001A82H",
+  "DE_AT_LU": "10Y1001A1001A63L",
+  "AT": "10YAT-APG------L",
+  "FR": "10YFR-RTE------C",
+  "BE": "10YBE----------2",
+  "ES": "10YES-REE------0",
+  "PT": "10YPT-REN------W",
+  "FI": "10YFI-1--------U",
+  "IT_NORD": "10Y1001A1001A73I",
+  "IT_CNOR": "10Y1001A1001A70O",
+  "IT_CSUD": "10Y1001A1001A71M",
+  "IT_SUD": "10Y1001A1001A788",
+  "IT_CALA": "10Y1001C--00096J",
+  "IT_SICI": "10Y1001A1001A75E",
+  "IT_SARD": "10Y1001A1001A74G",
+  "IT_BRNN": "10Y1001A1001A699",
+  "IT_ROSN": "10Y1001A1001A77A",
+  "IT_FOGN": "10Y1001A1001A72K",
+  "IT_PRGP": "10Y1001A1001A76C"
+ },
+ "a95_dates": [
+  "2015-01-01",
+  "2018-01-01",
+  "2021-01-01",
+  "2024-01-01",
+  "2026-09-01"
+ ],
+ "a71_years": [
+  2015,
+  2016,
+  2017,
+  2018,
+  2019,
+  2020,
+  2021,
+  2022,
+  2023,
+  2024,
+  2025,
+  2026
+ ],
+ "kw_suspect_threshold_mw": 10000.0,
+ "counts": {
+  "documents": 275,
+  "rejected_series": 0,
+  "production_units": 2274,
+  "generation_units": 2331,
+  "raw_answers": 275,
+  "nodata_answers": 48,
+  "production_eic_check_failures": 0,
+  "generation_eic_check_failures": 8,
+  "capacity_unit_suspect": 217
+ },
+ "files": {
+  "production_units.csv": "b5e93f0add61e2af8190871b0d7b941096fb9edfcb822091b583710edb0c767d",
+  "generation_units.csv": "5659b9efec73699e583576c7067e9f09be18a23c20563b9160adee0aa962e12d"
+ },
+ "raw": [
+  {
+   "file": "DE_LU/A95_2015-01-01.xml.gz",
+   "sha256": "93918b1a47b8af3af1f6fca52eaef6b852751e6694cbe6dbb2e3f6172b49f4f4",
+   "bytes": 417923,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A82H",
+    "Implementation_DateAndOrTime": "2015-01-01"
+   }
+  },
+  {
+   "file": "DE_LU/A95_2018-01-01.xml.gz",
+   "sha256": "ef8028378cf840a27bcf829d7d288a35ea8afb036441c720abe9b8b18226b9a7",
+   "bytes": 417923,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A82H",
+    "Implementation_DateAndOrTime": "2018-01-01"
+   }
+  },
+  {
+   "file": "DE_LU/A95_2021-01-01.xml.gz",
+   "sha256": "e5bde4b9f2910736a930372270bbc482a32c8a322e29b19b928829b5a5fac206",
+   "bytes": 363223,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A82H",
+    "Implementation_DateAndOrTime": "2021-01-01"
+   }
+  },
+  {
+   "file": "DE_LU/A95_2024-01-01.xml.gz",
+   "sha256": "550658219ff7cd6c6dc21ba90a1c9779b0cc8dac9c1886a33df3399d402b3555",
+   "bytes": 295394,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A82H",
+    "Implementation_DateAndOrTime": "2024-01-01"
+   }
+  },
+  {
+   "file": "DE_LU/A95_2026-09-01.xml.gz",
+   "sha256": "64894fd18eb951a64734c67ff994f8a8cf2d7529361cff1c1cc53764e66ac8d9",
+   "bytes": 222487,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A82H",
+    "Implementation_DateAndOrTime": "2026-09-01"
+   }
+  },
+  {
+   "file": "DE_LU/A71_2015.xml.gz",
+   "sha256": "e7c8d30010d4903d5c2cff5cf13ea1404a45a635f5e52824076219236410af49",
+   "bytes": 25387,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A82H",
+    "periodStart": "201501010000",
+    "periodEnd": "201601010000"
+   }
+  },
+  {
+   "file": "DE_LU/A71_2016.xml.gz",
+   "sha256": "8c9344cf04a8576cb8239350587c26acd5c1dbada4b07dc57738aa264e93a282",
+   "bytes": 26589,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A82H",
+    "periodStart": "201601010000",
+    "periodEnd": "201701010000"
+   }
+  },
+  {
+   "file": "DE_LU/A71_2017.xml.gz",
+   "sha256": "dc66bb95de89e4fbd6098e77a04bbc1bd7c25150d0d71147a720ef5aef7dedc0",
+   "bytes": 29201,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A82H",
+    "periodStart": "201701010000",
+    "periodEnd": "201801010000"
+   }
+  },
+  {
+   "file": "DE_LU/A71_2018.xml.gz",
+   "sha256": "3b51fbf44965a2113546f372e40a67b613cce092f1838c80c813c9a4cfcd887f",
+   "bytes": 209822,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A82H",
+    "periodStart": "201801010000",
+    "periodEnd": "201901010000"
+   }
+  },
+  {
+   "file": "DE_LU/A71_2019.xml.gz",
+   "sha256": "02f0ce6cea0793721803fb7f8afc9cef2f372edad3314f3cb7a50eba3be361e7",
+   "bytes": 395532,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A82H",
+    "periodStart": "201901010000",
+    "periodEnd": "202001010000"
+   }
+  },
+  {
+   "file": "DE_LU/A71_2020.xml.gz",
+   "sha256": "ee0aa99cd10fe612879ab0b73aac93f06dc1c55ac128040929c23e8048164f91",
+   "bytes": 402314,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A82H",
+    "periodStart": "202001010000",
+    "periodEnd": "202101010000"
+   }
+  },
+  {
+   "file": "DE_LU/A71_2021.xml.gz",
+   "sha256": "08cbef72939f213d3a12a163a7c523b7685288fd544f1d6433cf9ef7abdb40b4",
+   "bytes": 397694,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A82H",
+    "periodStart": "202101010000",
+    "periodEnd": "202201010000"
+   }
+  },
+  {
+   "file": "DE_LU/A71_2022.xml.gz",
+   "sha256": "567eb5c7d8bdc6cadfe32aad5e656c4d8e5e67ad5627784647ab3b94293e477c",
+   "bytes": 388968,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A82H",
+    "periodStart": "202201010000",
+    "periodEnd": "202301010000"
+   }
+  },
+  {
+   "file": "DE_LU/A71_2023.xml.gz",
+   "sha256": "192aaf20ecbd3efbcd71ce714c769527bc7b3eaf6314e513f6f770bdf4568aff",
+   "bytes": 401053,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A82H",
+    "periodStart": "202301010000",
+    "periodEnd": "202401010000"
+   }
+  },
+  {
+   "file": "DE_LU/A71_2024.xml.gz",
+   "sha256": "3e88602ce4b109744e54066dde38906ff7c7193eb32aa1e06f94fabd0e840a02",
+   "bytes": 400697,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A82H",
+    "periodStart": "202401010000",
+    "periodEnd": "202501010000"
+   }
+  },
+  {
+   "file": "DE_LU/A71_2025.xml.gz",
+   "sha256": "653d8127a863f56eae7ee9f3a74dad757761f2c60928c0c41791c4bfbd450c40",
+   "bytes": 393186,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A82H",
+    "periodStart": "202501010000",
+    "periodEnd": "202601010000"
+   }
+  },
+  {
+   "file": "DE_LU/A71_2026.xml.gz",
+   "sha256": "2c56d171c1958d00e3eb7a6d4a3d6cc15b3b474a6ff0849eacd4423b4de76019",
+   "bytes": 196917,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A82H",
+    "periodStart": "202601010000",
+    "periodEnd": "202609010000"
+   }
+  },
+  {
+   "file": "DE_AT_LU/A95_2015-01-01.xml.gz",
+   "sha256": "6522ac90810b9a1e751d0cc48ffa50a783e47ed8cedba7b515fab43143265ef7",
+   "bytes": 351843,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A63L",
+    "Implementation_DateAndOrTime": "2015-01-01"
+   }
+  },
+  {
+   "file": "DE_AT_LU/A95_2018-01-01.xml.gz",
+   "sha256": "0d6156c69736492015e5dde2e9641a59e8a0a3114582221963254db2f5171242",
+   "bytes": 296274,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A63L",
+    "Implementation_DateAndOrTime": "2018-01-01"
+   }
+  },
+  {
+   "file": "DE_AT_LU/A95_2021-01-01.xml.gz",
+   "sha256": "5d5cf700cf223cdf86f9e7ce49b6ec1814acf792dfc3fe44a969e85390084c63",
+   "bytes": 10825,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A63L",
+    "Implementation_DateAndOrTime": "2021-01-01"
+   }
+  },
+  {
+   "file": "DE_AT_LU/A95_2024-01-01.xml.gz",
+   "sha256": "d7e3a9a700b101b7396d47fb590d873de6f27b33664ed947b56ecb4983d59963",
+   "bytes": 5672,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A63L",
+    "Implementation_DateAndOrTime": "2024-01-01"
+   }
+  },
+  {
+   "file": "DE_AT_LU/A95_2026-09-01.xml.gz",
+   "sha256": "8b747201aec4d1b8ccec164fcf3bcb5ffba0ef4833470a608ec74c5b1a5d286e",
+   "bytes": 4113,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A63L",
+    "Implementation_DateAndOrTime": "2026-09-01"
+   }
+  },
+  {
+   "file": "DE_AT_LU/A71_2015.xml.gz",
+   "sha256": "8e35543382ccf17ef5d7d254dc2bd40508831f363db37cdf5c92377c8c05dd36",
+   "bytes": 483079,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A63L",
+    "periodStart": "201501010000",
+    "periodEnd": "201601010000"
+   }
+  },
+  {
+   "file": "DE_AT_LU/A71_2016.xml.gz",
+   "sha256": "30fde2168c739da67bdcb2a69aa5fb7b35e66fd1f92292f0ee9e46f8ba248293",
+   "bytes": 488704,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A63L",
+    "periodStart": "201601010000",
+    "periodEnd": "201701010000"
+   }
+  },
+  {
+   "file": "DE_AT_LU/A71_2017.xml.gz",
+   "sha256": "fdda1e1a479056a030f583616406bc92d7a5b0ef6eaab3e40396ba0ff5b4c261",
+   "bytes": 486496,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A63L",
+    "periodStart": "201701010000",
+    "periodEnd": "201801010000"
+   }
+  },
+  {
+   "file": "DE_AT_LU/A71_2018.xml.gz",
+   "sha256": "eb819b9a77479abd2ceda966da87dad06444909dc5ef11bd7c1955558239c9a9",
+   "bytes": 254310,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A63L",
+    "periodStart": "201801010000",
+    "periodEnd": "201901010000"
+   }
+  },
+  {
+   "file": "DE_AT_LU/A71_2019.xml.gz",
+   "sha256": "3fc74fa0abddd02ba4e53e9fafd854600e554dc6fc0d6a3d0c3fdcbe683e30e3",
+   "bytes": 23510,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A63L",
+    "periodStart": "201901010000",
+    "periodEnd": "202001010000"
+   }
+  },
+  {
+   "file": "DE_AT_LU/A71_2020.xml.gz",
+   "sha256": "fc8604c9cdc3f560c249b60e76bc2774fa92eca797575e450a29a19465c0535c",
+   "bytes": 21110,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A63L",
+    "periodStart": "202001010000",
+    "periodEnd": "202101010000"
+   }
+  },
+  {
+   "file": "DE_AT_LU/A71_2021.xml.gz",
+   "sha256": "77d0a257c28ee5fda45d9f2b4f2c7de875e2b66c232d7f9266069ea18814648d",
+   "bytes": 18719,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A63L",
+    "periodStart": "202101010000",
+    "periodEnd": "202201010000"
+   }
+  },
+  {
+   "file": "DE_AT_LU/A71_2022.xml.gz",
+   "sha256": "5c974289cacbecee639ab0ad4cedbd6c31503c0c5781deef1becd49eb3e87968",
+   "bytes": 17521,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A63L",
+    "periodStart": "202201010000",
+    "periodEnd": "202301010000"
+   }
+  },
+  {
+   "file": "DE_AT_LU/A71_2023.xml.gz",
+   "sha256": "bc3b260a4a758b40ab5cb6ee11f01ae9ec24b8ca938ccb54c809e7a1d9d675cb",
+   "bytes": 14214,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A63L",
+    "periodStart": "202301010000",
+    "periodEnd": "202401010000"
+   }
+  },
+  {
+   "file": "DE_AT_LU/A71_2024.xml.gz",
+   "sha256": "b6069e9e86609d7aef9bd0c7142d16aa1f5ff1825f25c843c848549412123287",
+   "bytes": 9492,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A63L",
+    "periodStart": "202401010000",
+    "periodEnd": "202501010000"
+   }
+  },
+  {
+   "file": "DE_AT_LU/A71_2025.xml.gz",
+   "sha256": "5405a828b2d44312d5a2d09e1c58dbb34ff8662da4344616cff68de0904582f4",
+   "bytes": 8077,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A63L",
+    "periodStart": "202501010000",
+    "periodEnd": "202601010000"
+   }
+  },
+  {
+   "file": "DE_AT_LU/A71_2026.xml.gz",
+   "sha256": "d98973d261ec8f850ed6dd48e38de8780bc01d1cf22a624d6dfd068657590b7b",
+   "bytes": 4471,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A63L",
+    "periodStart": "202601010000",
+    "periodEnd": "202609010000"
+   }
+  },
+  {
+   "file": "AT/A95_2015-01-01.xml.gz",
+   "sha256": "3c33c3c4815b52e9e37863309eddbee3c7f1f080d75d7e374828a1b1e6fbbc47",
+   "bytes": 201760,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YAT-APG------L",
+    "Implementation_DateAndOrTime": "2015-01-01"
+   }
+  },
+  {
+   "file": "AT/A95_2018-01-01.xml.gz",
+   "sha256": "fae8dd9ee1a86053e6d7ad87c9ea1e38d2d292e713b5d719e2b76955b072b419",
+   "bytes": 195043,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YAT-APG------L",
+    "Implementation_DateAndOrTime": "2018-01-01"
+   }
+  },
+  {
+   "file": "AT/A95_2021-01-01.xml.gz",
+   "sha256": "a9e1915c544f7779baf9ec644742b88e5c2a70c3593ca07ad21aac2553e54606",
+   "bytes": 111311,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YAT-APG------L",
+    "Implementation_DateAndOrTime": "2021-01-01"
+   }
+  },
+  {
+   "file": "AT/A95_2024-01-01.xml.gz",
+   "sha256": "74b34a2b5e1fcea17882031cb4c7351ab3376acad0ef911db5310a84a860d07a",
+   "bytes": 90900,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YAT-APG------L",
+    "Implementation_DateAndOrTime": "2024-01-01"
+   }
+  },
+  {
+   "file": "AT/A95_2026-09-01.xml.gz",
+   "sha256": "87e2b72e98da84af84897ce3d6c87c9ef8eac7cf2c6b09b6231ddf2830cbf23c",
+   "bytes": 54987,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YAT-APG------L",
+    "Implementation_DateAndOrTime": "2026-09-01"
+   }
+  },
+  {
+   "file": "AT/A71_2015.xml.gz",
+   "sha256": "b1f6f91ec1f8c6627f81c4fc859561633aec07ea86e2762bdde49de4ebfac51e",
+   "bytes": 102657,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YAT-APG------L",
+    "periodStart": "201501010000",
+    "periodEnd": "201601010000"
+   }
+  },
+  {
+   "file": "AT/A71_2016.xml.gz",
+   "sha256": "51c3caea7cfbb1530283b9c77bcc378824bca6c72545f4a9e8580ba6c51fbd0f",
+   "bytes": 101428,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YAT-APG------L",
+    "periodStart": "201601010000",
+    "periodEnd": "201701010000"
+   }
+  },
+  {
+   "file": "AT/A71_2017.xml.gz",
+   "sha256": "f685cbfe8dc6d05806672a2012a89c1e3245c453568e97c3644515903076d9c8",
+   "bytes": 104263,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YAT-APG------L",
+    "periodStart": "201701010000",
+    "periodEnd": "201801010000"
+   }
+  },
+  {
+   "file": "AT/A71_2018.xml.gz",
+   "sha256": "dba6ab10baec6a67b2d315eac5ddf5d438eccc555360b0541548b137710317cf",
+   "bytes": 106649,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YAT-APG------L",
+    "periodStart": "201801010000",
+    "periodEnd": "201901010000"
+   }
+  },
+  {
+   "file": "AT/A71_2019.xml.gz",
+   "sha256": "4f992c003a12e96208e0533240f3b25978d79bb46042a91709987dd32ac20c0f",
+   "bytes": 107613,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YAT-APG------L",
+    "periodStart": "201901010000",
+    "periodEnd": "202001010000"
+   }
+  },
+  {
+   "file": "AT/A71_2020.xml.gz",
+   "sha256": "8ecc089dbb3dc19ede3a6eabed85a464d8c480145f43335122c4eb435f5e2d96",
+   "bytes": 106410,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YAT-APG------L",
+    "periodStart": "202001010000",
+    "periodEnd": "202101010000"
+   }
+  },
+  {
+   "file": "AT/A71_2021.xml.gz",
+   "sha256": "93fbc30b64199645f99509c788a8266b20ef5108f0f9b936ec3a5179b8a89920",
+   "bytes": 105429,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YAT-APG------L",
+    "periodStart": "202101010000",
+    "periodEnd": "202201010000"
+   }
+  },
+  {
+   "file": "AT/A71_2022.xml.gz",
+   "sha256": "72c68e9c4b9eeeaeab9e72680bbe5ee02e337600143eb8b1474a5bd33388d586",
+   "bytes": 102549,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YAT-APG------L",
+    "periodStart": "202201010000",
+    "periodEnd": "202301010000"
+   }
+  },
+  {
+   "file": "AT/A71_2023.xml.gz",
+   "sha256": "43ae822041c697a15857878d608ff591893a7537496f652d69ce2891a521a4c2",
+   "bytes": 102549,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YAT-APG------L",
+    "periodStart": "202301010000",
+    "periodEnd": "202401010000"
+   }
+  },
+  {
+   "file": "AT/A71_2024.xml.gz",
+   "sha256": "2e8313522d7f881e0382e870e708d4777a361efdca382e02762501a0c8a3d1d1",
+   "bytes": 100301,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YAT-APG------L",
+    "periodStart": "202401010000",
+    "periodEnd": "202501010000"
+   }
+  },
+  {
+   "file": "AT/A71_2025.xml.gz",
+   "sha256": "e8beb3ca82349ea093b0dd517cfb310a409c3e5c5b5c31a8e035daceec614818",
+   "bytes": 100913,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YAT-APG------L",
+    "periodStart": "202501010000",
+    "periodEnd": "202601010000"
+   }
+  },
+  {
+   "file": "AT/A71_2026.xml.gz",
+   "sha256": "3c166d4a7a7bd8d04ba90ed82fe09b599a325f4582597ba1604029057e46e429",
+   "bytes": 52319,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YAT-APG------L",
+    "periodStart": "202601010000",
+    "periodEnd": "202609010000"
+   }
+  },
+  {
+   "file": "FR/A95_2015-01-01.xml.gz",
+   "sha256": "afed707ba0f3247579a3899be293557d7173a9a222262580ca6d702377c1f442",
+   "bytes": 509984,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YFR-RTE------C",
+    "Implementation_DateAndOrTime": "2015-01-01"
+   }
+  },
+  {
+   "file": "FR/A95_2018-01-01.xml.gz",
+   "sha256": "d3951ec8d12ac668e44f90a51211a9f318a2a9258e2f00722d21864f0b4ae5d3",
+   "bytes": 443462,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YFR-RTE------C",
+    "Implementation_DateAndOrTime": "2018-01-01"
+   }
+  },
+  {
+   "file": "FR/A95_2021-01-01.xml.gz",
+   "sha256": "8fddb11833d15ead01137be8592cb701866cd39d326f9bf03203248cd0898ffe",
+   "bytes": 378581,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YFR-RTE------C",
+    "Implementation_DateAndOrTime": "2021-01-01"
+   }
+  },
+  {
+   "file": "FR/A95_2024-01-01.xml.gz",
+   "sha256": "d995579d76a56b6d2bff5fe4e13b184573b12523dd3983014c7a4ac9266f6ba2",
+   "bytes": 333555,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YFR-RTE------C",
+    "Implementation_DateAndOrTime": "2024-01-01"
+   }
+  },
+  {
+   "file": "FR/A95_2026-09-01.xml.gz",
+   "sha256": "1f2ec88ca74a5dd827c0b3dd269c22fe45454916ca4981d31faadfb8aac9fd82",
+   "bytes": 302880,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YFR-RTE------C",
+    "Implementation_DateAndOrTime": "2026-09-01"
+   }
+  },
+  {
+   "file": "FR/A71_2015.xml.gz",
+   "sha256": "3a85a34aa89ff8d414634448b81934b15879fbd294bd939494058c041783cf27",
+   "bytes": 530299,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFR-RTE------C",
+    "periodStart": "201501010000",
+    "periodEnd": "201601010000"
+   }
+  },
+  {
+   "file": "FR/A71_2016.xml.gz",
+   "sha256": "dcb31140852c2ef5e8810ebab69016cadc35f0eb892eef58b53df81c99c272e4",
+   "bytes": 520651,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFR-RTE------C",
+    "periodStart": "201601010000",
+    "periodEnd": "201701010000"
+   }
+  },
+  {
+   "file": "FR/A71_2017.xml.gz",
+   "sha256": "032a1527d1fab1522c4fac64fdcad939e042c8602a611d6b45f2d1d43f14b8b3",
+   "bytes": 510213,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFR-RTE------C",
+    "periodStart": "201701010000",
+    "periodEnd": "201801010000"
+   }
+  },
+  {
+   "file": "FR/A71_2018.xml.gz",
+   "sha256": "a8b711f53c46bbecc8c77e5e3426f90be1b5e3972ca70a92d35dec77108426de",
+   "bytes": 502545,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFR-RTE------C",
+    "periodStart": "201801010000",
+    "periodEnd": "201901010000"
+   }
+  },
+  {
+   "file": "FR/A71_2019.xml.gz",
+   "sha256": "5fc12a6e84dc73dac026a81135c22ea68e8e8069f695b451eb0b3a1d04c7a38d",
+   "bytes": 501808,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFR-RTE------C",
+    "periodStart": "201901010000",
+    "periodEnd": "202001010000"
+   }
+  },
+  {
+   "file": "FR/A71_2020.xml.gz",
+   "sha256": "a531363a002c9d278da895222905556ede4b5a3f1738f20a30c1091b1010cf3f",
+   "bytes": 499397,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFR-RTE------C",
+    "periodStart": "202001010000",
+    "periodEnd": "202101010000"
+   }
+  },
+  {
+   "file": "FR/A71_2021.xml.gz",
+   "sha256": "914788b6aaed5188889226711e2911db2dbd61907c464f88cc16c28c2c77ae79",
+   "bytes": 500108,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFR-RTE------C",
+    "periodStart": "202101010000",
+    "periodEnd": "202201010000"
+   }
+  },
+  {
+   "file": "FR/A71_2022.xml.gz",
+   "sha256": "b5cc31118190fc649776e80aa081ab57e64eeff70a035d8a7115403b80f2019c",
+   "bytes": 507490,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFR-RTE------C",
+    "periodStart": "202201010000",
+    "periodEnd": "202301010000"
+   }
+  },
+  {
+   "file": "FR/A71_2023.xml.gz",
+   "sha256": "ef59822ee6f3a01d6137bbb1f10c376d5ed9603d9f946712b120c2b6d5e3a214",
+   "bytes": 513000,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFR-RTE------C",
+    "periodStart": "202301010000",
+    "periodEnd": "202401010000"
+   }
+  },
+  {
+   "file": "FR/A71_2024.xml.gz",
+   "sha256": "c6e318b45bed1281f8990b36fe1692c2fc138dfc48671afd508f9237e86b2bf0",
+   "bytes": 518801,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFR-RTE------C",
+    "periodStart": "202401010000",
+    "periodEnd": "202501010000"
+   }
+  },
+  {
+   "file": "FR/A71_2025.xml.gz",
+   "sha256": "df8319b0c043e4d6a610d9eda30b931e30e30b758c228d4f45f04bd5d6dfe4ea",
+   "bytes": 524610,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFR-RTE------C",
+    "periodStart": "202501010000",
+    "periodEnd": "202601010000"
+   }
+  },
+  {
+   "file": "FR/A71_2026.xml.gz",
+   "sha256": "5ce02f70511bc26bde0f0a845efecdb11c833b5eb0ac326b90bd64f54a078b7a",
+   "bytes": 263596,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFR-RTE------C",
+    "periodStart": "202601010000",
+    "periodEnd": "202609010000"
+   }
+  },
+  {
+   "file": "BE/A95_2015-01-01.xml.gz",
+   "sha256": "a79fbd7e1d16eb8214f21eb5395d1ae7620d00fe75ebbb574547144cf0cf99c2",
+   "bytes": 139382,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YBE----------2",
+    "Implementation_DateAndOrTime": "2015-01-01"
+   }
+  },
+  {
+   "file": "BE/A95_2018-01-01.xml.gz",
+   "sha256": "c52d344a9776d9e93ed1591cc7772805281df8e2b424ae081925346d93173e12",
+   "bytes": 111827,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YBE----------2",
+    "Implementation_DateAndOrTime": "2018-01-01"
+   }
+  },
+  {
+   "file": "BE/A95_2021-01-01.xml.gz",
+   "sha256": "03ae023be7d5e331a501685d0540917f27d13493c95ea1baea24ce5f47ae90c7",
+   "bytes": 93867,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YBE----------2",
+    "Implementation_DateAndOrTime": "2021-01-01"
+   }
+  },
+  {
+   "file": "BE/A95_2024-01-01.xml.gz",
+   "sha256": "c7598a7f0d22cd240555a0f14cc77f6aae237dbc3604dbf150ae0198171022fc",
+   "bytes": 82972,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YBE----------2",
+    "Implementation_DateAndOrTime": "2024-01-01"
+   }
+  },
+  {
+   "file": "BE/A95_2026-09-01.xml.gz",
+   "sha256": "c4b46f93627b6fb3fa72d247b199ed6cfa6453d92c134196904c6802e7e74284",
+   "bytes": 61878,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YBE----------2",
+    "Implementation_DateAndOrTime": "2026-09-01"
+   }
+  },
+  {
+   "file": "BE/A71_2015.xml.gz",
+   "sha256": "1eb34810299281979bc26c4198fe5dafc8d45d73349a326cbc12a3b09fd5a076",
+   "bytes": 89185,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YBE----------2",
+    "periodStart": "201501010000",
+    "periodEnd": "201601010000"
+   }
+  },
+  {
+   "file": "BE/A71_2016.xml.gz",
+   "sha256": "1b83e864165f17735cb52adc0a5a58132f37c39b88ceeb513ba81a7886b5b675",
+   "bytes": 89197,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YBE----------2",
+    "periodStart": "201601010000",
+    "periodEnd": "201701010000"
+   }
+  },
+  {
+   "file": "BE/A71_2017.xml.gz",
+   "sha256": "7bb1f01e8c1f663760ed3b8457b0b79899b391d193ba5bff05105f2d85d97e70",
+   "bytes": 87813,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YBE----------2",
+    "periodStart": "201701010000",
+    "periodEnd": "201801010000"
+   }
+  },
+  {
+   "file": "BE/A71_2018.xml.gz",
+   "sha256": "5f067c7391e32476b6c4407f8b592c4e0728633fea6b0cf986befd3999c130fc",
+   "bytes": 89746,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YBE----------2",
+    "periodStart": "201801010000",
+    "periodEnd": "201901010000"
+   }
+  },
+  {
+   "file": "BE/A71_2019.xml.gz",
+   "sha256": "fe4267c4ede1d20e4ffee05ae397bd05d859419079238a122ae56f294de407e1",
+   "bytes": 97381,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YBE----------2",
+    "periodStart": "201901010000",
+    "periodEnd": "202001010000"
+   }
+  },
+  {
+   "file": "BE/A71_2020.xml.gz",
+   "sha256": "1465845d4ffc0e649104fb867e67077e4c708c969a022554fae42fb66ceb1b16",
+   "bytes": 103125,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YBE----------2",
+    "periodStart": "202001010000",
+    "periodEnd": "202101010000"
+   }
+  },
+  {
+   "file": "BE/A71_2021.xml.gz",
+   "sha256": "5542e2c77a72cc41d675fc724d99a6378bfbecc6eb49b0bee174e7a074ec41ed",
+   "bytes": 106208,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YBE----------2",
+    "periodStart": "202101010000",
+    "periodEnd": "202201010000"
+   }
+  },
+  {
+   "file": "BE/A71_2022.xml.gz",
+   "sha256": "34f89b864e07cfa3e3ab43c0cefc53d7b2c60cd69aad7a7beea20df9e5d27203",
+   "bytes": 105006,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YBE----------2",
+    "periodStart": "202201010000",
+    "periodEnd": "202301010000"
+   }
+  },
+  {
+   "file": "BE/A71_2023.xml.gz",
+   "sha256": "21e0a1907746fdd2fed6e79297d9a978aa25659f23b84f5abec7454b1c78ac97",
+   "bytes": 102632,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YBE----------2",
+    "periodStart": "202301010000",
+    "periodEnd": "202401010000"
+   }
+  },
+  {
+   "file": "BE/A71_2024.xml.gz",
+   "sha256": "5bee67758e68e6c8417c73a6a0c72eabc1c3cf29c2a0ca96a8a8a1381003f941",
+   "bytes": 101665,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YBE----------2",
+    "periodStart": "202401010000",
+    "periodEnd": "202501010000"
+   }
+  },
+  {
+   "file": "BE/A71_2025.xml.gz",
+   "sha256": "b940b4d7a7413c3b665925bfd483b512013035da597f49f829cb5ee21d6a73d9",
+   "bytes": 100560,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YBE----------2",
+    "periodStart": "202501010000",
+    "periodEnd": "202601010000"
+   }
+  },
+  {
+   "file": "BE/A71_2026.xml.gz",
+   "sha256": "b2acbaa8181511664afc0e52de2d3868798b639ed921eec588e6cb6979bf88d9",
+   "bytes": 50163,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YBE----------2",
+    "periodStart": "202601010000",
+    "periodEnd": "202609010000"
+   }
+  },
+  {
+   "file": "ES/A95_2015-01-01.xml.gz",
+   "sha256": "b05d784f1793e3d61cbf311fa99cad8c505fa29c49f54b98c60fd4a021bdee19",
+   "bytes": 37860162,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YES-REE------0",
+    "Implementation_DateAndOrTime": "2015-01-01"
+   }
+  },
+  {
+   "file": "ES/A95_2018-01-01.xml.gz",
+   "sha256": "b0af1a60eaf18491efafebedfed02d81819cb72f44cd596638b07d9412cc441e",
+   "bytes": 37650408,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YES-REE------0",
+    "Implementation_DateAndOrTime": "2018-01-01"
+   }
+  },
+  {
+   "file": "ES/A95_2021-01-01.xml.gz",
+   "sha256": "505fca7888137fd9c08f2998cad010d617d0fe6c4826cbe855e143e6a0f0df67",
+   "bytes": 34761919,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YES-REE------0",
+    "Implementation_DateAndOrTime": "2021-01-01"
+   }
+  },
+  {
+   "file": "ES/A95_2024-01-01.xml.gz",
+   "sha256": "4976dbc6cfaccdbe2e9409f52ec31fc0151295cecf68fcb8005df3d779b3f1dc",
+   "bytes": 33993336,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YES-REE------0",
+    "Implementation_DateAndOrTime": "2024-01-01"
+   }
+  },
+  {
+   "file": "ES/A95_2026-09-01.xml.gz",
+   "sha256": "919a8a895a8a4cd6a0b8e24c19f8f1eddd9d015be98d6d3a1f1efafdcb825362",
+   "bytes": 324517,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YES-REE------0",
+    "Implementation_DateAndOrTime": "2026-09-01"
+   }
+  },
+  {
+   "file": "ES/A71_2015.xml.gz",
+   "sha256": "83c38806011ab02ce8f0b8651ff46b1e4b736c7699fb607b9b362b0595952c58",
+   "bytes": 403611,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YES-REE------0",
+    "periodStart": "201501010000",
+    "periodEnd": "201601010000"
+   }
+  },
+  {
+   "file": "ES/A71_2016.xml.gz",
+   "sha256": "1b2645d4640f02a5dc5a1fb7bb1ffdaa89521db1d62c686be2e292361e16a843",
+   "bytes": 438803,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YES-REE------0",
+    "periodStart": "201601010000",
+    "periodEnd": "201701010000"
+   }
+  },
+  {
+   "file": "ES/A71_2017.xml.gz",
+   "sha256": "1af07afc861a7febc861ff9fa865316e01016ced799083272b014668c7b69d1c",
+   "bytes": 459077,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YES-REE------0",
+    "periodStart": "201701010000",
+    "periodEnd": "201801010000"
+   }
+  },
+  {
+   "file": "ES/A71_2018.xml.gz",
+   "sha256": "7321420f275f03a40323a20e621392cc21cb3d5358efd8ec7589d5f302f8f1a0",
+   "bytes": 449101,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YES-REE------0",
+    "periodStart": "201801010000",
+    "periodEnd": "201901010000"
+   }
+  },
+  {
+   "file": "ES/A71_2019.xml.gz",
+   "sha256": "857f6fd7c6a3bff9105ab8628c0d34f1e680880070219fa0e919b20333769381",
+   "bytes": 457634,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YES-REE------0",
+    "periodStart": "201901010000",
+    "periodEnd": "202001010000"
+   }
+  },
+  {
+   "file": "ES/A71_2020.xml.gz",
+   "sha256": "a7a3e8df86b570d1835ab538199d219e0c0f057b4339298e02776f0e78495bf0",
+   "bytes": 460750,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YES-REE------0",
+    "periodStart": "202001010000",
+    "periodEnd": "202101010000"
+   }
+  },
+  {
+   "file": "ES/A71_2021.xml.gz",
+   "sha256": "4fda36293ba955ac12105690c0da8a8ef57fc60fb21f0315bb40995ee1a78b5e",
+   "bytes": 462464,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YES-REE------0",
+    "periodStart": "202101010000",
+    "periodEnd": "202201010000"
+   }
+  },
+  {
+   "file": "ES/A71_2022.xml.gz",
+   "sha256": "43a0d2f70a3be1afc23484eb373dc4a147d3df634e540afcb75f16826a7989c6",
+   "bytes": 474526,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YES-REE------0",
+    "periodStart": "202201010000",
+    "periodEnd": "202301010000"
+   }
+  },
+  {
+   "file": "ES/A71_2023.xml.gz",
+   "sha256": "4b1d5f73adf5b827d91602da66be37b062e4d68b76bc2fd8f59d84358fc8b338",
+   "bytes": 477794,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YES-REE------0",
+    "periodStart": "202301010000",
+    "periodEnd": "202401010000"
+   }
+  },
+  {
+   "file": "ES/A71_2024.xml.gz",
+   "sha256": "21b97f662614646bd2d3cbe2f0a69229295a5826ef86b7a03e068c4cd64c0612",
+   "bytes": 493354,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YES-REE------0",
+    "periodStart": "202401010000",
+    "periodEnd": "202501010000"
+   }
+  },
+  {
+   "file": "ES/A71_2025.xml.gz",
+   "sha256": "ad0781bc793fcdc657cb1d645314366367458afbe6170492fa53a9e0adeb3f43",
+   "bytes": 527108,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YES-REE------0",
+    "periodStart": "202501010000",
+    "periodEnd": "202601010000"
+   }
+  },
+  {
+   "file": "ES/A71_2026.xml.gz",
+   "sha256": "412a90f39fae91a57a18dd6b0e94639a48a1143947ae48c78950fa4d2fd73623",
+   "bytes": 274718,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YES-REE------0",
+    "periodStart": "202601010000",
+    "periodEnd": "202609010000"
+   }
+  },
+  {
+   "file": "PT/A95_2015-01-01.xml.gz",
+   "sha256": "9babf986dde0c8f1bc62cbf68c0c2117b29c47e0f7dc69125c07a84555fe674d",
+   "bytes": 78850,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YPT-REN------W",
+    "Implementation_DateAndOrTime": "2015-01-01"
+   }
+  },
+  {
+   "file": "PT/A95_2018-01-01.xml.gz",
+   "sha256": "851111649dd9365044b57100a15ed7eb08342cbafc28b40f043be121cc6e25de",
+   "bytes": 72855,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YPT-REN------W",
+    "Implementation_DateAndOrTime": "2018-01-01"
+   }
+  },
+  {
+   "file": "PT/A95_2021-01-01.xml.gz",
+   "sha256": "71e57a967f64b5fca225e97862496c9de5c086fb87fcf154c76ad319522de4f3",
+   "bytes": 71295,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YPT-REN------W",
+    "Implementation_DateAndOrTime": "2021-01-01"
+   }
+  },
+  {
+   "file": "PT/A95_2024-01-01.xml.gz",
+   "sha256": "847ccae4d262eeedfc5f21332da4eb63a3a22e50411f1bc5be6cbb337041383f",
+   "bytes": 66233,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YPT-REN------W",
+    "Implementation_DateAndOrTime": "2024-01-01"
+   }
+  },
+  {
+   "file": "PT/A95_2026-09-01.xml.gz",
+   "sha256": "32258bce9d38ca6ca1e7f7deac066865912ca6e0eee45ed9f1e5c4c383ea130e",
+   "bytes": 66233,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YPT-REN------W",
+    "Implementation_DateAndOrTime": "2026-09-01"
+   }
+  },
+  {
+   "file": "PT/A71_2015.xml.gz",
+   "sha256": "61d64b05bd277a4a45b6e538c65397e15d564c89a894eef042cca2bf7ac81d4c",
+   "bytes": 96818,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YPT-REN------W",
+    "periodStart": "201501010000",
+    "periodEnd": "201601010000"
+   }
+  },
+  {
+   "file": "PT/A71_2016.xml.gz",
+   "sha256": "7b4da2f828d929cb2ab4bbaccdaf11b5a4e5cc432e925f1588d9ea9318a179d3",
+   "bytes": 98733,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YPT-REN------W",
+    "periodStart": "201601010000",
+    "periodEnd": "201701010000"
+   }
+  },
+  {
+   "file": "PT/A71_2017.xml.gz",
+   "sha256": "f4eb3017de38d5cb39221671bb840c918ae0bc2883eb9dcda2dba3bcca701ff7",
+   "bytes": 100837,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YPT-REN------W",
+    "periodStart": "201701010000",
+    "periodEnd": "201801010000"
+   }
+  },
+  {
+   "file": "PT/A71_2018.xml.gz",
+   "sha256": "6108f4ce87d78c813386dd4b52eb9bdb2b6ddb0075a73fe714128e6d5f4940df",
+   "bytes": 104137,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YPT-REN------W",
+    "periodStart": "201801010000",
+    "periodEnd": "201901010000"
+   }
+  },
+  {
+   "file": "PT/A71_2019.xml.gz",
+   "sha256": "480c7ecf0e47e167b06eedd94544c4123f188988c65de4505bb6a35471b5a064",
+   "bytes": 104137,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YPT-REN------W",
+    "periodStart": "201901010000",
+    "periodEnd": "202001010000"
+   }
+  },
+  {
+   "file": "PT/A71_2020.xml.gz",
+   "sha256": "5923220098140eb19df4c38116616a79bd2381fe319ee8a33e4b6a7d07664341",
+   "bytes": 104137,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YPT-REN------W",
+    "periodStart": "202001010000",
+    "periodEnd": "202101010000"
+   }
+  },
+  {
+   "file": "PT/A71_2021.xml.gz",
+   "sha256": "7c408b2af5cb37b1dd488336de2392ceb310b6bf48ab55d243f1a2ca410cbb3f",
+   "bytes": 101312,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YPT-REN------W",
+    "periodStart": "202101010000",
+    "periodEnd": "202201010000"
+   }
+  },
+  {
+   "file": "PT/A71_2022.xml.gz",
+   "sha256": "6e00fc258b211cc4e02f3c8582fd2763f2613159700e69aa7a716f339bef923e",
+   "bytes": 102247,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YPT-REN------W",
+    "periodStart": "202201010000",
+    "periodEnd": "202301010000"
+   }
+  },
+  {
+   "file": "PT/A71_2023.xml.gz",
+   "sha256": "3c843a64669b0773e18833a477c106e1ac0e4f33b072e6c39f9873e18b0c0004",
+   "bytes": 106007,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YPT-REN------W",
+    "periodStart": "202301010000",
+    "periodEnd": "202401010000"
+   }
+  },
+  {
+   "file": "PT/A71_2024.xml.gz",
+   "sha256": "a6ea4a63e284d72912a7f7a12b6c2dbce4999c2aaddfe129b3adca9d7b6df467",
+   "bytes": 106007,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YPT-REN------W",
+    "periodStart": "202401010000",
+    "periodEnd": "202501010000"
+   }
+  },
+  {
+   "file": "PT/A71_2025.xml.gz",
+   "sha256": "9eb4397a970e687a8007495a1ecb3203afbb684bcce352f351360b7eb2a6337f",
+   "bytes": 106007,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YPT-REN------W",
+    "periodStart": "202501010000",
+    "periodEnd": "202601010000"
+   }
+  },
+  {
+   "file": "PT/A71_2026.xml.gz",
+   "sha256": "b9450b65ecf377853ab63b56216044c8de5ba1bb623fb3f476dbed4eccb348ee",
+   "bytes": 53436,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YPT-REN------W",
+    "periodStart": "202601010000",
+    "periodEnd": "202609010000"
+   }
+  },
+  {
+   "file": "FI/A95_2015-01-01.xml.gz",
+   "sha256": "bba26fa9035724ddefaf10ab47682f16fe50396b59a46e9dfd4b6a098a3df69a",
+   "bytes": 89903,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YFI-1--------U",
+    "Implementation_DateAndOrTime": "2015-01-01"
+   }
+  },
+  {
+   "file": "FI/A95_2018-01-01.xml.gz",
+   "sha256": "0f6c4114ed40168ac579879bc12db2d83a3b61b5968cec632e2fc1753c4a79b5",
+   "bytes": 83121,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YFI-1--------U",
+    "Implementation_DateAndOrTime": "2018-01-01"
+   }
+  },
+  {
+   "file": "FI/A95_2021-01-01.xml.gz",
+   "sha256": "bbe757b34dc84904518c687742d9ed53b125ef2d510c6463f4eefa6efa30a873",
+   "bytes": 78887,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YFI-1--------U",
+    "Implementation_DateAndOrTime": "2021-01-01"
+   }
+  },
+  {
+   "file": "FI/A95_2024-01-01.xml.gz",
+   "sha256": "284db017ca5edd9ae35ec55085b33d2050b112ff3f47721fc9490e1f5cef628f",
+   "bytes": 78887,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YFI-1--------U",
+    "Implementation_DateAndOrTime": "2024-01-01"
+   }
+  },
+  {
+   "file": "FI/A95_2026-09-01.xml.gz",
+   "sha256": "b738dabf6c7236a04657348b84a05a3bbdab63b69a4fc31c45c39f10ac2ec969",
+   "bytes": 76907,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10YFI-1--------U",
+    "Implementation_DateAndOrTime": "2026-09-01"
+   }
+  },
+  {
+   "file": "FI/A71_2015.xml.gz",
+   "sha256": "58710a565451bf0e8e1899f950ee6e61859f6513dd48463d618845baaa077b2b",
+   "bytes": 109177,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFI-1--------U",
+    "periodStart": "201501010000",
+    "periodEnd": "201601010000"
+   }
+  },
+  {
+   "file": "FI/A71_2016.xml.gz",
+   "sha256": "ce523b2020765dc7e4192b14ed2699b57bb336fb490060027df1931013fe76e1",
+   "bytes": 110599,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFI-1--------U",
+    "periodStart": "201601010000",
+    "periodEnd": "201701010000"
+   }
+  },
+  {
+   "file": "FI/A71_2017.xml.gz",
+   "sha256": "7d39ae609fbec61ec434e5fb046a43a8ca08a6b9749f95b28b63d91c79abba7a",
+   "bytes": 111854,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFI-1--------U",
+    "periodStart": "201701010000",
+    "periodEnd": "201801010000"
+   }
+  },
+  {
+   "file": "FI/A71_2018.xml.gz",
+   "sha256": "a6d8f852adcf1493618db3f611e413ff4eb5160a5517ade997fb721389644f9a",
+   "bytes": 111687,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFI-1--------U",
+    "periodStart": "201801010000",
+    "periodEnd": "201901010000"
+   }
+  },
+  {
+   "file": "FI/A71_2019.xml.gz",
+   "sha256": "d92058096f1e2c24ef0e95d362fa78d620f4960007dcb965ead4992410290820",
+   "bytes": 111687,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFI-1--------U",
+    "periodStart": "201901010000",
+    "periodEnd": "202001010000"
+   }
+  },
+  {
+   "file": "FI/A71_2020.xml.gz",
+   "sha256": "444bf8aee3021cd7d6cdbd8a22601b9aea5f590d445b76a0860b1a8374be3c46",
+   "bytes": 111687,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFI-1--------U",
+    "periodStart": "202001010000",
+    "periodEnd": "202101010000"
+   }
+  },
+  {
+   "file": "FI/A71_2021.xml.gz",
+   "sha256": "40308674f5e9de010370fc4e4d6289caedbaa0e728a8e0f0b8028dce849c61d5",
+   "bytes": 114038,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFI-1--------U",
+    "periodStart": "202101010000",
+    "periodEnd": "202201010000"
+   }
+  },
+  {
+   "file": "FI/A71_2022.xml.gz",
+   "sha256": "376418da4ac6fe11310a6b21a4b12937efcf4959fa657e2b3352eb9bd25aa993",
+   "bytes": 123876,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFI-1--------U",
+    "periodStart": "202201010000",
+    "periodEnd": "202301010000"
+   }
+  },
+  {
+   "file": "FI/A71_2023.xml.gz",
+   "sha256": "d2435f9d572205ea21c91a4a355f0549e2f497a0c783eadb3304d0c781f1ada8",
+   "bytes": 132288,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFI-1--------U",
+    "periodStart": "202301010000",
+    "periodEnd": "202401010000"
+   }
+  },
+  {
+   "file": "FI/A71_2024.xml.gz",
+   "sha256": "461684072b4a28074d14e4da5ac92966e0601ab78a14e5e4df39acc4967d6f24",
+   "bytes": 138299,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFI-1--------U",
+    "periodStart": "202401010000",
+    "periodEnd": "202501010000"
+   }
+  },
+  {
+   "file": "FI/A71_2025.xml.gz",
+   "sha256": "6425245c9f2f5182b1ee7e0392144fd1b28231e87f5969f708792a1297c74068",
+   "bytes": 142670,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFI-1--------U",
+    "periodStart": "202501010000",
+    "periodEnd": "202601010000"
+   }
+  },
+  {
+   "file": "FI/A71_2026.xml.gz",
+   "sha256": "84e464c96fd5b763e2e78ef1958c461dac9869b1a8f95b11c6271428f6d7bdd1",
+   "bytes": 72373,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10YFI-1--------U",
+    "periodStart": "202601010000",
+    "periodEnd": "202609010000"
+   }
+  },
+  {
+   "file": "IT_NORD/A95_2015-01-01.xml.gz",
+   "sha256": "db04df3c053a10b4ad14bf6737abfba009d5f89dc4cb3c01c9b3503094c57433",
+   "bytes": 1983377,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A73I",
+    "Implementation_DateAndOrTime": "2015-01-01"
+   }
+  },
+  {
+   "file": "IT_NORD/A95_2018-01-01.xml.gz",
+   "sha256": "8f927070ee86cbdce3b19ac2e33a0b002b746abe0bdb35ec1dc485c0d247e3a9",
+   "bytes": 1716571,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A73I",
+    "Implementation_DateAndOrTime": "2018-01-01"
+   }
+  },
+  {
+   "file": "IT_NORD/A95_2021-01-01.xml.gz",
+   "sha256": "771621bef1fb4732a1d8509916af3208b8222e6ec2fa68a3675eda611ea7b1de",
+   "bytes": 1336904,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A73I",
+    "Implementation_DateAndOrTime": "2021-01-01"
+   }
+  },
+  {
+   "file": "IT_NORD/A95_2024-01-01.xml.gz",
+   "sha256": "70b4a666bac05be448a223cebe1b9a737ecc9d0dbdfb9336a68fc86b2266b436",
+   "bytes": 636086,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A73I",
+    "Implementation_DateAndOrTime": "2024-01-01"
+   }
+  },
+  {
+   "file": "IT_NORD/A95_2026-09-01.xml.gz",
+   "sha256": "1b5ca8256b077c39f8c4e6d2fbdc6d304b321261571ac0f204a49b33d9450f25",
+   "bytes": 240908,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A73I",
+    "Implementation_DateAndOrTime": "2026-09-01"
+   }
+  },
+  {
+   "file": "IT_NORD/A71_2015.xml.gz",
+   "sha256": "ec2a6f2a5b3699aa54bec9d5a885651e8e50d2f3b37c7bc920b34a210adc85ed",
+   "bytes": 960617,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A73I",
+    "periodStart": "201501010000",
+    "periodEnd": "201601010000"
+   }
+  },
+  {
+   "file": "IT_NORD/A71_2016.xml.gz",
+   "sha256": "ffb0398276320a3d078648fe8a3f142b4ba931cef6a07f2d3fad575bf20544ce",
+   "bytes": 929107,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A73I",
+    "periodStart": "201601010000",
+    "periodEnd": "201701010000"
+   }
+  },
+  {
+   "file": "IT_NORD/A71_2017.xml.gz",
+   "sha256": "62a3701c2162a729eed7f581932fe7fc3c0e2fdff65f991a365c0b6258894931",
+   "bytes": 934624,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A73I",
+    "periodStart": "201701010000",
+    "periodEnd": "201801010000"
+   }
+  },
+  {
+   "file": "IT_NORD/A71_2018.xml.gz",
+   "sha256": "b6eb4a20a643a992345a7360406171418b6858dec4589d0b07fe7e9752edcdba",
+   "bytes": 951734,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A73I",
+    "periodStart": "201801010000",
+    "periodEnd": "201901010000"
+   }
+  },
+  {
+   "file": "IT_NORD/A71_2019.xml.gz",
+   "sha256": "916b1a46bb287e4fb03112e8eec12dd7808cf505a88060fe20f8ccaa287e1ba5",
+   "bytes": 956730,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A73I",
+    "periodStart": "201901010000",
+    "periodEnd": "202001010000"
+   }
+  },
+  {
+   "file": "IT_NORD/A71_2020.xml.gz",
+   "sha256": "35b95354870bde8b501fc6791f8d8f6cf0664fb35b90c3b4507836ca529cc1e9",
+   "bytes": 955119,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A73I",
+    "periodStart": "202001010000",
+    "periodEnd": "202101010000"
+   }
+  },
+  {
+   "file": "IT_NORD/A71_2021.xml.gz",
+   "sha256": "138e813d2b09b1e5aa616c2cee24c9a4b653360fb9ff2793fe69d6ee68b5197d",
+   "bytes": 959246,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A73I",
+    "periodStart": "202101010000",
+    "periodEnd": "202201010000"
+   }
+  },
+  {
+   "file": "IT_NORD/A71_2022.xml.gz",
+   "sha256": "7b2f4c40a7a1369f145e3a18ea8ad37bd0964a667cb64d3b7d4ae6458eb12dac",
+   "bytes": 605786,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A73I",
+    "periodStart": "202201010000",
+    "periodEnd": "202301010000"
+   }
+  },
+  {
+   "file": "IT_NORD/A71_2023.xml.gz",
+   "sha256": "31e2b57a3546acb0905c88844951326b8283430790cb4c4d8eb70e8a8fda5f59",
+   "bytes": 249853,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A73I",
+    "periodStart": "202301010000",
+    "periodEnd": "202401010000"
+   }
+  },
+  {
+   "file": "IT_NORD/A71_2024.xml.gz",
+   "sha256": "754ac521679ec3dd68c90fdd60d986ca8ebf34979189f046656a929c21701ef6",
+   "bytes": 241750,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A73I",
+    "periodStart": "202401010000",
+    "periodEnd": "202501010000"
+   }
+  },
+  {
+   "file": "IT_NORD/A71_2025.xml.gz",
+   "sha256": "c5632917e01341c87e487187944f1e18c2ee9adfecd689264e96cbba71996cd6",
+   "bytes": 232443,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A73I",
+    "periodStart": "202501010000",
+    "periodEnd": "202601010000"
+   }
+  },
+  {
+   "file": "IT_NORD/A71_2026.xml.gz",
+   "sha256": "6cfad81303d6d1253eb2b0be7176cee9474f0e196c630d972c068d2fc328d0d3",
+   "bytes": 113901,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A73I",
+    "periodStart": "202601010000",
+    "periodEnd": "202609010000"
+   }
+  },
+  {
+   "file": "IT_CNOR/A95_2015-01-01.xml.gz",
+   "sha256": "d14df04031df7fb4c2167e693645821340e35de1cd0bb38b91c39180bcf7aefd",
+   "bytes": 288975,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A70O",
+    "Implementation_DateAndOrTime": "2015-01-01"
+   }
+  },
+  {
+   "file": "IT_CNOR/A95_2018-01-01.xml.gz",
+   "sha256": "471ae95808e49d8365bb54ada4ff98b2e2b3e601a8d85990378caeefa738b099",
+   "bytes": 230530,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A70O",
+    "Implementation_DateAndOrTime": "2018-01-01"
+   }
+  },
+  {
+   "file": "IT_CNOR/A95_2021-01-01.xml.gz",
+   "sha256": "a3aff578bee5ed795fa1c50e4646d00b5fb06334a9291029e634a213bfd2f2ac",
+   "bytes": 164062,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A70O",
+    "Implementation_DateAndOrTime": "2021-01-01"
+   }
+  },
+  {
+   "file": "IT_CNOR/A95_2024-01-01.xml.gz",
+   "sha256": "0bfc5bb0443b6a943d07ade23789d8a43b881efd8aad75c4dada3757d7e6b38b",
+   "bytes": 39631,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A70O",
+    "Implementation_DateAndOrTime": "2024-01-01"
+   }
+  },
+  {
+   "file": "IT_CNOR/A95_2026-09-01.xml.gz",
+   "sha256": "ae70241b0c78392e9b4b6dd2d2d638e307fcd4a587a5ea407579974f730738ca",
+   "bytes": 24365,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A70O",
+    "Implementation_DateAndOrTime": "2026-09-01"
+   }
+  },
+  {
+   "file": "IT_CNOR/A71_2015.xml.gz",
+   "sha256": "3f9da8cbddb421728fd45507707df48396a4098398e27cc622b22cbc7d857573",
+   "bytes": 236349,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A70O",
+    "periodStart": "201501010000",
+    "periodEnd": "201601010000"
+   }
+  },
+  {
+   "file": "IT_CNOR/A71_2016.xml.gz",
+   "sha256": "c8d794c4b5bf5b63759fb263e9967827d20d074ef72cf593e267849d5c6e1898",
+   "bytes": 229104,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A70O",
+    "periodStart": "201601010000",
+    "periodEnd": "201701010000"
+   }
+  },
+  {
+   "file": "IT_CNOR/A71_2017.xml.gz",
+   "sha256": "06a22ac2c20759b7de9c258177a7c8b82965d94a49492d9dd99de53b44b60d6b",
+   "bytes": 233400,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A70O",
+    "periodStart": "201701010000",
+    "periodEnd": "201801010000"
+   }
+  },
+  {
+   "file": "IT_CNOR/A71_2018.xml.gz",
+   "sha256": "fc38ede371ba8e33f1161fc8931d7051a6d192b7de96ea1c95a1780292ce9c51",
+   "bytes": 237221,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A70O",
+    "periodStart": "201801010000",
+    "periodEnd": "201901010000"
+   }
+  },
+  {
+   "file": "IT_CNOR/A71_2019.xml.gz",
+   "sha256": "aa7dc679201d4eb1917c400b452ef348c6ee2d69e69b56a836b06eb9d9c3bfef",
+   "bytes": 235832,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A70O",
+    "periodStart": "201901010000",
+    "periodEnd": "202001010000"
+   }
+  },
+  {
+   "file": "IT_CNOR/A71_2020.xml.gz",
+   "sha256": "673dc72436e4484f861f0aa09a050f5d6a94734592e032c8c2b7eb3816f93b36",
+   "bytes": 237492,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A70O",
+    "periodStart": "202001010000",
+    "periodEnd": "202101010000"
+   }
+  },
+  {
+   "file": "IT_CNOR/A71_2021.xml.gz",
+   "sha256": "5ba5eea3020e02227491b46fa7d48b433f89e54f4e17af1d67352fc986033fab",
+   "bytes": 210800,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A70O",
+    "periodStart": "202101010000",
+    "periodEnd": "202201010000"
+   }
+  },
+  {
+   "file": "IT_CNOR/A71_2022.xml.gz",
+   "sha256": "c6ddbeef90a98f3d72a051bfc6ec8932dca585b8f207331639ca89ff189dd74a",
+   "bytes": 116108,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A70O",
+    "periodStart": "202201010000",
+    "periodEnd": "202301010000"
+   }
+  },
+  {
+   "file": "IT_CNOR/A71_2023.xml.gz",
+   "sha256": "482abd9c6effec11850737f4a9e713f74b94cd63e3e3e9e9a26a0762fe0c1862",
+   "bytes": 22845,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A70O",
+    "periodStart": "202301010000",
+    "periodEnd": "202401010000"
+   }
+  },
+  {
+   "file": "IT_CNOR/A71_2024.xml.gz",
+   "sha256": "a6ff2050ea735860bd07689ab33008bb9537ae0fee1522c0a7ef7cfe1c02c289",
+   "bytes": 22845,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A70O",
+    "periodStart": "202401010000",
+    "periodEnd": "202501010000"
+   }
+  },
+  {
+   "file": "IT_CNOR/A71_2025.xml.gz",
+   "sha256": "0e8ce00657e0ca8545ae8b8f5a829349eb1c4ed44dde87aafabbecb7c1e970d9",
+   "bytes": 22383,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A70O",
+    "periodStart": "202501010000",
+    "periodEnd": "202601010000"
+   }
+  },
+  {
+   "file": "IT_CNOR/A71_2026.xml.gz",
+   "sha256": "44a388fddda39717758557cbd8a64fd3ebe37868adfbbc32346a15608ae9ad37",
+   "bytes": 11393,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A70O",
+    "periodStart": "202601010000",
+    "periodEnd": "202609010000"
+   }
+  },
+  {
+   "file": "IT_CSUD/A95_2015-01-01.xml.gz",
+   "sha256": "a1c6de0dc91d03dc9c75255b44f483a99989f6c6104aee438a1acebf6310b5d3",
+   "bytes": 901475,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A71M",
+    "Implementation_DateAndOrTime": "2015-01-01"
+   }
+  },
+  {
+   "file": "IT_CSUD/A95_2018-01-01.xml.gz",
+   "sha256": "a196be70f6dc0170d6cc6cbe40ec51cc8379b284d589ee8e3c64ec04e28848a6",
+   "bytes": 747606,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A71M",
+    "Implementation_DateAndOrTime": "2018-01-01"
+   }
+  },
+  {
+   "file": "IT_CSUD/A95_2021-01-01.xml.gz",
+   "sha256": "f5d575bdda676e56095cbe2fb5551aaf83daf44b01901f50014bd065a4c5aca6",
+   "bytes": 587277,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A71M",
+    "Implementation_DateAndOrTime": "2021-01-01"
+   }
+  },
+  {
+   "file": "IT_CSUD/A95_2024-01-01.xml.gz",
+   "sha256": "f02676bc1cd4a70a9aa79455b01b5e511e40b7f4b486f11d7acbfa8f38ec4afd",
+   "bytes": 258600,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A71M",
+    "Implementation_DateAndOrTime": "2024-01-01"
+   }
+  },
+  {
+   "file": "IT_CSUD/A95_2026-09-01.xml.gz",
+   "sha256": "4e8346bb9b3a0b5f896ced6b59d9b298a70172cee2ec07c0ab798761daefafc9",
+   "bytes": 146856,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A71M",
+    "Implementation_DateAndOrTime": "2026-09-01"
+   }
+  },
+  {
+   "file": "IT_CSUD/A71_2015.xml.gz",
+   "sha256": "f0b0e92b8c2308485990ddee5a941eaf7bd7bda1ae35af1a39d6449c2238b6df",
+   "bytes": 413943,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A71M",
+    "periodStart": "201501010000",
+    "periodEnd": "201601010000"
+   }
+  },
+  {
+   "file": "IT_CSUD/A71_2016.xml.gz",
+   "sha256": "77a5ea51e5c064db9ffb2907a27992321b3ed60c3ea51178942fdebf2f5196d8",
+   "bytes": 418191,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A71M",
+    "periodStart": "201601010000",
+    "periodEnd": "201701010000"
+   }
+  },
+  {
+   "file": "IT_CSUD/A71_2017.xml.gz",
+   "sha256": "f21d5d8a25b1780208f166e791368b04c58eff849a3470011d51047873c4399f",
+   "bytes": 413778,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A71M",
+    "periodStart": "201701010000",
+    "periodEnd": "201801010000"
+   }
+  },
+  {
+   "file": "IT_CSUD/A71_2018.xml.gz",
+   "sha256": "ca2e3b2050a49674acd2c541d13ef4e208c8d0a5bd54e9a81f87ed5edf15f1a1",
+   "bytes": 424523,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A71M",
+    "periodStart": "201801010000",
+    "periodEnd": "201901010000"
+   }
+  },
+  {
+   "file": "IT_CSUD/A71_2019.xml.gz",
+   "sha256": "4fdc4197b1523963c1989761b8ea14ef7c1cf0d6a406ea6d3b5b91fd0a752b80",
+   "bytes": 448233,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A71M",
+    "periodStart": "201901010000",
+    "periodEnd": "202001010000"
+   }
+  },
+  {
+   "file": "IT_CSUD/A71_2020.xml.gz",
+   "sha256": "9d2c21f05b941fba07a2d70430d073b7e49d228345d9c0cb437e0208e5b036a2",
+   "bytes": 443051,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A71M",
+    "periodStart": "202001010000",
+    "periodEnd": "202101010000"
+   }
+  },
+  {
+   "file": "IT_CSUD/A71_2021.xml.gz",
+   "sha256": "ba8164760743d0ceb1eacc415afb32a4c3d5fd9046ee9ab795a9f9fc72db4ead",
+   "bytes": 452914,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A71M",
+    "periodStart": "202101010000",
+    "periodEnd": "202201010000"
+   }
+  },
+  {
+   "file": "IT_CSUD/A71_2022.xml.gz",
+   "sha256": "43bda787e5b3e3005084204878aaa0cd92119c365dbce460cd5848cc82c5b97b",
+   "bytes": 274431,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A71M",
+    "periodStart": "202201010000",
+    "periodEnd": "202301010000"
+   }
+  },
+  {
+   "file": "IT_CSUD/A71_2023.xml.gz",
+   "sha256": "05c5097a983a8c20bd5f6f85280f333f2f6adb283f34b99ce7113a8c037d2d22",
+   "bytes": 96214,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A71M",
+    "periodStart": "202301010000",
+    "periodEnd": "202401010000"
+   }
+  },
+  {
+   "file": "IT_CSUD/A71_2024.xml.gz",
+   "sha256": "7143c618323a97374d2da0fb5df8a1854e21cacc66fcecd6e6fefd72ad5b3ee6",
+   "bytes": 96471,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A71M",
+    "periodStart": "202401010000",
+    "periodEnd": "202501010000"
+   }
+  },
+  {
+   "file": "IT_CSUD/A71_2025.xml.gz",
+   "sha256": "e6f6cdc3d1a5defb3ab53ba10268bccd4437418072c19fc1045840118ee35d14",
+   "bytes": 92964,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A71M",
+    "periodStart": "202501010000",
+    "periodEnd": "202601010000"
+   }
+  },
+  {
+   "file": "IT_CSUD/A71_2026.xml.gz",
+   "sha256": "e6c9ccb572b35b133c5d38d69818fb6938f9f70fbbc73121b84e515b3692ad88",
+   "bytes": 45875,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A71M",
+    "periodStart": "202601010000",
+    "periodEnd": "202609010000"
+   }
+  },
+  {
+   "file": "IT_SUD/A95_2015-01-01.xml.gz",
+   "sha256": "7952dd2a33ca01ee6dc24754ea86409fe1662a528c919904e7aa50279eff6dbd",
+   "bytes": 815945,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A788",
+    "Implementation_DateAndOrTime": "2015-01-01"
+   }
+  },
+  {
+   "file": "IT_SUD/A95_2018-01-01.xml.gz",
+   "sha256": "43605e708d0add6c13975a21cc51c75be645aa08818cd052121a15c2702c04ad",
+   "bytes": 776220,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A788",
+    "Implementation_DateAndOrTime": "2018-01-01"
+   }
+  },
+  {
+   "file": "IT_SUD/A95_2021-01-01.xml.gz",
+   "sha256": "5b726fbb1e6f07333ff76f2b67464594713df5eea8e8f9526dffe74190f5bef1",
+   "bytes": 494374,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A788",
+    "Implementation_DateAndOrTime": "2021-01-01"
+   }
+  },
+  {
+   "file": "IT_SUD/A95_2024-01-01.xml.gz",
+   "sha256": "905369a41ae3670cfb4b6d1fc9b7bc2350b294172409ca1962e24afa46b1cee3",
+   "bytes": 121677,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A788",
+    "Implementation_DateAndOrTime": "2024-01-01"
+   }
+  },
+  {
+   "file": "IT_SUD/A95_2026-09-01.xml.gz",
+   "sha256": "d05e972f0a656640f628c109da6681defc6048bc0428a64c8f6bd55227f48aa6",
+   "bytes": 71572,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A788",
+    "Implementation_DateAndOrTime": "2026-09-01"
+   }
+  },
+  {
+   "file": "IT_SUD/A71_2015.xml.gz",
+   "sha256": "78c3978004ae7879123042e7471a983fadbfaa412ba7152a98a62b0b73da10bb",
+   "bytes": 481435,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A788",
+    "periodStart": "201501010000",
+    "periodEnd": "201601010000"
+   }
+  },
+  {
+   "file": "IT_SUD/A71_2016.xml.gz",
+   "sha256": "b6e0c124d86bafdf7b8e2f35dd85d1d94297c3498f0696450671f53d2c4395d6",
+   "bytes": 502764,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A788",
+    "periodStart": "201601010000",
+    "periodEnd": "201701010000"
+   }
+  },
+  {
+   "file": "IT_SUD/A71_2017.xml.gz",
+   "sha256": "43621ee62019fb288fc785d127c4a508c84b2438299448fbefc0e03f9850f3fa",
+   "bytes": 526252,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A788",
+    "periodStart": "201701010000",
+    "periodEnd": "201801010000"
+   }
+  },
+  {
+   "file": "IT_SUD/A71_2018.xml.gz",
+   "sha256": "078e95a07aab691a6355772bd83228917bf7d38bccba6148d284b725c7279c3e",
+   "bytes": 555935,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A788",
+    "periodStart": "201801010000",
+    "periodEnd": "201901010000"
+   }
+  },
+  {
+   "file": "IT_SUD/A71_2019.xml.gz",
+   "sha256": "4a7b50be40e6c05055af15929a96ef4bfccf5ebb4f1bb0c240a27ab7a0497983",
+   "bytes": 646713,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A788",
+    "periodStart": "201901010000",
+    "periodEnd": "202001010000"
+   }
+  },
+  {
+   "file": "IT_SUD/A71_2020.xml.gz",
+   "sha256": "7fedce8360be9b31e1474470e55b73ea4abe49eb14683dd4c19041b85e942f29",
+   "bytes": 658703,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A788",
+    "periodStart": "202001010000",
+    "periodEnd": "202101010000"
+   }
+  },
+  {
+   "file": "IT_SUD/A71_2021.xml.gz",
+   "sha256": "dea026ee4441085e3e4159d3add0c622af796255bfbf41744023777640bef5f2",
+   "bytes": 572406,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A788",
+    "periodStart": "202101010000",
+    "periodEnd": "202201010000"
+   }
+  },
+  {
+   "file": "IT_SUD/A71_2022.xml.gz",
+   "sha256": "24216e6b483d2f674767117ea38436b27abad709fe458f67f90a0031200c18f3",
+   "bytes": 316687,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A788",
+    "periodStart": "202201010000",
+    "periodEnd": "202301010000"
+   }
+  },
+  {
+   "file": "IT_SUD/A71_2023.xml.gz",
+   "sha256": "26e32e8bffce27abc68d518aaf5684c96f3fc08df53854a42d4e1e6ae96ee3d9",
+   "bytes": 46759,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A788",
+    "periodStart": "202301010000",
+    "periodEnd": "202401010000"
+   }
+  },
+  {
+   "file": "IT_SUD/A71_2024.xml.gz",
+   "sha256": "9450b952ed5adc513b44e81876d218cf7118d63654d06d7b546a635813829099",
+   "bytes": 46767,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A788",
+    "periodStart": "202401010000",
+    "periodEnd": "202501010000"
+   }
+  },
+  {
+   "file": "IT_SUD/A71_2025.xml.gz",
+   "sha256": "3bcb4ebbef5b1923c3c7130e3053f274dd6a9d9e425a5eea2e5e0780c9f8d157",
+   "bytes": 45608,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A788",
+    "periodStart": "202501010000",
+    "periodEnd": "202601010000"
+   }
+  },
+  {
+   "file": "IT_SUD/A71_2026.xml.gz",
+   "sha256": "77b25aa48cd7197d2f2492bd9e73c3c799fb6bf10d7661dbf71a41bfa4d340d6",
+   "bytes": 22657,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A788",
+    "periodStart": "202601010000",
+    "periodEnd": "202609010000"
+   }
+  },
+  {
+   "file": "IT_CALA/A95_2015-01-01.xml.gz",
+   "sha256": "c754a4ed5034e8ef1ee225ac5f83ea11e2f67dad1daed72e02452ec14521726f",
+   "bytes": 146023,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001C--00096J",
+    "Implementation_DateAndOrTime": "2015-01-01"
+   }
+  },
+  {
+   "file": "IT_CALA/A95_2018-01-01.xml.gz",
+   "sha256": "c7ad1a43b059966aa12fe32da47ca6f033c4ca5687f8d6c0bbb49e0a2f3eb29b",
+   "bytes": 146023,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001C--00096J",
+    "Implementation_DateAndOrTime": "2018-01-01"
+   }
+  },
+  {
+   "file": "IT_CALA/A95_2021-01-01.xml.gz",
+   "sha256": "c5e6c96186b697a725127485c2c539b5b63e516f0b58957eee8fe5154ab00b89",
+   "bytes": 146023,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001C--00096J",
+    "Implementation_DateAndOrTime": "2021-01-01"
+   }
+  },
+  {
+   "file": "IT_CALA/A95_2024-01-01.xml.gz",
+   "sha256": "937bcd632092db6ad42b3c04c30b736ebf5195a9cbb3e9109d7717fc1dfe3b06",
+   "bytes": 60038,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001C--00096J",
+    "Implementation_DateAndOrTime": "2024-01-01"
+   }
+  },
+  {
+   "file": "IT_CALA/A95_2026-09-01.xml.gz",
+   "sha256": "8498f672b479e06a76dfbf1467c498aa02b66f07c4caca91ddb84fcdb8564444",
+   "bytes": 29262,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001C--00096J",
+    "Implementation_DateAndOrTime": "2026-09-01"
+   }
+  },
+  {
+   "file": "IT_CALA/A71_2015.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001C--00096J",
+    "periodStart": "201501010000",
+    "periodEnd": "201601010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_CALA/A71_2016.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001C--00096J",
+    "periodStart": "201601010000",
+    "periodEnd": "201701010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_CALA/A71_2017.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001C--00096J",
+    "periodStart": "201701010000",
+    "periodEnd": "201801010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_CALA/A71_2018.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001C--00096J",
+    "periodStart": "201801010000",
+    "periodEnd": "201901010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_CALA/A71_2019.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001C--00096J",
+    "periodStart": "201901010000",
+    "periodEnd": "202001010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_CALA/A71_2020.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001C--00096J",
+    "periodStart": "202001010000",
+    "periodEnd": "202101010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_CALA/A71_2021.xml.gz",
+   "sha256": "179126cdd580d275f6959615363908d9d99ac607100e1b1660d15b92642e39b9",
+   "bytes": 139079,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001C--00096J",
+    "periodStart": "202101010000",
+    "periodEnd": "202201010000"
+   }
+  },
+  {
+   "file": "IT_CALA/A71_2022.xml.gz",
+   "sha256": "f4dcb839bb5147ebe23b1b97ad434136ff4930e16df8683405d0ffc3b37b3e6e",
+   "bytes": 85739,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001C--00096J",
+    "periodStart": "202201010000",
+    "periodEnd": "202301010000"
+   }
+  },
+  {
+   "file": "IT_CALA/A71_2023.xml.gz",
+   "sha256": "796982e7421c71426a848ae18de793a92b3a00f661e3547e12d0aa93ed987d72",
+   "bytes": 32389,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001C--00096J",
+    "periodStart": "202301010000",
+    "periodEnd": "202401010000"
+   }
+  },
+  {
+   "file": "IT_CALA/A71_2024.xml.gz",
+   "sha256": "af4797316967800bc348adaa7dbd4e6e7bc8ad2b93c31fd6fdf3cad6fe19440d",
+   "bytes": 32393,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001C--00096J",
+    "periodStart": "202401010000",
+    "periodEnd": "202501010000"
+   }
+  },
+  {
+   "file": "IT_CALA/A71_2025.xml.gz",
+   "sha256": "f5f4d14760587260a514f5360482393b52e444dccafcd2f3c06599aeda56a019",
+   "bytes": 31467,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001C--00096J",
+    "periodStart": "202501010000",
+    "periodEnd": "202601010000"
+   }
+  },
+  {
+   "file": "IT_CALA/A71_2026.xml.gz",
+   "sha256": "c0eddc5139c24cae86911072bd9e2d716ac2764da20f3b300185741fcd3e6c10",
+   "bytes": 15703,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001C--00096J",
+    "periodStart": "202601010000",
+    "periodEnd": "202609010000"
+   }
+  },
+  {
+   "file": "IT_SICI/A95_2015-01-01.xml.gz",
+   "sha256": "63839b6e6848f0aff1d9e8f09e5ac9722377f6a8d72dde54e7ceb9c1e20061bc",
+   "bytes": 490256,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A75E",
+    "Implementation_DateAndOrTime": "2015-01-01"
+   }
+  },
+  {
+   "file": "IT_SICI/A95_2018-01-01.xml.gz",
+   "sha256": "4788dab999828fea14bc77fc3dae6b0f3b2c3224be7ed3b3777681af3e9c328d",
+   "bytes": 444913,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A75E",
+    "Implementation_DateAndOrTime": "2018-01-01"
+   }
+  },
+  {
+   "file": "IT_SICI/A95_2021-01-01.xml.gz",
+   "sha256": "d33fe75a802a4ef41c5196ae504f45ae024dd09af3b5e222fcfd306218b8d4f1",
+   "bytes": 341814,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A75E",
+    "Implementation_DateAndOrTime": "2021-01-01"
+   }
+  },
+  {
+   "file": "IT_SICI/A95_2024-01-01.xml.gz",
+   "sha256": "173f6e7f0d1ddc9e09883c7f7b56d253f41432b64a6ebde9e77317e44b942a27",
+   "bytes": 161053,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A75E",
+    "Implementation_DateAndOrTime": "2024-01-01"
+   }
+  },
+  {
+   "file": "IT_SICI/A95_2026-09-01.xml.gz",
+   "sha256": "3aad01fc2a9f9af7ebbd431700e6791174126396f6b54441fca3aefeff6f3827",
+   "bytes": 94994,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A75E",
+    "Implementation_DateAndOrTime": "2026-09-01"
+   }
+  },
+  {
+   "file": "IT_SICI/A71_2015.xml.gz",
+   "sha256": "371b4c632b48c3437f6fc363c1d3070962edf09b66db6e3f2d2b8991b0e73460",
+   "bytes": 206710,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A75E",
+    "periodStart": "201501010000",
+    "periodEnd": "201601010000"
+   }
+  },
+  {
+   "file": "IT_SICI/A71_2016.xml.gz",
+   "sha256": "78159f2a841db5dc67929ecaf30da3b3be053ce009d0440ec2fa2bf6f2445632",
+   "bytes": 207913,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A75E",
+    "periodStart": "201601010000",
+    "periodEnd": "201701010000"
+   }
+  },
+  {
+   "file": "IT_SICI/A71_2017.xml.gz",
+   "sha256": "66a8b2a44d57cd01cc7aa8601ffc481e19f6acca5ab5b12dfee72a46bf64530a",
+   "bytes": 208401,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A75E",
+    "periodStart": "201701010000",
+    "periodEnd": "201801010000"
+   }
+  },
+  {
+   "file": "IT_SICI/A71_2018.xml.gz",
+   "sha256": "b7196f26034f0ca3e457c29f23c7710ea2bb3ad262817012ab6dd52601847383",
+   "bytes": 212877,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A75E",
+    "periodStart": "201801010000",
+    "periodEnd": "201901010000"
+   }
+  },
+  {
+   "file": "IT_SICI/A71_2019.xml.gz",
+   "sha256": "fee591b2b858ea077d1028360b206a3a907b8882629c31768e143295320b67b1",
+   "bytes": 228018,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A75E",
+    "periodStart": "201901010000",
+    "periodEnd": "202001010000"
+   }
+  },
+  {
+   "file": "IT_SICI/A71_2020.xml.gz",
+   "sha256": "d7b734ca4661090f2e6c3fd4b08cebb70cd4a42caa6321281ae423b41bc84b0a",
+   "bytes": 231339,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A75E",
+    "periodStart": "202001010000",
+    "periodEnd": "202101010000"
+   }
+  },
+  {
+   "file": "IT_SICI/A71_2021.xml.gz",
+   "sha256": "4bb1cd004cf50681716ab35372aff4273a43cb8c4a2ac5ab089aef5ad12d6417",
+   "bytes": 237516,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A75E",
+    "periodStart": "202101010000",
+    "periodEnd": "202201010000"
+   }
+  },
+  {
+   "file": "IT_SICI/A71_2022.xml.gz",
+   "sha256": "53ee51dc8e9e37e4f97c8fcc52bb0a537384715bd7ec853558b2b0136c807309",
+   "bytes": 150014,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A75E",
+    "periodStart": "202201010000",
+    "periodEnd": "202301010000"
+   }
+  },
+  {
+   "file": "IT_SICI/A71_2023.xml.gz",
+   "sha256": "74cdbb5e4d4e4b1d17a94f87ad5d3b0f3a294bfd7e88ee7ccef3ccb2e6147e8e",
+   "bytes": 58239,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A75E",
+    "periodStart": "202301010000",
+    "periodEnd": "202401010000"
+   }
+  },
+  {
+   "file": "IT_SICI/A71_2024.xml.gz",
+   "sha256": "0a493189a02bd0714419b19f6ce3393c902a7035ed02b72d7e2e6e8e48fe6f42",
+   "bytes": 56813,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A75E",
+    "periodStart": "202401010000",
+    "periodEnd": "202501010000"
+   }
+  },
+  {
+   "file": "IT_SICI/A71_2025.xml.gz",
+   "sha256": "f6d57fc806f03b4ca5e4da0388bcf6fcf9deec6974c3caaab97faf02c00b57cc",
+   "bytes": 56409,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A75E",
+    "periodStart": "202501010000",
+    "periodEnd": "202601010000"
+   }
+  },
+  {
+   "file": "IT_SICI/A71_2026.xml.gz",
+   "sha256": "ece22e3cfec708ab7c5abe046e59ae1a867346a16de716dd38cfcc96c5905f97",
+   "bytes": 29151,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A75E",
+    "periodStart": "202601010000",
+    "periodEnd": "202609010000"
+   }
+  },
+  {
+   "file": "IT_SARD/A95_2015-01-01.xml.gz",
+   "sha256": "0819ee4e0926df1a47d66529ed1e6240e750532ea5e813f98be36d7be7a8e769",
+   "bytes": 323189,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A74G",
+    "Implementation_DateAndOrTime": "2015-01-01"
+   }
+  },
+  {
+   "file": "IT_SARD/A95_2018-01-01.xml.gz",
+   "sha256": "06261fc45cc6caf29052d4e0d0da85de2116d417ad7ff8892d658bba08e39e9a",
+   "bytes": 271818,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A74G",
+    "Implementation_DateAndOrTime": "2018-01-01"
+   }
+  },
+  {
+   "file": "IT_SARD/A95_2021-01-01.xml.gz",
+   "sha256": "2635dbf5ff77c89564297d70a88a3fad18d70e43f9dcc8b9d3581042597d417d",
+   "bytes": 207649,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A74G",
+    "Implementation_DateAndOrTime": "2021-01-01"
+   }
+  },
+  {
+   "file": "IT_SARD/A95_2024-01-01.xml.gz",
+   "sha256": "90a142ce43e05f59b22da5debe9d27657ca93ca5a04855003b795705a0f6ef56",
+   "bytes": 110168,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A74G",
+    "Implementation_DateAndOrTime": "2024-01-01"
+   }
+  },
+  {
+   "file": "IT_SARD/A95_2026-09-01.xml.gz",
+   "sha256": "690ec962d48f012dc2fb5f5ea33597393ade794a21d7cde65dea58caca63dd28",
+   "bytes": 52272,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A74G",
+    "Implementation_DateAndOrTime": "2026-09-01"
+   }
+  },
+  {
+   "file": "IT_SARD/A71_2015.xml.gz",
+   "sha256": "32d185e6f57a35317d25efbcdd1676fcc5094bca52dcd7a55ae26bf09f56cfb6",
+   "bytes": 121580,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A74G",
+    "periodStart": "201501010000",
+    "periodEnd": "201601010000"
+   }
+  },
+  {
+   "file": "IT_SARD/A71_2016.xml.gz",
+   "sha256": "2928a61411dcc4131e52e2b48035f5d589ecb5fb48c8ee977fb051710ba2ddf0",
+   "bytes": 120173,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A74G",
+    "periodStart": "201601010000",
+    "periodEnd": "201701010000"
+   }
+  },
+  {
+   "file": "IT_SARD/A71_2017.xml.gz",
+   "sha256": "b9efdefadf5bdae06e32c4ce7991855bb4bd9a948714239ac4410c28e6923cf8",
+   "bytes": 125883,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A74G",
+    "periodStart": "201701010000",
+    "periodEnd": "201801010000"
+   }
+  },
+  {
+   "file": "IT_SARD/A71_2018.xml.gz",
+   "sha256": "8fab9961ec3678f79fbc8512cd5a04251939a55ed0008984d15e288d65f7cee1",
+   "bytes": 133937,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A74G",
+    "periodStart": "201801010000",
+    "periodEnd": "201901010000"
+   }
+  },
+  {
+   "file": "IT_SARD/A71_2019.xml.gz",
+   "sha256": "c35a5645133b0e404cc9fde121192d4bb7cddd88dd7587ef07f0b2f918a6c553",
+   "bytes": 142233,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A74G",
+    "periodStart": "201901010000",
+    "periodEnd": "202001010000"
+   }
+  },
+  {
+   "file": "IT_SARD/A71_2020.xml.gz",
+   "sha256": "2530caa72b922a6ec94d5941dfc8603f15cc6ff6a51ec2f93eef77949ba922f5",
+   "bytes": 146753,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A74G",
+    "periodStart": "202001010000",
+    "periodEnd": "202101010000"
+   }
+  },
+  {
+   "file": "IT_SARD/A71_2021.xml.gz",
+   "sha256": "8849820fad3fdac316e6e7a43117a239907e238959cb89bb83b64c4eba62903a",
+   "bytes": 144143,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A74G",
+    "periodStart": "202101010000",
+    "periodEnd": "202201010000"
+   }
+  },
+  {
+   "file": "IT_SARD/A71_2022.xml.gz",
+   "sha256": "87f52dea8e5c85397932c8b77ab9b3eec8c28512ce094c76e7d14e190518e8c5",
+   "bytes": 91109,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A74G",
+    "periodStart": "202201010000",
+    "periodEnd": "202301010000"
+   }
+  },
+  {
+   "file": "IT_SARD/A71_2023.xml.gz",
+   "sha256": "2460d4dd1acfb99a402cabc19aefea757f41ff8664b9f9ddd49c9d41f6a51655",
+   "bytes": 38075,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A74G",
+    "periodStart": "202301010000",
+    "periodEnd": "202401010000"
+   }
+  },
+  {
+   "file": "IT_SARD/A71_2024.xml.gz",
+   "sha256": "f54740c36e161994da362564dbe84fa2bfdce510d929267962841d04348bb3df",
+   "bytes": 38074,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A74G",
+    "periodStart": "202401010000",
+    "periodEnd": "202501010000"
+   }
+  },
+  {
+   "file": "IT_SARD/A71_2025.xml.gz",
+   "sha256": "b19ab5f6b42f18784acab100609212d6e75cc358faf1374fabe099cb65068819",
+   "bytes": 39139,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A74G",
+    "periodStart": "202501010000",
+    "periodEnd": "202601010000"
+   }
+  },
+  {
+   "file": "IT_SARD/A71_2026.xml.gz",
+   "sha256": "38426cbc422a43e734968d273198dfd8f9ba22ebefef78b13938c191a357b77e",
+   "bytes": 20535,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A74G",
+    "periodStart": "202601010000",
+    "periodEnd": "202609010000"
+   }
+  },
+  {
+   "file": "IT_BRNN/A95_2015-01-01.xml.gz",
+   "sha256": "7383770073a290d29131475de7830e876d373fabc4842881e8173e79f233096a",
+   "bytes": 57748,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A699",
+    "Implementation_DateAndOrTime": "2015-01-01"
+   }
+  },
+  {
+   "file": "IT_BRNN/A95_2018-01-01.xml.gz",
+   "sha256": "86dc1579dda8f072feecab72a7e66d12a8dbb2642b5464280c7c15f62753e046",
+   "bytes": 40282,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A699",
+    "Implementation_DateAndOrTime": "2018-01-01"
+   }
+  },
+  {
+   "file": "IT_BRNN/A95_2021-01-01.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A699",
+    "Implementation_DateAndOrTime": "2021-01-01"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_BRNN/A95_2024-01-01.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A699",
+    "Implementation_DateAndOrTime": "2024-01-01"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_BRNN/A95_2026-09-01.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A699",
+    "Implementation_DateAndOrTime": "2026-09-01"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_BRNN/A71_2015.xml.gz",
+   "sha256": "c2cce8cbde33ff1d5dac9ec315a5a0e76d67bd1acd6a70519cc902d836a7faf3",
+   "bytes": 33689,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A699",
+    "periodStart": "201501010000",
+    "periodEnd": "201601010000"
+   }
+  },
+  {
+   "file": "IT_BRNN/A71_2016.xml.gz",
+   "sha256": "7e4eeb4fed3bd65220a3e3cf86a35a0b5c38d948672c04d1160bb4d6d31350bc",
+   "bytes": 33227,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A699",
+    "periodStart": "201601010000",
+    "periodEnd": "201701010000"
+   }
+  },
+  {
+   "file": "IT_BRNN/A71_2017.xml.gz",
+   "sha256": "2821651b870fd31dfb15d6f271fe7d64b4a58c5b7973b94dd8a58b7c6c9431ea",
+   "bytes": 35609,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A699",
+    "periodStart": "201701010000",
+    "periodEnd": "201801010000"
+   }
+  },
+  {
+   "file": "IT_BRNN/A71_2018.xml.gz",
+   "sha256": "0f1458a3b5c9d6af0693a5419e64ec8e5c94f8638a13caaaaf558e9a833a0f6d",
+   "bytes": 37260,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A699",
+    "periodStart": "201801010000",
+    "periodEnd": "201901010000"
+   }
+  },
+  {
+   "file": "IT_BRNN/A71_2019.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A699",
+    "periodStart": "201901010000",
+    "periodEnd": "202001010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_BRNN/A71_2020.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A699",
+    "periodStart": "202001010000",
+    "periodEnd": "202101010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_BRNN/A71_2021.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A699",
+    "periodStart": "202101010000",
+    "periodEnd": "202201010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_BRNN/A71_2022.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A699",
+    "periodStart": "202201010000",
+    "periodEnd": "202301010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_BRNN/A71_2023.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A699",
+    "periodStart": "202301010000",
+    "periodEnd": "202401010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_BRNN/A71_2024.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A699",
+    "periodStart": "202401010000",
+    "periodEnd": "202501010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_BRNN/A71_2025.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A699",
+    "periodStart": "202501010000",
+    "periodEnd": "202601010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_BRNN/A71_2026.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A699",
+    "periodStart": "202601010000",
+    "periodEnd": "202609010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_ROSN/A95_2015-01-01.xml.gz",
+   "sha256": "f07b13688dbce493f4db03ed87d8407b469a6948637f5d188919800ab1fcf6b2",
+   "bytes": 70468,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A77A",
+    "Implementation_DateAndOrTime": "2015-01-01"
+   }
+  },
+  {
+   "file": "IT_ROSN/A95_2018-01-01.xml.gz",
+   "sha256": "c4ad6fc3724ce302dc633de5be54ccf6bbe29e2be522fee2ee0208842d29f00d",
+   "bytes": 45389,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A77A",
+    "Implementation_DateAndOrTime": "2018-01-01"
+   }
+  },
+  {
+   "file": "IT_ROSN/A95_2021-01-01.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A77A",
+    "Implementation_DateAndOrTime": "2021-01-01"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_ROSN/A95_2024-01-01.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A77A",
+    "Implementation_DateAndOrTime": "2024-01-01"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_ROSN/A95_2026-09-01.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A77A",
+    "Implementation_DateAndOrTime": "2026-09-01"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_ROSN/A71_2015.xml.gz",
+   "sha256": "fc26726560616511fcf18fbb215205e4b538a1ed26dcf0ff1df05054a97b5ce8",
+   "bytes": 38373,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A77A",
+    "periodStart": "201501010000",
+    "periodEnd": "201601010000"
+   }
+  },
+  {
+   "file": "IT_ROSN/A71_2016.xml.gz",
+   "sha256": "089a3d6fd119665ddb5501db9cda5c42a6fce192d597ee0bc6ece33a122cd930",
+   "bytes": 33849,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A77A",
+    "periodStart": "201601010000",
+    "periodEnd": "201701010000"
+   }
+  },
+  {
+   "file": "IT_ROSN/A71_2017.xml.gz",
+   "sha256": "7dd64692100d8688d32c29ab1954ef4db47a85d8f2f43c43a182748b29fa635b",
+   "bytes": 33617,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A77A",
+    "periodStart": "201701010000",
+    "periodEnd": "201801010000"
+   }
+  },
+  {
+   "file": "IT_ROSN/A71_2018.xml.gz",
+   "sha256": "cc4dfd5f3db4b0a1f26dadcc059bd56f1666396e342a5f5791b18ef1ef8161e9",
+   "bytes": 33617,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A77A",
+    "periodStart": "201801010000",
+    "periodEnd": "201901010000"
+   }
+  },
+  {
+   "file": "IT_ROSN/A71_2019.xml.gz",
+   "sha256": "47aad7593b0c1a6ceb46c3bf95f1a22b4625ad6e0cffc6073d40e5e7fddfaac6",
+   "bytes": 35050,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A77A",
+    "periodStart": "201901010000",
+    "periodEnd": "202001010000"
+   }
+  },
+  {
+   "file": "IT_ROSN/A71_2020.xml.gz",
+   "sha256": "c9854c816f895770ecfdabfdf50b9cc83de98264a286ce94770d164d93ee6b2a",
+   "bytes": 36479,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A77A",
+    "periodStart": "202001010000",
+    "periodEnd": "202101010000"
+   }
+  },
+  {
+   "file": "IT_ROSN/A71_2021.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A77A",
+    "periodStart": "202101010000",
+    "periodEnd": "202201010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_ROSN/A71_2022.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A77A",
+    "periodStart": "202201010000",
+    "periodEnd": "202301010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_ROSN/A71_2023.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A77A",
+    "periodStart": "202301010000",
+    "periodEnd": "202401010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_ROSN/A71_2024.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A77A",
+    "periodStart": "202401010000",
+    "periodEnd": "202501010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_ROSN/A71_2025.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A77A",
+    "periodStart": "202501010000",
+    "periodEnd": "202601010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_ROSN/A71_2026.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A77A",
+    "periodStart": "202601010000",
+    "periodEnd": "202609010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_FOGN/A95_2015-01-01.xml.gz",
+   "sha256": "bf1b0403ff79163b85b64bd3a7ae1cc35e66901d6ec54f834a419570f2b82ecf",
+   "bytes": 19379,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A72K",
+    "Implementation_DateAndOrTime": "2015-01-01"
+   }
+  },
+  {
+   "file": "IT_FOGN/A95_2018-01-01.xml.gz",
+   "sha256": "7c74a51ec517e92ebfecaa2fbc703e34186b79a18d586033b8f7f0440c01bc9f",
+   "bytes": 14292,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A72K",
+    "Implementation_DateAndOrTime": "2018-01-01"
+   }
+  },
+  {
+   "file": "IT_FOGN/A95_2021-01-01.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A72K",
+    "Implementation_DateAndOrTime": "2021-01-01"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_FOGN/A95_2024-01-01.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A72K",
+    "Implementation_DateAndOrTime": "2024-01-01"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_FOGN/A95_2026-09-01.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A72K",
+    "Implementation_DateAndOrTime": "2026-09-01"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_FOGN/A71_2015.xml.gz",
+   "sha256": "40e7c17efdbc9844040841891df5fbaa82a786eca749137d0a3d470d1494d3ff",
+   "bytes": 23157,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A72K",
+    "periodStart": "201501010000",
+    "periodEnd": "201601010000"
+   }
+  },
+  {
+   "file": "IT_FOGN/A71_2016.xml.gz",
+   "sha256": "c794184950a764be54e98c055a8313129d23bd5e878c0a1ec7d237c2e1237aa3",
+   "bytes": 23157,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A72K",
+    "periodStart": "201601010000",
+    "periodEnd": "201701010000"
+   }
+  },
+  {
+   "file": "IT_FOGN/A71_2017.xml.gz",
+   "sha256": "88facb5e5aecc4e6e12284a0f76570aeaf96dc06f31a1d9b7ef42f4b70729118",
+   "bytes": 23157,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A72K",
+    "periodStart": "201701010000",
+    "periodEnd": "201801010000"
+   }
+  },
+  {
+   "file": "IT_FOGN/A71_2018.xml.gz",
+   "sha256": "5c1cb19a57c645081ca757f7ff6fca173635ab6136393aeecba08edbe70030f7",
+   "bytes": 24575,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A72K",
+    "periodStart": "201801010000",
+    "periodEnd": "201901010000"
+   }
+  },
+  {
+   "file": "IT_FOGN/A71_2019.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A72K",
+    "periodStart": "201901010000",
+    "periodEnd": "202001010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_FOGN/A71_2020.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A72K",
+    "periodStart": "202001010000",
+    "periodEnd": "202101010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_FOGN/A71_2021.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A72K",
+    "periodStart": "202101010000",
+    "periodEnd": "202201010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_FOGN/A71_2022.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A72K",
+    "periodStart": "202201010000",
+    "periodEnd": "202301010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_FOGN/A71_2023.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A72K",
+    "periodStart": "202301010000",
+    "periodEnd": "202401010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_FOGN/A71_2024.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A72K",
+    "periodStart": "202401010000",
+    "periodEnd": "202501010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_FOGN/A71_2025.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A72K",
+    "periodStart": "202501010000",
+    "periodEnd": "202601010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_FOGN/A71_2026.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A72K",
+    "periodStart": "202601010000",
+    "periodEnd": "202609010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_PRGP/A95_2015-01-01.xml.gz",
+   "sha256": "554b62b31432a32251517ba3296400a37825b16b514fc86a1137fa82ed0c41be",
+   "bytes": 10942,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A76C",
+    "Implementation_DateAndOrTime": "2015-01-01"
+   }
+  },
+  {
+   "file": "IT_PRGP/A95_2018-01-01.xml.gz",
+   "sha256": "c20ea5a8aecfc975e1aae2c6a31fcd3349bb83902a4db84209b6c8056e9e0fd6",
+   "bytes": 9384,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A76C",
+    "Implementation_DateAndOrTime": "2018-01-01"
+   }
+  },
+  {
+   "file": "IT_PRGP/A95_2021-01-01.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A76C",
+    "Implementation_DateAndOrTime": "2021-01-01"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_PRGP/A95_2024-01-01.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A76C",
+    "Implementation_DateAndOrTime": "2024-01-01"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_PRGP/A95_2026-09-01.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A95",
+    "businessType": "B11",
+    "BiddingZone_Domain": "10Y1001A1001A76C",
+    "Implementation_DateAndOrTime": "2026-09-01"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_PRGP/A71_2015.xml.gz",
+   "sha256": "166bc7b975200eb492de97455c0d0b29a7da34b5611ff7165a4f514cc84841cb",
+   "bytes": 14167,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A76C",
+    "periodStart": "201501010000",
+    "periodEnd": "201601010000"
+   }
+  },
+  {
+   "file": "IT_PRGP/A71_2016.xml.gz",
+   "sha256": "9d2a97c319770db8ec75b125db6c40f670730563a9afe04fcbca922426bc9346",
+   "bytes": 12745,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A76C",
+    "periodStart": "201601010000",
+    "periodEnd": "201701010000"
+   }
+  },
+  {
+   "file": "IT_PRGP/A71_2017.xml.gz",
+   "sha256": "2ed8cb50ab87167e163666dbd867628defdb4659c2951cf58a63d7c10c85ac5a",
+   "bytes": 12745,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A76C",
+    "periodStart": "201701010000",
+    "periodEnd": "201801010000"
+   }
+  },
+  {
+   "file": "IT_PRGP/A71_2018.xml.gz",
+   "sha256": "5ee80728d944a47ea8fc57588f6664e54348fd8494dcd2048a20bcfc2d32683a",
+   "bytes": 11305,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A76C",
+    "periodStart": "201801010000",
+    "periodEnd": "201901010000"
+   }
+  },
+  {
+   "file": "IT_PRGP/A71_2019.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A76C",
+    "periodStart": "201901010000",
+    "periodEnd": "202001010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_PRGP/A71_2020.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A76C",
+    "periodStart": "202001010000",
+    "periodEnd": "202101010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_PRGP/A71_2021.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A76C",
+    "periodStart": "202101010000",
+    "periodEnd": "202201010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_PRGP/A71_2022.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A76C",
+    "periodStart": "202201010000",
+    "periodEnd": "202301010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_PRGP/A71_2023.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A76C",
+    "periodStart": "202301010000",
+    "periodEnd": "202401010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_PRGP/A71_2024.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A76C",
+    "periodStart": "202401010000",
+    "periodEnd": "202501010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_PRGP/A71_2025.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A76C",
+    "periodStart": "202501010000",
+    "periodEnd": "202601010000"
+   },
+   "answer": "No matching data"
+  },
+  {
+   "file": "IT_PRGP/A71_2026.nodata",
+   "sha256": null,
+   "bytes": 0,
+   "params": {
+    "documentType": "A71",
+    "processType": "A33",
+    "in_Domain": "10Y1001A1001A76C",
+    "periodStart": "202601010000",
+    "periodEnd": "202609010000"
+   },
+   "answer": "No matching data"
+  }
+ ]
+}
