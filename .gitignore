@@ -67,3 +67,15 @@ data/remit/
 data/fundamental/load/*.parquet
 data/fundamental/load/*.tmp
 data/fundamental/load/raw/
+
+# Alt-data module 2: ECMWF/GFS single runs (src.data.weather_forecast_delta) - raw cache + parquet gitignored, manifest
+# versioned. The raw cache pins the Open-Meteo archive vintage (and the forward-test snapshots) - back it up.
+data/fundamental/weather_forecast/*.parquet
+data/fundamental/weather_forecast/*.tmp
+data/fundamental/weather_forecast/raw/
+
+# Alt-data module 2: AGSI+ gas storage (src.data.agsi_fetcher) - raw cache (no key inside) + parquet gitignored,
+# manifest versioned. The API serves only the latest revision: the raw cache is the vintage.
+data/fundamental/agsi/*.parquet
+data/fundamental/agsi/*.tmp
+data/fundamental/agsi/raw/
