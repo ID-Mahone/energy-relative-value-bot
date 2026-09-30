@@ -148,7 +148,7 @@ EXIT_TRIAL_COUNT: Final[int] = 7
 EXIT_CONSUMED: Final[int] = 8
 
 # Set in the commit after the single real run (like ``holdout_trial.HOLDOUT_CONSUMED``); any value blocks a re-run.
-TRIAL_CONSUMED: Final[str | None] = None
+TRIAL_CONSUMED: Final[str | None] = "2026-09-30: trial #6 run on 6c70ad3 - FAIL (DSR 0.000); closed, no re-run"
 
 _NS_PER_MINUTE: Final[int] = 60_000_000_000
 

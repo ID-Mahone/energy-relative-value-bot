@@ -22,6 +22,8 @@ from src.data.remit_umm_scraper import AvailabilityInterval, EventStatus, UmmEve
 from src.features import exposure_mapper as xm
 from src.research import dsr_calculator as dsr
 
+REAL_TRIAL_CONSUMED = rs.TRIAL_CONSUMED   # the lock as committed after the single real run
+
 # Frozen 2026-09-30 before the first run on real equity returns.
 FROZEN_SPEC_SHA256 = "8953a0fdbc1db4c2368b43aed2b4ae0bbc07e93027ce1e70441c4483c6d772fa"
 
@@ -499,6 +501,21 @@ def write_log(path: Path, n: int, extra: str = "") -> Path:
     path.write_text(json.dumps([{"timestamp": "2026-09-27T00:00:00+00:00", "description": f"trial {i + 1}{extra}"}
                                 for i in range(n)]), encoding="utf-8")
     return path
+
+
+@pytest.fixture(autouse=True)
+def _protocol_unlocked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The protocol tests exercise a fresh trial; the real lock is tested on its own below."""
+    monkeypatch.setattr(rs, "TRIAL_CONSUMED", None)
+
+
+def test_trial_six_is_consumed_and_locked_in_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert REAL_TRIAL_CONSUMED is not None and "FAIL" in REAL_TRIAL_CONSUMED
+    monkeypatch.setattr(rs, "TRIAL_CONSUMED", REAL_TRIAL_CONSUMED)
+    for n, flag in ((5, False), (2, True)):
+        plan = rs.preflight(log_path=write_log(tmp_path / f"log{n}.json", n), summary_path=tmp_path / "s.json",
+                            inputs=effect_scenario(0.0, 0.0, n=3), check_git=False, stale_local_log=flag)
+        assert plan.exit_code == rs.EXIT_CONSUMED
 
 
 def test_preflight_refuses_a_stale_trial_log(tmp_path: Path) -> None:

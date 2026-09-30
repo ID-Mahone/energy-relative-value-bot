@@ -1,0 +1,30 @@
+{
+  "purpose": "Trial #6 was registered against the stale local log copy (position 3). Append 'entry' verbatim to the server log data/dsr_trial_log.json (N = 5 -> 6). Never commit a log with fewer entries over the server log.",
+  "server_log_expected_entries_before": 5,
+  "entry": {
+    "timestamp": "2026-09-30T12:22:01.636608+00:00",
+    "description": "[TRIAL #6 | lokale Log-Kopie veraltet: 2 statt 5 Einträge, Server-Log maßgeblich - Eintrag dorthin übertragen] REMIT UMM intraday event study remit-event-v1-2026-09-30 (spec 8953a0fdbc1d): victim/beneficiary basket CAR entry→close -0.1 bps gross (t -1.33, 361 events / 137 days), net -10.1 bps, Sharpe -3.89, DSR 0.000 → FAIL",
+    "metrics": {
+      "trial_number": 6,
+      "spec_version": "remit-event-v1-2026-09-30",
+      "spec_sha256": "8953a0fdbc1db4c2368b43aed2b4ae0bbc07e93027ce1e70441c4483c6d772fa",
+      "commit": "6c70ad380512e13fd1011b05e2e69653e35e46d6",
+      "sharpe_per_period": -0.24481435419353326,
+      "sharpe_annualised": -3.8863073914498303,
+      "n_observations": 223,
+      "skewness": -0.12132570247643364,
+      "kurtosis": 9.866969365474054,
+      "dsr": 1.2338414748845098e-06,
+      "primary_mean_bps": -0.08842788669948934,
+      "primary_t": -1.3283834998016129,
+      "n_events": 361.0,
+      "n_days": 137.0,
+      "verdict": "FAIL",
+      "backfill_sha256": "a20d145ab3eb62fb189b6e100c835223f4628d0ce2bc7c1be0d759cee53308d1",
+      "load_content_sha256": "a51898800d9cfff7fd54bad77677c2946cf779b2043ac93be181d99072456ed4",
+      "intraday_manifest_sha256": "d881c8de780d23ea0243ad7b8aff5801a6812cde968d93659464cf24065644f5",
+      "stale_local_log": true,
+      "local_log_entries_before": 2
+    }
+  }
+}

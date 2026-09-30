@@ -63,6 +63,9 @@ src/
 │   │                              # kW quirk, raw cache → versioned extract data/reference/entsoe_unit_master (§4n)
 │   └── plant_ownership_registry.py# CHAPTER 2 / MODULE 2: 232 plants > 500 MW (13 zones + 4 Italian poles), real EICs,
 │                                  # point-in-time stakes / drawing rights / look-through → 25 EUR tickers, frozen hash (§4n)
+│   ├── remit_backfill.py          # CHAPTER 2 / MODULE 3: TP backfill A80/A54 (14 zones × A05/A09/A13, resumable chunks) +
+│   │                              # publication-time audit (batch re-stamps 2025-10-07/08, 2025-11-10) (§4o)
+│   └── zonal_load_fetcher.py      # CHAPTER 2 / MODULE 3: ENTSO-E A65 actual total load, 14 zones → TrailingLoadReference (§4o)
 ├── analysis/cost_model.py         # purchase taxes (ES/IT/FR FTT, UK SDRT), settlement-date/ticker exact -
 │                                  # stage 6 AND engines (#11; IT/FR since #14 = final cost lock before the holdout)
 ├── analysis/daily_scanner.py      # 7-stage pair scanner on log prices (Phase D2, dev window only, frozen spec v3.1,
@@ -93,6 +96,9 @@ src/
 │                                  # 168 h energy share, revision deltas, descriptive classes, zone state as of τ (§4m)
 ├── features/exposure_mapper.py    # CHAPTER 2 / MODULE 2: unplanned outage ΔMW → DIRECT VICTIM (owners, −1) and INDIRECT
 │                                  # BENEFICIARY (flexible capacity in the zone at τ, +1) hypotheses, frozen SPEC hash (§4n)
+├── analysis/remit_event_study.py  # CHAPTER 2 / MODULE 3: REMIT intraday event study = registered TRIAL #6 (consumed
+│                                  # 2026-09-30, FAIL): A54 rev 1, credible TP stamp, ΔMW > 0.5 % zonal load, 09:00-17:30,
+│                                  # victim short / beneficiary long basket, entry next full 1h bar, CAR → close, DSR N = 6 (§4o)
 ├── signals/zscore_engine.py       # Phase D3: daily z-score signals, β-neutral sizing, costs, t+1 fills
 ├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
 ├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
@@ -1820,6 +1826,112 @@ dates, end-to-end with `grid_shock_frame` revisions), `tests/test_plant_unit_mas
 A95/A71, kW quirk, transport + token redaction, fetch/build/verify round trip, tamper detection). Full suite
 884 passed (Python 3.12).
 
+### 4o. Chapter 2, module 3 - REMIT intraday event study = registered trial N = 6 (branch `feature/remit-umm-engine`)
+**Status (2026-09-30): run once - FAIL; trial #6 consumed and locked (`TRIAL_CONSUMED`).** Report
+`docs/REMIT_EVENT_STUDY_RESULTS.md`, JSON `data/fundamental/remit_event_study_summary.json`. Specification
+`remit-event-v1-2026-09-30` (SHA-256 `8953a0fd…772fa`, pinned in the module and in `tests/test_remit_event_study.py`)
+committed in `bf4226d` before the first contact with real returns; run on `6c70ad3`; registered **before** the result
+was printed. Before that only synthetic prices on the real bar timestamps (`--plumbing 30`: t mean 0.03, sd 1.00,
+1 of 30 with |t| > 1.96, 0 PASS).
+
+Trial log: the repository copy of `data/dsr_trial_log.json` is stale (2 entries; server N = 5). Decided 2026-09-30 to
+register locally with `--stale-local-log` (accepts only *fewer* than 5 entries): local position 3, `trial_number` 6,
+DSR with N = 6, transfer note in description and metrics. **Open (server): append the entry in
+`data/fundamental/remit_trial6_log_entry.json` verbatim to the server log (N = 5 → 6).** The local log copy is not
+committed (never commit a log with fewer entries over the server log). Next trial of any hypothesis: N = 7.
+
+```bash
+docker compose --profile research run --rm bot-research python3 -m src.data.remit_backfill --fetch --time-budget 170   # resumable
+docker compose --profile research run --rm bot-research python3 -m src.data.remit_backfill --merge --audit
+docker compose --profile research run --rm bot-research python3 -m src.data.zonal_load_fetcher --fetch --build
+docker compose --profile research run --rm bot-research python3 -m src.analysis.remit_event_study              # pre-flight: exit 8 (consumed)
+docker compose --profile research run --rm bot-research python3 -m src.analysis.remit_event_study --plumbing 30
+docker compose --profile research run --rm bot-research python3 -m pytest -q tests/test_remit_event_study.py tests/test_remit_backfill.py tests/test_zonal_load_fetcher.py
+```
+
+Data layer built for the study (no return contact):
+- `src/data/remit_backfill.py`: TP backfill A80 / businessType A54, 14 zones (DE_LU, AT, FR, BE, ES, PT, FI, the seven
+  Italian zones) × docStatus A05 / A09 / A13 × event windows 2024-06-01 → 2027-01-01 (126 resumable chunks, raw cache,
+  merged log de-duplicated by event id, SHA-256 in the manifest). Vintage 2026-09-30: 34 833 messages (10 801 new,
+  14 530 update, 9 502 withdrawn). `data/remit/` is gitignored and not reproducible from the API - back it up.
+- `src/data/zonal_load_fetcher.py`: ENTSO-E A65 actual total load, same 14 zones, 2023-09-01 → 2026-09-28, complete-hour
+  grid, `published_utc` = hour end + 1 h (Art. 6(1)(a)) → `TrailingLoadReference` (365 d, coverage ≥ 90 %). Mean load
+  e.g. DE_LU 53.6 GW, FR 49.1 GW, ES 27.0 GW, IT_NORD 17.9 GW.
+- Answers to the open items of §4m (probe and audit 2026-09-30): (2) the historical API serves **only the latest
+  revision** of each outage; (1) `createdDateTime` is **not** the publication time for outages whose latest version
+  predates the TP migration - batch re-stamps on 2025-10-07 (11 819 messages, 99.8 % > 30 days after the outage start),
+  2025-10-08 (8 233) and 2025-11-10 (1 379, median lag 442 h). From 2025-11-11 the stamps behave like real-time
+  publications (monthly median lag 1.0-2.9 h after the outage start). The TP history of 2024-09 → 2025-11 (13 of the 24
+  months of the Yahoo 1h window) has no usable publication time.
+
+Design (all fixed in `SPEC`, module docstring): A54 revision 1 (ΔMW = announced capacity); credible stamp (≥ 2025-11-11,
+no batch day); freshness −168 h ≤ published − outage start ≤ +4 h; ΔMW / L_z(τ) > 0.5 %; τ Mon-Fri 09:00-17:30
+Europe/Berlin; exposure mapper v1 (victim −1, beneficiary +1); 11 names with 1h bars; entry = open of the first full
+60-min bar starting ≥ τ + 5 min; exits = entry-bar close and official close (primary); AR = r − β·r_m vs. EURO STOXX 50
+(β from 60 prior sessions, [0, 2]); basket ½ long − ½ short (single leg = full notional); 5 bps per execution = 10 bps
+round trip, FTT 0 (intraday); t = Newey-West on day means; strategy = mean net basket per event day, 0 otherwise, DSR N = 6.
+PASS ⇔ gross day-mean > 0 with t ≥ 1.96, net > 0, both legs > 0, both sub-periods > 0, DSR ≥ 95 %, ≥ 50 event days.
+
+Funnel: 10 801 A54 first revisions → 3 990 with a credible stamp → 2 944 fresh → 2 040 above 0.5 % of zonal load → 966 in
+trading hours → 536 on a registered plant (430 on units < 500 MW sites) → 454 with a priced hypothesis → **361 events on
+137 trading days** (972 priced legs; 187 legs without a full entry bar, 60 without a session). Entry 12 / 37 / 57 min
+after τ (p10 / p50 / p90). Zones: IT 197, ES/PT 111, DE_LU/FR/BE/FI 53 events.
+
+Result of the single real run (bps, abnormal; t on day means):
+
+| Cell | Events / days | Mean per event | Mean per day | t (NW) | Pre-registered |
+|---|---|---|---|---|---|
+| **Basket entry → close (primary, gross)** | 361 / 137 | **−0.1** | **−4.8** (95 % CI [−11.9, +2.3]) | −1.33 | > 0, t ≥ 1.96 ❌ |
+| Net (10 bps RT) | 361 / 137 | −10.1 | −14.8 | −4.10 | > 0 ❌ |
+| Victim leg (short) | 226 / 104 | +3.6 | −7.7 | −1.22 | > 0 ❌ |
+| Beneficiary leg (long) | 320 / 129 | −5.9 | −5.2 | −0.85 | > 0 ❌ |
+| Sub-periods H1 / H2 | 128 / 233 events | −2.3 / +1.1 | −1.6 / −7.7 | −0.30 / −1.57 | both > 0 ❌ |
+| Entry → entry-bar close (1 h) | 361 / 137 | +1.9 | −0.6 | −0.36 | report only |
+| Strategy (223 sessions) | Sharpe **−3.89** (−1.28 before costs), total −18.5 %, max DD −19.1 % | | | | DSR (N = 6) **0.000** ❌ |
+
+Report-only cells (BH over 19): CAR path +1 h … +8 h between −0.6 and −6.2 bps/day (t ≥ −1.94); placebo (bar before τ)
++0.4 (t 0.14); publication gap (close of the last bar before τ → entry) **+2.9 (t 1.98, p_BH 0.28)**; unhedged −4.5;
+both-leg events −5.7 (t −1.90); shocks 0.5-1 / 1-3 / ≥ 3 %: −2.3 / −3.4 / +3.9; zones IT −2.4, IBERIA −8.0 (t −2.81,
+p_BH 0.09, wrong sign), CENTRAL +16.9 (53 events, t 1.09). No cell survives BH. Numbers re-computed with independent
+code (pandas lookups, own β): all 361 baskets identical to < 1e-6 bps, t and Sharpe to 4 decimals.
+
+Reading (senior-quant view):
+- Falsified for the tested population, not underpowered: the 95 % CI of the primary day mean ([−11.9, +2.3] bps)
+  excludes every gross effect that pays the 10 bps round trip - let alone the 45 bps project reference. The break-even
+  round-trip cost is −0.1 bps. Neither leg carries the hypothesis, and the sign is not even stable across sub-periods.
+- No impulse after the TP stamp: the first hour after entry is flat (−0.6 bps/day), the path drifts slightly negative.
+- The one nominally positive cell is the **publication gap** before the entry (+2.9 bps/day, not BH-significant) - the
+  timing pattern of §5.2 again: whatever reaction exists happens around or before the TP stamp (the IIP disclosure is
+  earlier), and it is an order of magnitude below the cost.
+- Largest point estimates are small subsets (CENTRAL +16.9, ≥ 3 % shocks +3.9) with |t| ≈ 1; reading them as a signal
+  would be exactly the multiple-testing illusion the protocol exists to stop.
+
+Scope - what this trial does **not** falsify (threats to validity):
+1. Selection by future revisions: the TP backfill serves only the latest version, so only outages never updated or
+   withdrawn afterwards enter (in the regime: 3 990 such first revisions vs. 5 323 outages whose latest version is an
+   update and 4 075 withdrawn/cancelled ≈ 30 % of outages). Extended outages - plausibly the bigger news - are missing.
+   Only the live poller log (§4m) holds the first publication of every outage.
+2. Secondary publication and bar resolution: τ is the TP stamp, the entry comes 12-57 min later on the 1h grid; reactions
+   to the IIP message within minutes are out of reach (paper §6.3 T2).
+3. Price coverage: 11 of 25 names (NTGY, A2A, IRE, HER, EVN, EOAN have no 1h bars: 570 unpriced beneficiary and 16
+   unpriced victim hypotheses).
+4. 10.5 months, one regime (Nov 2025 → Sep 2026); 2024-09 → 2025-11 unusable (re-stamps).
+
+Closure: the historical REMIT intraday hypothesis on TP stamps and 1h bars is **closed** - no re-run of trial #6 with
+other thresholds, exits, filters or windows (locked by `TRIAL_CONSUMED`, the summary file and the log entry). A new,
+separately registered trial (N ≥ 7) would need what this one could not have: the live poller log (every first
+revision, measured `fetched_at_utc`), IIP timestamps and sub-hourly prices, as a forward test (paper §6.2, §6.4).
+
+Tests: `tests/test_remit_event_study.py` (80: frozen hash + rule changes, invalid specs, funnel steps incl. batch days,
+freshness bounds, strict 0.5 % threshold, publication-time load, Berlin hours/DST, mapper roles, entry grid incl. hh:55 /
+no 09:00 bar / half bar, official close incl. closing auction, look-ahead invariance, causal β, index timing, basket
+arithmetic, day clustering, DSR N = 6, injected impulse PASS / no effect / pre-τ move / one leg / below cost / too few
+days, trial protocol incl. stale-log flag, failed registration, consumed lock), `tests/test_remit_backfill.py` (6),
+`tests/test_zonal_load_fetcher.py` (9). Mutation-checked: 21 study mutations (latency, half bar, entry bar containing τ,
+close exit on the last 1h bar, unlagged β, ≥ 0.5 %, ≤ 17:30, weekends, no day clustering, short sign, no cost, regime,
+freshness bound, trial count, outputs before registration, index before t, no zero-fill, leg weights, consumed summary,
+leg criterion, stale-flag guard) - all killed. Full suite 979 passed (Python 3.12, pandas 3.0.6).
+
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
   Trials #1/#2 ran on the unaligned grid: every VER.VI pair mixed prices ~55 min apart and its
@@ -1872,6 +1984,10 @@ A95/A71, kW quirk, transport + token redaction, fetch/build/verify round trip, t
   only, so the beneficiary denominator omits flexible capacity below that and outside the registry; San Quirico /
   San Filippo del Mela CCGT are registered by the TP but their operating status is unverified; market coupling, merit
   order, hedge ratios and interconnector headroom are not modelled.
+- REMIT event study (§4o): TP `createdDateTime` is a batch re-stamp for every outage whose latest version predates
+  2025-11-11 (TP migration) and the API serves only the latest revision - a TP backfill is no event history (selection
+  on later revisions, ≈ 30 % of the outages of the usable regime); τ is the secondary (TP) publication, not the IIP one;
+  1h bars put the entry 12-57 min after τ; 11 of 25 names priced intraday.
 - OU half-life is measured in bars; since script v3 the holding cap converts it to wall-clock hours
   (H = 2.5 · t½_bars · mean h/bar). Trials #2/#3 used the bars value as hours (cap ≈ 0.7–1.4 t½).
 

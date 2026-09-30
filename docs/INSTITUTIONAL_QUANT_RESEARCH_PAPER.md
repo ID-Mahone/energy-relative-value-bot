@@ -1189,6 +1189,13 @@ A pre-registrable design:
 If the European power-equity complex has an informational inefficiency left, it is most likely to be found here -
 at the tick level, around unscheduled disclosures - and not in daily fundamentals.
 
+> **Addendum 2026-09-30 - trial #6 (DOCUMENTATION.md §4o).** A first, bar-level version of this design was registered and
+> run as trial N = 6: 361 unplanned outages (> 0.5 % of zonal load, TP stamps Nov 2025 → Sep 2026, 137 trading days),
+> victim-short / beneficiary-long basket from the first full 1h bar after publication to the close. Result: −0.1 bps per
+> event gross (day mean −4.8, t −1.33, 95 % CI [−11.9, +2.3]), −10.1 bps net, Sharpe −3.89, DSR 0.000 → **FAIL**. The TP
+> history before 2025-11-11 carries batch re-stamps and only latest revisions, so steps 2-4 above (IIP timestamps, tick
+> data, forward test on the live poller log) remain the open - and now the only - REMIT route.
+
 ---
 
 ## 7. Threats to Validity and Limitations
