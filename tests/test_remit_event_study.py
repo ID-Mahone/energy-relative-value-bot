@@ -562,3 +562,24 @@ def test_a_failed_registration_shows_and_saves_nothing(tmp_path: Path, monkeypat
                             inputs=effect_scenario(40.0, 40.0), check_git=False)
     assert code == rs.EXIT_TRIAL_LOG and not (tmp_path / "s.json").exists()
     assert "bps/Event" not in capsys.readouterr().out
+
+
+def test_a_stale_local_log_registers_trial_six_with_a_transfer_note(tmp_path: Path) -> None:
+    log = write_log(tmp_path / "log.json", 2)
+    kwargs = dict(log_path=log, summary_path=tmp_path / "s.json", report_path=tmp_path / "r.md",
+                  inputs=effect_scenario(0.0, 0.0), check_git=False)
+    assert rs.execute_trial(confirm_trial=True, **kwargs) == rs.EXIT_TRIAL_COUNT      # never without the flag
+    assert rs.execute_trial(confirm_trial=True, stale_local_log=True, **kwargs) in (rs.EXIT_PASS, rs.EXIT_FAIL)
+    entries = json.loads(log.read_text())
+    assert len(entries) == 3 and entries[-1]["description"].startswith("[TRIAL #6 | lokale Log-Kopie veraltet")
+    assert entries[-1]["metrics"]["trial_number"] == 6 and entries[-1]["metrics"]["stale_local_log"] is True
+    assert entries[-1]["metrics"]["local_log_entries_before"] == 2
+    summary = json.loads((tmp_path / "s.json").read_text())
+    assert summary["trial_number"] == 6 and summary["trial_log"]["local_log_position"] == 3
+    assert summary["strategy"]["dsr_trials"] == 6
+
+
+def test_the_stale_flag_never_accepts_a_longer_log(tmp_path: Path) -> None:
+    plan = rs.preflight(log_path=write_log(tmp_path / "log.json", 6), summary_path=tmp_path / "s.json",
+                        inputs=effect_scenario(0.0, 0.0, n=3), check_git=False, stale_local_log=True)
+    assert plan.exit_code == rs.EXIT_TRIAL_COUNT

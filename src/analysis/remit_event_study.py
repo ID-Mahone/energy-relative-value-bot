@@ -79,6 +79,7 @@ Usage::
     python3 -m src.analysis.remit_event_study                        # pre-flight (exit 6) + funnel counts
     python3 -m src.analysis.remit_event_study --plumbing 20          # synthetic prices only
     python3 -m src.analysis.remit_event_study --confirm-trial        # THE trial (once)
+    python3 -m src.analysis.remit_event_study --confirm-trial --stale-local-log   # local log copy stale (< 5)
 """
 
 from __future__ import annotations
@@ -926,8 +927,13 @@ def git_state(files: Sequence[str] = FROZEN_FILES, root: Path = PROJECT_ROOT) ->
 
 
 def preflight(spec: RemitEventSpec = SPEC, *, log_path: Path = TRIAL_LOG_PATH, summary_path: Path = SUMMARY_PATH,
-              inputs: StudyInputs | None = None, check_git: bool = True) -> Preflight:
-    """Every blocking check of the trial (no price is read; the funnel counts come from messages and load only)."""
+              inputs: StudyInputs | None = None, check_git: bool = True, stale_local_log: bool = False) -> Preflight:
+    """Every blocking check of the trial (no price is read; the funnel counts come from messages and load only).
+
+    ``stale_local_log`` (decided 2026-09-30): the repository copy of the trial log is known to be stale (2 entries; the
+    authoritative server log holds N = 5). The flag accepts a log with *fewer* than ``expected_prior_trials`` entries -
+    never more - and the trial is registered with ``trial_number`` = 6 and a transfer note in its description/metrics.
+    """
     problems: list[tuple[int, str]] = []
     warnings: list[str] = []
     if spec.sha256() != FROZEN_SPEC_SHA256:
@@ -942,7 +948,11 @@ def preflight(spec: RemitEventSpec = SPEC, *, log_path: Path = TRIAL_LOG_PATH, s
         prior = len(log)
         if any(spec.version in str(entry.get("description", "")) for entry in log):
             problems.append((EXIT_CONSUMED, f"{spec.version} steht bereits im Trial-Log {log_path}."))
-        if prior != spec.expected_prior_trials:
+        if prior != spec.expected_prior_trials and stale_local_log and prior < spec.expected_prior_trials:
+            warnings.append(f"Lokale Trial-Log-Kopie veraltet ({prior} < {spec.expected_prior_trials} Einträge): der "
+                            f"Trial wird als N = {spec.trial_number} mit Übertragungsvermerk registriert - Eintrag ins "
+                            "Server-Log übernehmen.")
+        elif prior != spec.expected_prior_trials:
             problems.append((EXIT_TRIAL_COUNT, f"Trial-Log {log_path} enthält {prior} Einträge, erwartet "
                                                f"{spec.expected_prior_trials} (maßgeblich: Server-Log N = 5). Dieser "
                                                f"Trial wäre sonst nicht N = {spec.trial_number}."))
@@ -971,9 +981,9 @@ def preflight(spec: RemitEventSpec = SPEC, *, log_path: Path = TRIAL_LOG_PATH, s
     return Preflight(tuple(problems), tuple(warnings), prior, commit, funnel)
 
 
-def trial_description(result: Mapping[str, Any], spec: RemitEventSpec = SPEC) -> str:
+def trial_description(result: Mapping[str, Any], spec: RemitEventSpec = SPEC, *, stale_note: str = "") -> str:
     p, s = result["primary"], result["strategy"]
-    return (f"REMIT UMM intraday event study {spec.version} (spec {spec.sha256()[:12]}): victim/beneficiary basket "
+    return (f"{stale_note}REMIT UMM intraday event study {spec.version} (spec {spec.sha256()[:12]}): victim/beneficiary basket "
             f"CAR entry→close {p['mean_event']:+.1f} bps gross (t {p['t']:.2f}, {int(p['n_events'])} events / "
             f"{int(p['n_days'])} days), net {result['primary_net']['mean_event']:+.1f} bps, Sharpe "
             f"{s.get('sharpe_annualised', math.nan):.2f}, DSR {s.get('dsr', math.nan):.3f} → {result['verdict']['label']}")
@@ -1087,9 +1097,10 @@ def write_outputs(result: Mapping[str, Any], *, commit: str | None, trial_number
 
 def execute_trial(*, confirm_trial: bool, spec: RemitEventSpec = SPEC, log_path: Path = TRIAL_LOG_PATH,
                   summary_path: Path = SUMMARY_PATH, report_path: Path = REPORT_PATH,
-                  inputs: StudyInputs | None = None, check_git: bool = True) -> int:
+                  inputs: StudyInputs | None = None, check_git: bool = True, stale_local_log: bool = False) -> int:
     """Pre-flight, then (only with ``confirm_trial``) study → register → save → print. Returns the exit code."""
-    plan = preflight(spec, log_path=log_path, summary_path=summary_path, inputs=inputs, check_git=check_git)
+    plan = preflight(spec, log_path=log_path, summary_path=summary_path, inputs=inputs, check_git=check_git,
+                     stale_local_log=stale_local_log)
     print(f"REMIT-Eventstudie {spec.version} | Spec {spec.sha256()[:12]}… | Trial-Log: {plan.prior_trials} Einträge "
           f"(erwartet {spec.expected_prior_trials}) → dieser Trial N = {spec.trial_number} | Commit {plan.commit}")
     print("Funnel (nur Meldungen/Last, keine Preise): " + json.dumps(_jsonable(plan.funnel), ensure_ascii=False))
@@ -1109,18 +1120,25 @@ def execute_trial(*, confirm_trial: bool, spec: RemitEventSpec = SPEC, log_path:
         print(f"❌ [{EXIT_TRIAL_LOG}] {exc}")
         return EXIT_TRIAL_LOG
     result = run_study(data, spec, trial_sr_variance=variance)
+    stale = plan.prior_trials is not None and plan.prior_trials < spec.expected_prior_trials
+    note = (f"[TRIAL #{spec.trial_number} | lokale Log-Kopie veraltet: {plan.prior_trials} statt "
+            f"{spec.expected_prior_trials} Einträge, Server-Log maßgeblich - Eintrag dorthin übertragen] ") if stale else ""
+    metrics = {**trial_metrics(result, plan.commit, spec), "stale_local_log": stale,
+               "local_log_entries_before": plan.prior_trials}
     try:
-        number = register_trial(trial_description(result, spec), metrics=trial_metrics(result, plan.commit, spec),
-                                log_path=log_path)
+        position = register_trial(trial_description(result, spec, stale_note=note), metrics=metrics, log_path=log_path)
     except TrialLogError as exc:
         print(f"❌ [{EXIT_TRIAL_LOG}] Registrierung fehlgeschlagen - kein Ergebnis gezeigt: {exc}")
         return EXIT_TRIAL_LOG
-    if number != spec.trial_number:
-        logger.error("❌ Trial als N = %d registriert, erwartet %d.", number, spec.trial_number)
+    if position != (plan.prior_trials or 0) + 1 or (not stale and position != spec.trial_number):
+        logger.error("❌ Trial an Log-Position %d registriert (Trial-Nr. %d).", position, spec.trial_number)
+    result = {**result, "trial_log": {"trial_number": spec.trial_number, "local_log_position": position,
+                                      "stale_local_log": stale, "log_path": str(log_path)}}
+    number = spec.trial_number
     write_outputs(result, commit=plan.commit, trial_number=number, json_path=summary_path, md_path=report_path,
                   spec=spec)
     p, strat = result["primary"], result["strategy"]
-    print(f"🧾 Trial #{number} registriert. Basket-CAR entry→close: {p['mean_event']:+.2f} bps/Event gross "
+    print(f"🧾 Trial #{number} registriert (Log-Position {position}{', Vermerk: lokale Kopie veraltet' if stale else ''}). Basket-CAR entry→close: {p['mean_event']:+.2f} bps/Event gross "
           f"(Tag {p['mean_day']:+.2f}, t {p['t']:.2f}, {int(p['n_events'])} Events / {int(p['n_days'])} Tage), "
           f"netto {result['primary_net']['mean_event']:+.2f} bps | Sharpe {strat.get('sharpe_annualised', math.nan):.2f}"
           f" | DSR {strat.get('dsr', math.nan):.3f} → {result['verdict']['label']}")
@@ -1148,6 +1166,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--confirm-trial", action="store_true", help="run THE trial (once): study → register → report")
     parser.add_argument("--plumbing", type=int, default=0, metavar="K", help="K synthetic price sets (no real returns)")
     parser.add_argument("--trial-log", type=Path, default=TRIAL_LOG_PATH)
+    parser.add_argument("--stale-local-log", action="store_true",
+                        help="accept a stale local log (< 5 entries): register as trial 6 with a transfer note")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s - %(levelname)s - %(message)s")
     if args.plumbing:
@@ -1158,7 +1178,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return EXIT_DATA
         return EXIT_OK_PLUMBING
     try:
-        return execute_trial(confirm_trial=args.confirm_trial, log_path=args.trial_log)
+        return execute_trial(confirm_trial=args.confirm_trial, log_path=args.trial_log,
+                             stale_local_log=args.stale_local_log)
     except RemitStudyError as exc:
         print(f"❌ [{EXIT_DATA}] {exc}")
         return EXIT_DATA
