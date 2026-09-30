@@ -119,7 +119,7 @@ EXIT_TRIAL_COUNT: Final[int] = 7
 EXIT_CONSUMED: Final[int] = 8
 EXIT_OK_SYNTHETIC: Final[int] = 0
 
-TRIAL_CONSUMED: Final[str | None] = None
+TRIAL_CONSUMED: Final[str | None] = "2026-09-30: trial #7 run on d32bc66 - FAIL (DSR 0.100); closed, no re-run"
 LONG: Final[int] = 1
 SHORT: Final[int] = -1
 

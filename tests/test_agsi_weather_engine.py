@@ -24,6 +24,7 @@ from src.data import weather_forecast_delta as wfd
 ROOT = Path(__file__).resolve().parents[1]
 PINNED_SPEC_SHA256 = "8fe18d39b915e02ca43fc4ced4ffe495042c4079b7b0b91a8041096b66ba0260"
 KEY = "sEcReT-kEy-123"
+REAL_TRIAL_CONSUMED = wsa.TRIAL_CONSUMED   # the lock as committed after the single real run
 
 
 # =====================================================================================================================
@@ -564,6 +565,7 @@ def _paths(tmp_path: Path) -> dict[str, Path]:
 
 def _frozen(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(wsa, "FROZEN_SPEC_SHA256", TEST_SPEC.sha256())
+    monkeypatch.setattr(wsa, "TRIAL_CONSUMED", None)
 
 
 def test_preflight_only_without_confirmation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -632,7 +634,19 @@ def test_trial_count_and_stale_log_guard(tmp_path: Path, monkeypatch: pytest.Mon
     assert entry["metrics"]["stale_local_log"] is True and entry["metrics"]["local_log_entries_before"] == 3
 
 
-def test_unfrozen_spec_blocks_the_trial(tmp_path: Path) -> None:
+def test_consumed_trial_is_locked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert REAL_TRIAL_CONSUMED is not None and "FAIL" in REAL_TRIAL_CONSUMED and "d32bc66" in REAL_TRIAL_CONSUMED
+    _frozen(monkeypatch)
+    monkeypatch.setattr(wsa, "TRIAL_CONSUMED", REAL_TRIAL_CONSUMED)
+    paths = _paths(tmp_path)
+    _log(paths["log_path"], 6)
+    assert wsa.execute_trial(confirm_trial=True, spec=TEST_SPEC, inputs=_injected_inputs(0.0, 8), check_git=False,
+                             **paths) == wsa.EXIT_CONSUMED
+    assert len(json.loads(paths["log_path"].read_text())) == 6 and not paths["summary_path"].exists()
+
+
+def test_unfrozen_spec_blocks_the_trial(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(wsa, "TRIAL_CONSUMED", None)
     paths = _paths(tmp_path)
     _log(paths["log_path"], 6)
     assert wsa.execute_trial(confirm_trial=True, spec=TEST_SPEC, inputs=_injected_inputs(0.0, 6), check_git=False,

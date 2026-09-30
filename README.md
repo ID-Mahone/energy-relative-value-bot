@@ -26,6 +26,7 @@ accounted for?
 | **F3** Clean spark/dark spreads & futures | Margin shocks lead returns; spark/dark/TTF-EUA spreads revert | 0/570 BH tests; futures CSS Sharpe 1.73 earned 98-103 % by a non-tradeable spot leg; TTF↔EUA not cointegrated (EG p 0.33) | ❌ falsified / power futures not testable |
 | **F4** Renewable imbalance | Wind/solar forecast errors predict next-session returns | 0/25 verdicts, 0/272 BH tests; reactions are contemporaneous (day 0), priced before ENTSO-E publication | ❌ falsified / partly not proven |
 | **F5** ML feature store | 37 point-in-time features predict T+1 sector-relative returns | LightGBM FUND IC +0.0022 (t 0.24), AUC 0.505; 0/37 features, 0/666 interactions above the SHAP null; break-even cost −8 bps | ❌ falsified |
+| **Trial #7** Weather × gas storage | ECMWF T+7 forecast shift ±2 °C × EU4 storage vs. 5-year norm → TTF drift T+2…T+5 | 77 events 2024-26: ladder +14.6 bps (t 0.19), shorts −246 bps (wrong sign), forecast shift alone −4.4 bps (t −0.11); Sharpe 0.07, DSR 10 % (N = 7) | ❌ FAIL (not proven; weather component null) |
 
 **Why the market is efficient here** (paper §5): utilities hedge most of their next one to two years of output
 forward, so the daily spot print barely touches firm value; public fundamental data (SDAC results, ENTSO-E
@@ -104,6 +105,7 @@ After every `git pull` on the server: `docker compose restart bot-dashboard bot-
 | [`docs/COMMODITY_FUTURES_RESULTS.md`](docs/COMMODITY_FUTURES_RESULTS.md) | F3 - commodity futures spread engine |
 | [`docs/RENEWABLE_IMBALANCE_RESULTS.md`](docs/RENEWABLE_IMBALANCE_RESULTS.md) | F4 - renewable imbalance & grid shock |
 | [`docs/ML_FEATURE_STORE_RESULTS.md`](docs/ML_FEATURE_STORE_RESULTS.md) | F5 - feature store & LightGBM regime engine |
+| [`docs/AGSI_WEATHER_RESULTS.md`](docs/AGSI_WEATHER_RESULTS.md) | trial #7 - AGSI+ storage × ECMWF forecast shift on TTF |
 
 ## Disclaimer
 

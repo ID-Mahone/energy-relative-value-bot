@@ -1,0 +1,42 @@
+{
+  "timestamp": "2026-09-30T20:38:23.375501+00:00",
+  "description": "[TRIAL #7 | lokale Log-Kopie veraltet: 3 statt 6 Einträge, Server-Log maßgeblich - Eintrag dorthin übertragen] AGSI storage x ECMWF T+7 forecast shift on TTF agsi-weather-v1-2026-09-30 (spec 8fe18d39b915): ladder T+2/3/5 +14.6 bps gross (t 0.19, 77 events), net +7.2 bps, Sharpe 0.07, DSR 0.100 → FAIL",
+  "metrics": {
+    "trial_number": 7,
+    "spec_version": "agsi-weather-v1-2026-09-30",
+    "spec_sha256": "8fe18d39b915e02ca43fc4ced4ffe495042c4079b7b0b91a8041096b66ba0260",
+    "commit": "d32bc66c858344533ba5f99bdac565e51f33ce6e",
+    "sharpe_per_period": 0.004336921596722495,
+    "sharpe_annualised": 0.06884649600307727,
+    "n_observations": 629,
+    "skewness": 0.7712343715953296,
+    "kurtosis": 11.690052856659118,
+    "dsr": 0.10023703720928984,
+    "primary_mean_bps": 14.58796958023014,
+    "primary_t": 0.19052566753126185,
+    "n_events": 77.0,
+    "verdict": "FAIL",
+    "inputs": {
+      "futures_sha256": "296216063633b56d02bddb97a958b8db7b1dfa40a9670277d8a312c67342371d",
+      "forecast_files": {
+        "runs_daily.parquet": {
+          "sha256": "e91f46d7b9e851934a7bb8b44711a5be5bd640b8a336dc57d0bd0e0decd32adc",
+          "content_sha256": "3c148d58608245144d92445cd1f7cd19b74be7656b04483b987fbeeb31d1df01"
+        },
+        "delta_daily.parquet": {
+          "sha256": "a9580a8c1c88ca4b99226a5b69461dda7dda5ec5a070a397117c9f9c8c281e90",
+          "content_sha256": "2cf13da47b0ccc6ee21cfebbcae40ca1b259c8b3770e37ab44a27ff5b650f82b"
+        }
+      },
+      "storage_files": {
+        "storage_daily.parquet": {
+          "sha256": "98f9ad11f7ba7040e48e427aefd4d79ee1bdaebd701752dd107ba36b108288ce",
+          "content_sha256": "df27e0aae34fb232f9798ffea3912503b8a5d3970a787409fb63789662ea9274"
+        }
+      },
+      "equity_snapshot": "2026-09-27"
+    },
+    "stale_local_log": true,
+    "local_log_entries_before": 3
+  }
+}

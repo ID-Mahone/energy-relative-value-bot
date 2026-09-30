@@ -1196,6 +1196,15 @@ at the tick level, around unscheduled disclosures - and not in daily fundamental
 > history before 2025-11-11 carries batch re-stamps and only latest revisions, so steps 2-4 above (IIP timestamps, tick
 > data, forward test on the live poller log) remain the open - and now the only - REMIT route.
 
+> **Addendum 2026-09-30 - trial #7 (DOCUMENTATION.md §4p).** A gas-market alt-data hypothesis was registered and run as
+> trial N = 7: ECMWF IFS HRES T+7 run-to-run temperature shift (NW-Europe, gas-weighted) beyond ±2 °C combined with EU4
+> storage above / below its 5-year seasonal norm (AGSI+), TTF entered at the settlement of the signal day, ladder exits
+> T+2 / T+3 / T+5. 77 events (2024-03 → 2026-09): +14.6 bps gross (t 0.19, 95 % CI [−136, +165]), shorts −246 bps
+> (wrong sign), forecast shift without the storage filter −4.4 bps (t −0.11), excess over the storage-regime drift +22 bps
+> (t 0.32); Sharpe 0.07, DSR 0.100 → **FAIL**. The storage filter chose the direction for whole years (STI > 0 only in
+> 2024); deterministic day-7/8 run revisions are largely model-specific (ECMWF vs. GFS Δ correlation 0.07). Next trial:
+> N = 8.
+
 ---
 
 ## 7. Threats to Validity and Limitations

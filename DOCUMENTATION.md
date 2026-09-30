@@ -65,7 +65,11 @@ src/
 │                                  # point-in-time stakes / drawing rights / look-through → 25 EUR tickers, frozen hash (§4n)
 │   ├── remit_backfill.py          # CHAPTER 2 / MODULE 3: TP backfill A80/A54 (14 zones × A05/A09/A13, resumable chunks) +
 │   │                              # publication-time audit (batch re-stamps 2025-10-07/08, 2025-11-10) (§4o)
-│   └── zonal_load_fetcher.py      # CHAPTER 2 / MODULE 3: ENTSO-E A65 actual total load, 14 zones → TrailingLoadReference (§4o)
+│   ├── zonal_load_fetcher.py      # CHAPTER 2 / MODULE 3: ENTSO-E A65 actual total load, 14 zones → TrailingLoadReference (§4o)
+│   ├── agsi_fetcher.py            # ALT-DATA 2: AGSI+ gas storage DE/NL/FR/IT (x-key from AGSI_API_KEY), EU4 capacity-weighted
+│   │                              # fill, Storage Tightness Index vs. 5-year seasonal mean, available D+1 23:00 CET (§4p)
+│   └── weather_forecast_delta.py  # ALT-DATA 2: Open-Meteo single runs ECMWF IFS HRES (2024-03-14 →) / GFS (2026-04-02 →),
+│                                  # NW-Europe gas-weighted T2m/wind, Δ_t = F_t(t+7) − F_{t−1}(t+7), live --snapshot (§4p)
 ├── analysis/cost_model.py         # purchase taxes (ES/IT/FR FTT, UK SDRT), settlement-date/ticker exact -
 │                                  # stage 6 AND engines (#11; IT/FR since #14 = final cost lock before the holdout)
 ├── analysis/daily_scanner.py      # 7-stage pair scanner on log prices (Phase D2, dev window only, frozen spec v3.1,
@@ -99,6 +103,9 @@ src/
 ├── analysis/remit_event_study.py  # CHAPTER 2 / MODULE 3: REMIT intraday event study = registered TRIAL #6 (consumed
 │                                  # 2026-09-30, FAIL): A54 rev 1, credible TP stamp, ΔMW > 0.5 % zonal load, 09:00-17:30,
 │                                  # victim short / beneficiary long basket, entry next full 1h bar, CAR → close, DSR N = 6 (§4o)
+├── analysis/weather_storage_alpha.py # ALT-DATA 2: ECMWF T+7 forecast shift × EU4 storage tightness → TTF = registered TRIAL #7
+│                                  # (consumed 2026-09-30, FAIL): long Δ < −2 °C ∧ STI < 0, short Δ > +2 °C ∧ STI > 0, entry at the
+│                                  # settlement of t, ladder exits T+2/3/5, regime-excess criterion, DSR N = 7 (§4p)
 ├── signals/zscore_engine.py       # Phase D3: daily z-score signals, β-neutral sizing, costs, t+1 fills
 ├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
 ├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
@@ -1932,6 +1939,134 @@ close exit on the last 1h bar, unlagged β, ≥ 0.5 %, ≤ 17:30, weekends, no d
 freshness bound, trial count, outputs before registration, index before t, no zero-fill, leg weights, consumed summary,
 leg criterion, stale-flag guard) - all killed. Full suite 979 passed (Python 3.12, pandas 3.0.6).
 
+### 4p. Alt-data module 2 - AGSI+ storage × ECMWF/GFS forecast delta on TTF = registered trial N = 7 (branch `feature/agsi-weather-delta-engine`)
+**Status (2026-09-30): run once - FAIL; trial #7 consumed and locked (`TRIAL_CONSUMED`).** Report
+`docs/AGSI_WEATHER_RESULTS.md`, JSON `data/fundamental/agsi_weather_summary.json`. Specification `agsi-weather-v1-2026-09-30`
+(SHA-256 `8fe18d39…ba0260`, pinned in the module and in `tests/test_agsi_weather_engine.py`) committed in `08fd4f7`, data
+layers verified and frozen in `d32bc66` - both before the first contact with real TTF returns; run on `d32bc66`, registered
+**before** the result was printed. Before that only synthetic TTF prices on the real grid and the real signals.
+
+Trial log: the repository copy is stale (3 entries: #1, #2, #6; server N = 6 once the entry of #6 is transferred).
+Registered locally with `--stale-local-log` (local position 4, `trial_number` 7, DSR with N = 7, transfer note).
+**Open (server): append `data/fundamental/agsi_weather_trial7_log_entry.json` verbatim to the server log (N = 6 → 7)**,
+after the entry of trial #6. The local log copy is not committed. Next trial of any hypothesis: N = 8.
+
+```bash
+AGSI_API_KEY=… python3 -m src.data.agsi_fetcher                          # AGSI+ DE/NL/FR/IT → raw cache → parquet
+python3 -m src.data.agsi_fetcher --verify
+python3 -m src.data.weather_forecast_delta --download-only --time-budget 160   # resumable, 6 API calls per run
+python3 -m src.data.weather_forecast_delta --build && python3 -m src.data.weather_forecast_delta --verify
+python3 -m src.analysis.weather_storage_alpha --stale-local-log          # pre-flight: exit 8 (consumed)
+python3 -m src.analysis.weather_storage_alpha --plumbing 30              # synthetic TTF only
+python3 -m src.analysis.weather_storage_alpha --power-check 20           # injected effects, synthetic TTF only
+python3 -m pytest -q tests/test_agsi_weather_engine.py
+# forward test (daily after 10:00 UTC): same code paths, the raw caches are the vintage
+python3 -m src.data.weather_forecast_delta --snapshot && AGSI_API_KEY=… python3 -m src.data.agsi_fetcher --update
+```
+
+Data layers (no price contact):
+- `src/data/weather_forecast_delta.py` - Open-Meteo **Single Runs API** (archived complete model runs). Finding before any
+  design choice: the Previous Runs API stops at `_previous_day7`, so the lead-8 value F_{t−1}(t+7) exists only in the
+  single-run archive - ECMWF IFS HRES 9 km from 2024-03-14, every other model (GFS) only from 2026-04-02; `daily`
+  aggregates are refused for 00 UTC runs outside UTC → hourly UTC values, complete Europe/Berlin days aggregated locally
+  (23/24/25 h, never a partial day). Points (registered before any price contact): Rhine-Ruhr, Berlin, London, Amsterdam,
+  Paris, Brussels; country weights = 2024 gas consumption (DE 78, GB 63, NL 32, FR 31, BE 14 bcm), within-country metro
+  population. Δ_t = F_t(t+7) − F_{t−1}(t+7) (same valid day, leads 7 and 8) for temperature and 100 m wind;
+  `run_available_utc` = init + 10 h. Raw answers gzip-cached per run, failure ledger for runs the archive does not hold.
+  Vintage 2026-09-30: ECMWF 927/931 runs (2025-08-05/06/08/09 not archived → Δ NaN on 8 days), GFS 181/182 (2026-06-11).
+  Δ (ECMWF) sd 2.08 °C, |Δ| > 2 °C on 28 % of days (12.9 % colder, 15.4 % warmer), similar in every month; **ECMWF vs.
+  GFS Δ correlation 0.07 on 175 common days (2026-04 → 09), same sign on 56 %** - the day-7/8 run-to-run jump of a
+  deterministic run is largely model-specific.
+- `src/data/agsi_fetcher.py` - AGSI+ REST API (`x-key` header from `AGSI_API_KEY`, never stored or logged; a transient
+  `"Try/Catch error"` payload for a valid key is retried), DE/NL/FR/IT, yearly chunks × pages, 2014-01-01 → 2026-09-28
+  (4 654 days per country, 0 missing). EU4 = Σ storage / Σ WGV (all four countries required); STI = fill − mean of the
+  same calendar day in the five previous years (29 Feb → 28 Feb where needed), from 2019-01-01; `available_from_utc` =
+  gas day + 1 d 23:00 CET/CEST (the 23:00 update run). The API serves the latest revision only; `updatedAt` lies after the
+  first publication for most records (platform reprocessing) - no first-release vintage is recoverable.
+
+Design (all fixed in `SPEC`, module docstring): decision τ_t = trading day t 16:30 Europe/Brussels (before the ICE Endex
+settlement window); Δ of the ECMWF 00 UTC runs t and t−1 (available ≈ 10:00 UTC), STI of the latest gas day published
+before τ (always t−2); LONG ⇔ Δ < −2 °C ∧ STI < 0, SHORT ⇔ Δ > +2 °C ∧ STI > 0; entry at the TTF settlement of t
+(trade-at-settlement), **ladder** exits at the settlements of T+2 / T+3 / T+5 (⅓ each = primary cell), roll-neutralised
+TTF front month (§4j); costs per sleeve round trip 5 bps + 2 × 1.25 EUR per 730-MWh lot (+ one round trip per roll); SE =
+max(Newey-West 5, iid) on date-ordered events; strategy book 3 units, ≤ 3 concurrent events, DSR N = 7. PASS ⇔ (a) gross
+> 0 with t ≥ 1.96, (b) net > 0, (c) long and short > 0, (d) both sub-periods > 0, (e) excess over the storage-regime
+baseline > 0, (f) DSR ≥ 95 %, (g) ≥ 30 events, ≥ 10 per side. Report-only cells BH-adjusted.
+
+Before the freeze (synthetic GBM TTF, daily σ 3 %, real grid and real signals): plumbing 30 seeds - t mean 0.29, sd 0.95,
+1/30 |t| ≥ 1.96, 0 PASS; power 20 seeds per injected drift on T+1…T+5 - 25 bps/day: t ≥ 1.96 in 60 %, PASS 5 %;
+50 bps/day (ladder ≈ +170 bps): 100 % / 75 %; 100 bps/day: 100 % / 100 %.
+
+Funnel (no prices): 629 TTF grid days 2024-03-15 → 2026-09-25, 621 with Δ, 629 with STI; Δ cold 78, warm 93; STI < 0 on
+462, > 0 on 167 days - **STI > 0 only until 2024Q4, STI < 0 on every day from 2025-01**; 58 long + 19 short = 77 events
+(all shorts in 2024, longs 6 in 2024 and 52 in 2025-26), max 3 concurrently open (0 skipped).
+
+Result of the single real run (bps of notional, trade direction; t = max(NW, iid)):
+
+| Cell | n | Mean | t | 95 % CI | Pre-registered |
+|---|---|---|---|---|---|
+| **Ladder T+2/3/5 gross (primary)** | 77 | **+14.6** | **0.19** | [−135.5, +164.7] | > 0, t ≥ 1.96 ❌ |
+| Ladder net (≈ 5.9 bps per sleeve + roll) | 77 | +7.2 | 0.09 | [−142.9, +157.4] | > 0 ✅ |
+| Long events | 58 | +99.9 | 1.37 | [−42.8, +242.7] | > 0 ✅ |
+| Short events | 19 | **−245.9** | −1.96 | [−491.5, −0.4] | > 0 ❌ (wrong sign) |
+| Sub-period H1 / H2 | 41 / 36 | −107.6 / +153.7 | −1.02 / 1.67 | | both > 0 ❌ |
+| Excess over storage regime | 77 | +22.3 | 0.32 | [−113.6, +158.1] | > 0 ✅ |
+| Strategy book | 629 days | Sharpe **0.07** (gross 0.14), total +0.41 %, max DD −21.3 % | | | DSR (N = 7) **0.100** ❌ |
+
+Report-only (BH over 15, smallest p_BH 0.58): horizons T+2 / T+3 / T+5 +20.3 / −12.2 / +35.7 (|t| ≤ 0.34); day-0
+reaction settlement t−1 → t −16.6 (t −0.48); placebo t−3 → t−1 +33.3 (t 0.64); **Δ only (no storage filter, 169 events)
+−4.4 (t −0.11, CI [−86, +77])**; regime baselines long on all STI < 0 days +27.9 (t 0.60), short on all STI > 0 days
+−116.4 (t −2.08, p_BH 0.58); heating season Oct-Mar (35) −25.7 (t −0.20); thresholds ±1.5 °C (109) +13.0 (t 0.22), ±3 °C
+(38) +33.5 (t 0.37); GFS agrees in sign (7) −227.7; gas-exposed utilities (CSS earners, 76) raw +13.7 (t 0.82), vs.
+EXH9.DE +3.7 (t 0.51). Break-even spread +10.8 bps per sleeve (roll share 24 %); net at 0 / 2 / 10 / 25 bps spread +13.5 /
++11.0 / +1.0 / −17.6. Every headline number re-computed with independent code straight from the parquet files (own
+signal, return and HAC code): 77 events (58 / 19), ladder +14.588 bps (t 0.191), long +99.931 (t 1.372), short −245.932
+(t −1.963), T+2/3/5 identical to 3 decimals.
+
+Reading (senior-quant view):
+- **FAIL on the binding criteria (a, c, d, f).** By the taxonomy of the paper (§3.7) the primary cell is *not proven*
+  rather than falsified (point estimate +14.6 bps > 0, CI ±150 bps), but the power check bounds it: a drift of 50 bps/day
+  (ladder ≈ +170 bps) would have passed in 75 % of synthetic runs and lies at the upper edge of the realised CI.
+- **The weather component carries nothing.** Without the storage filter the forecast shift earns −4.4 bps (t −0.11) on
+  169 events; the heating-season subset (where a temperature shift should matter most) is −25.7 bps; tighter or looser
+  thresholds change nothing. The day-0 reaction on the run's own day is nil as well (−16.6 bps) - consistent with the
+  data finding that deterministic day-7/8 run-to-run jumps are largely model noise (ECMWF vs. GFS Δ correlation 0.07):
+  gas traders weight ensemble means, not one run's lead-8 → lead-7 revision (reading, not measured).
+- **The storage filter sets the direction for whole years - it is a regime/trend bet, not a weather signal.** STI > 0
+  (short) exists only in 2024, when TTF rose (shorting on *every* STI > 0 day loses −116 bps per ladder); STI < 0 (long)
+  covers 2025-26. The long/short and H1/H2 splits are the same split. The excess over the regime baseline (+22.3 bps,
+  t 0.32) is the only part the weather shift could claim - and it is zero within noise. The long side's +99.9 bps
+  (t 1.37) must not be read as a "long-only" edge: it is one sign of a post-hoc split of 77 events in one regime.
+- Costs are not the problem (≈ 6 bps per sleeve, break-even 10.8 bps): there is no gross effect to pay them.
+- Gas-exposed utilities show nothing either (+3.7 bps vs. the sector ETF), in line with §5.1 (hedged generation).
+
+Scope - what this trial does **not** falsify: ensemble-based signals (ECMWF ENS / AIFS mean HDD shifts over the whole
+week 2 instead of one deterministic day), the 12 UTC runs and intraday TTF reactions at the run release times (tick data),
+storage *surprises* (actual injection vs. expected) instead of the level-vs-5-year-norm regime, and other years/regimes
+(single-run archive from 2024-03 only; 2.5 years, one storage regime switch). Any of these is a new registration
+(N ≥ 8) with a forward test - the live snapshot commands above build its data from today on.
+
+Closure: the historical hypothesis "ECMWF T+7 run-to-run shift × EU4 storage tightness → TTF drift over T+2…T+5" is
+**closed** - no re-run of trial #7 with other thresholds, horizons, weights, zones or filters (locked by `TRIAL_CONSUMED`,
+the summary file and the log entry).
+
+Tests: `tests/test_agsi_weather_engine.py` (36, offline and synthetic: frozen hash, registered weights, AST guard that the
+data layers never import a price module, AGSI key only from the environment / only in the header / never cached or
+logged, auth vs. transient error payloads, paging + resumable cache, parser contract, DST-aware publication, capacity-
+weighted EU4, seasonal mean from the five previous years only, strict as-of with staleness; single-run parser contract,
+complete local days across DST, NW-Europe weights by hand, Δ = same valid day of two consecutive runs and invariant to
+later runs, Δ never used before its availability, quota / refused runs / truncated answers / time budget; strict signal
+rule, τ and gas day t−2, look-ahead invariance, causality violations refused, returns / roll / costs / ladder by hand,
+strategy book = event PnL and cap, SE ≥ iid, injected effect PASS / null FAIL, regime drift absorbed by the baseline,
+injection starts after the entry settlement, trial protocol: pre-flight only, registration before output, server entry,
+failed registration, trial count and stale flag, unfrozen spec, consumed lock, synthetic runs never register). Mutation-
+checked: 23 targeted mutations (as-of incl. exact time, seasonal mean incl. current year, publication 19:30, aggregate by
+mean, key in params, no staleness, Δ over different valid days, Δ before availability, partial days, run available at
+init, quota swallowed, non-strict rule, entry-day change booked, roll cost off, one commission fill, timing check off,
+no cap, NW-only SE, no regime baseline, stale flag accepting more, injection on the signal day, settlement check off,
+seasonal mean with gaps) - 22 killed, the survivor is equivalent (NaN propagates through the mean). Full suite 1015
+passed (Python 3.12.14, pandas 3.0.6).
+
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
   Trials #1/#2 ran on the unaligned grid: every VER.VI pair mixed prices ~55 min apart and its
@@ -1988,6 +2123,11 @@ leg criterion, stale-flag guard) - all killed. Full suite 979 passed (Python 3.1
   2025-11-11 (TP migration) and the API serves only the latest revision - a TP backfill is no event history (selection
   on later revisions, ≈ 30 % of the outages of the usable regime); τ is the secondary (TP) publication, not the IIP one;
   1h bars put the entry 12-57 min after τ; 11 of 25 names priced intraday.
+- AGSI × forecast delta (§4p): only ECMWF has an exact historical T+7 run-to-run shift (Open-Meteo single-run archive
+  from 2024-03-14; Previous Runs API ≤ lead 7; GFS single runs from 2026-04-02); one deterministic 00 UTC run, no ensemble;
+  6 points / 5 countries with registered gas-consumption weights; AGSI+ serves the latest revision only (no first-release
+  vintage); TTF = spliced Yahoo front month with neutralised roll windows (§4j); the sample holds one storage regime switch
+  (STI > 0 only in 2024), so direction and period coincide.
 - OU half-life is measured in bars; since script v3 the holding cap converts it to wall-clock hours
   (H = 2.5 · t½_bars · mean h/bar). Trials #2/#3 used the bars value as hours (cap ≈ 0.7–1.4 t½).
 
