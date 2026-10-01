@@ -27,6 +27,18 @@ services:
       - ENTSOE_API_KEY=${ENTSOE_API_KEY}
     command: streamlit run app.py --server.port=8501 --server.address=0.0.0.0
 
+  bot-ais-recorder:
+    build: .
+    container_name: energy_bot_ais_recorder
+    profiles: ["ais"]
+    restart: unless-stopped
+    volumes:
+      - .:/app
+    environment:
+      - PYTHONUNBUFFERED=1
+      - AISSTREAM_API_KEY=${AISSTREAM_API_KEY}
+    command: python3 -m src.data.ais_ship_tracker --stream
+
   bot-research:
     build: .
     container_name: energy_bot_research

@@ -2,8 +2,10 @@
 
 ## 1. Environment & Code Standards
 - **Python:** 3.12 (Docker `python:3.12-slim`), strict type hints, docstrings, no broad `except` blocks.
-- **Containers:** `bot-scheduler` (live engine), `bot-dashboard` (Streamlit), `bot-research` (profile `research`).
-- **Secrets:** exclusively via environment (`ENTSOE_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `DISCORD_WEBHOOK_URL`).
+- **Containers:** `bot-scheduler` (live engine), `bot-dashboard` (Streamlit), `bot-research` (profile `research`),
+  `bot-ais-recorder` (profile `ais`, §4q).
+- **Secrets:** exclusively via environment (`ENTSOE_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `DISCORD_WEBHOOK_URL`,
+  `AGSI_API_KEY`, `AISSTREAM_API_KEY`).
 
 ## 2. Module Map (single source of truth per concern)
 
@@ -68,8 +70,13 @@ src/
 │   ├── zonal_load_fetcher.py      # CHAPTER 2 / MODULE 3: ENTSO-E A65 actual total load, 14 zones → TrailingLoadReference (§4o)
 │   ├── agsi_fetcher.py            # ALT-DATA 2: AGSI+ gas storage DE/NL/FR/IT (x-key from AGSI_API_KEY), EU4 capacity-weighted
 │   │                              # fill, Storage Tightness Index vs. 5-year seasonal mean, available D+1 23:00 CET (§4p)
-│   └── weather_forecast_delta.py  # ALT-DATA 2: Open-Meteo single runs ECMWF IFS HRES (2024-03-14 →) / GFS (2026-04-02 →),
-│                                  # NW-Europe gas-weighted T2m/wind, Δ_t = F_t(t+7) − F_{t−1}(t+7), live --snapshot (§4p)
+│   ├── weather_forecast_delta.py  # ALT-DATA 2: Open-Meteo single runs ECMWF IFS HRES (2024-03-14 →) / GFS (2026-04-02 →),
+│   │                              # NW-Europe gas-weighted T2m/wind, Δ_t = F_t(t+7) − F_{t−1}(t+7), live --snapshot (§4p)
+│   ├── lng_terminal_registry.py   # ALT-DATA 3: 12 NW-European LNG terminals (NL/DE/FR/BE/GB), berth geofences (500 m discs),
+│   │                              # approach boxes, FSRU exclusions (IMO/MMSI/name), AIS type 80-89 (84 flagged), vessel
+│   │                              # classes by LOA, IGU conversion, frozen hash (§4q)
+│   └── ais_ship_tracker.py        # ALT-DATA 3: aisstream.io WebSocket (AISSTREAM_API_KEY; approach + 72 h follow-up stream)
+│                                  # + NMEA AIVDM decoder (types 1/2/3/5, tag blocks), recording filter, JSONL day log (§4q)
 ├── analysis/cost_model.py         # purchase taxes (ES/IT/FR FTT, UK SDRT), settlement-date/ticker exact -
 │                                  # stage 6 AND engines (#11; IT/FR since #14 = final cost lock before the holdout)
 ├── analysis/daily_scanner.py      # 7-stage pair scanner on log prices (Phase D2, dev window only, frozen spec v3.1,
@@ -106,6 +113,8 @@ src/
 ├── analysis/weather_storage_alpha.py # ALT-DATA 2: ECMWF T+7 forecast shift × EU4 storage tightness → TTF = registered TRIAL #7
 │                                  # (consumed 2026-09-30, FAIL): long Δ < −2 °C ∧ STI < 0, short Δ > +2 °C ∧ STI > 0, entry at the
 │                                  # settlement of t, ladder exits T+2/3/5, regime-excess criterion, DSR N = 7 (§4p)
+├── features/lng_supply_metrics.py # ALT-DATA 3: berth visit → |ΔD| = |D_dep − D_arr| ≥ 1.0 m → LNG_Terminal_Supply_Injection_Event
+│                                  # (volume by class, ± GWh, reloads negative), visit ledger, strict as-of aggregation (§4q)
 ├── signals/zscore_engine.py       # Phase D3: daily z-score signals, β-neutral sizing, costs, t+1 fills
 ├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
 ├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
@@ -2067,6 +2076,133 @@ no cap, NW-only SE, no regime baseline, stale flag accepting more, injection on 
 seasonal mean with gaps) - 22 killed, the survivor is equivalent (NaN propagates through the mean). Full suite 1015
 passed (Python 3.12.14, pandas 3.0.6).
 
+### 4q. Alt-data module 3 - AIS LNG ship tracker & terminal arrival engine (branch `feature/ais-lng-tracker`)
+**Status (2026-10-01): data + feature layer only, frozen before any contact with prices or returns.** No signal, veto or
+strategy uses it; no price or return series has been compared with it (AST guard in the tests); `data/dsr_trial_log.json`
+unchanged. Specification `ais-lng-v1-2026-10-01` (SHA-256 `fd271b02…a72651f`) embeds the terminal registry
+`lng-terminals-v1-2026-10-01` (`b58817c7…416e98a`) and the recording filter `ais-ingest-v1-2026-10-01`
+(`971dfdd3…899375e`) - all three pinned in `tests/test_ais_lng_tracker.py`; the detector refuses to run if the registry or
+the filter no longer match (fail-closed). A study that lays the metric against TTF or equity returns is a later,
+separately registered trial (**N = 8**, own specification, forward test - paper §6.2).
+
+```bash
+AISSTREAM_API_KEY=… python3 -m src.data.ais_ship_tracker --stream          # live recorder (approach + follow-up streams)
+docker compose --profile ais up -d bot-ais-recorder                         # same, 24/7 (needs AISSTREAM_API_KEY in .env)
+python3 -m src.data.ais_ship_tracker --subscription                         # approach boxes, key redacted
+python3 -m src.data.ais_ship_tracker --replay-nmea extract.nmea --record-dir data/ais/replay   # purchased history
+python3 -m src.data.ais_ship_tracker --stats
+python3 -m src.features.lng_supply_metrics --detect                         # record log → events + visit ledger
+python3 -m src.features.lng_supply_metrics --verify-spec                    # exit 5 if the freeze is broken
+python3 -m pytest -q tests/test_ais_lng_tracker.py
+```
+```python
+from src.data.ais_ship_tracker import read_records
+from src.features.lng_supply_metrics import detect_events, supply_injection_asof, visit_quality_report
+result = detect_events(read_records(), until=now_utc)
+flow = supply_injection_asof(result.events, decision_times_utc, window=pd.Timedelta(days=1), key="country")
+```
+
+Terminal registry (`src/data/lng_terminal_registry.py`, researched 2026-09-30: OpenStreetMap berth outlines, operator
+marine manuals / Milford Haven port guidelines, Global Energy Monitor, live AIS positions of the moored FSRUs):
+
+| Terminal | Country | Type | Berth geofences (radius 500 m; South Hook 600 m) | Confidence |
+|---|---|---|---|---|
+| Gate, Rotterdam | NL | onshore | jetty 1, jetty 2 (Nijlhaven), jetty 3 small-scale (Yukonhaven, estimated) | high / high / **low** |
+| EemsEnergyTerminal | NL | FSRU ×2 | *Eemshaven LNG*, *Energos Igloo* (Wilhelminahaven north quay) | high |
+| Wilhelmshaven 1 / 2 | DE | FSRU | *Höegh Esperanza* / *Excelsior* (1.7 km apart, disc edges 715 m) | high |
+| Brunsbüttel | DE | FSRU | *Höegh Gannet* (Elbehafen; Jetty West under construction) | high |
+| Stade | DE | FSRU | *Energos Force* (AVG jetty; on berth since 2026-09, commissioning) | high |
+| Dunkerque LNG | FR | onshore | unloading platform (OSM only) | **medium** |
+| Montoir-de-Bretagne | FR | onshore | NE and SW jetties (Loire) | medium-high |
+| Zeebrugge | BE | onshore | East (Q-Max) and West jetties | medium-high |
+| Grain LNG | GB | onshore | jetties 8 and 10 (Medway) | medium-high |
+| Dragon LNG / South Hook | GB | onshore | Dragon berth / South Hook berths 1-2 (5.7 km apart, both Milford Haven) | medium-high |
+
+Out of scope: Le Havre FSRU (left 2026-01), Mukran (Baltic), Fos (Mediterranean). Stationary units (FSRU / regas barge)
+excluded by IMO, MMSI (incl. former MMSIs) and name: *Höegh Esperanza*, *Excelsior*, *Höegh Gannet*, *Energos Force*,
+*Energos Igloo* (ex *Golar Igloo*), *Eemshaven LNG* (ex *Exmar S188*). Approach box per terminal ± 0.30° lat × ± 0.45° lon.
+Vessel classes by length overall (registered priors): small-scale 100-160 m (10k m³), mid-scale 160-250 m (30k),
+conventional 250-288 m (145k, draught range 1.9 m), modern 288-305 m (174k, 2.2 m), Q-Flex 305-330 m (216k, 2.6 m),
+Q-Max 330-350 m (266k, 2.5 m). Conversion (IGU World LNG Report 2020): 1 m³ LNG = 585 m³ gas = 24.02 MMBtu.
+
+AIS ingestion (`src/data/ais_ship_tracker.py`):
+- **Live:** aisstream.io WebSocket (`AISSTREAM_API_KEY`, only from the environment, inserted at send time, never logged;
+  `{"error": …}` → exit 4; a silently dropped key → error log after 5 empty connections). Subscription within 3 s: `PositionReport` + `ShipStaticData` over the 12 approach boxes. A second
+  *follow-up* connection (global box + MMSI filter, ≤ 200) listens to tankers for 72 h after they left a berth - crews often
+  update the draught only after sailing. A global box without an MMSI filter is refused (world firehose). Reconnect with
+  exponential backoff (reset on the first message), silence watchdog 300 s, subscription refresh every 60 s.
+- **History:** NMEA 0183 `!xxVDM/VDO` decoder (types 1/2/3/5; checksum, NMEA 4.10 tag block `c:` time, multi-sentence
+  type 5 with 60 s fragment expiry) - verified against the public gpsd/pyais reference vectors (identical to pyais 3.2.3).
+  **There is no free ship-level AIS archive for the NW-European terminals** (DMA / NOAA cover other waters): a backtest needs
+  a purchased extract (replayed through the same path); otherwise the record log from the first live run *is* the data.
+- Extracted fields: `mmsi`, `ship_name`, `imo`, `ship_type`, dimensions A/B/C/D, `current_draft` (0.1 m, 0 → None),
+  `destination_port`, `eta_utc` (no year in AIS → nearest occurrence to the receipt; 0/24/60 → None), `latitude` /
+  `longitude` (91/181 → None), `speed_over_ground` (102.3 → None), course, heading, navigational status.
+- Causal timing: `received_at_utc` (measured receipt, or the tag-block / `time_utc` stamp of a replay, `source = *_replay`)
+  is the only availability time; `station_time_utc` (aggregator / receiver) is the event time of positions; a station stamp
+  > 300 s after the receipt is refused.
+- Recording filter (`IngestSpec`): tanker positions (type 80-89) within 5 km of a berth, ≤ 1 per 60 s per vessel, geofence
+  transitions always; positions of *any* vessel inside a berth geofence (diagnostics); static reports of tankers and recent
+  berth visitors on change or at least every 30 min (heartbeat = proof of "draught not updated"). Log
+  `data/ais/records/<UTC day>.jsonl` (append + fsync, truncated last line skipped, failed writes stay buffered; gitignored -
+  **not reproducible, back it up**). Filter state is pruned after 96 h of silence (bounded memory, 24/7).
+
+Unloading metric (`src/features/lng_supply_metrics.py`, online state machine in receipt order):
+berth visit = first position inside a geofence at SOG ≤ 1 kn → first position outside; D_arr = latest static draught
+≤ 72 h before the visit (a report within the first 2 h overrides it); D_dep = a report after the grace period and ≤ 72 h
+after departure; **ΔD = D_dep − D_arr** (< 0 = loss of draught = discharge); event if |ΔD| ≥ 1.0 m, dwell ≥ 6 h, tanker
+80-89, length ≥ 100 m, not a registered FSRU, dwell ≤ 10 days. One event per visit, `available_at_utc` = receipt of the
+record that completes the evidence. Volume = min(1, |ΔD| / class draught range) × class capacity → mcm and GWh;
+`supply_injection_gwh` = +energy (unload) / −energy (reload/transshipment). Every closed visit gets one outcome
+(ledger: `unload_event`, `reload_event`, `short_visit`, `no_arrival_draught`, `no_draught_update`, `draught_unchanged`,
+`draught_change_below_threshold`, `excluded_*`, `stationary_dwell`, `no_static_data`); `visit_quality_report` gives the
+event rate among eligible visits per terminal - the first forward-test statistic to look at, before any price.
+`supply_injection_asof` sums events with τ − window ≤ `available_at_utc` < τ (strict) per NWE / country / terminal.
+
+Deviations from the mission text (decided before any data contact, reasoning in the module docstrings):
+1. **Ship type:** filter = tanker family 80-89 + LNG berth, not type 84 alone - 84 ("hazard category OS", ex "D") is
+   crew-entered and not used consistently (*Eemshaven LNG* broadcasts 81, *Höegh Gannet* 84); `ship_type_84` is kept per
+   event and a strict-84 run is one `replace(SPEC, ship_type_filter="strict_84")` away (sensitivity, not the primary).
+2. **Threshold 1.0 m, not −3.0 m:** the laden-minus-ballast spread of the *reported* draught is ≈ 1.9-2.6 m for every
+   class, so −3.0 m would reject nearly every complete discharge; 1.5 / 2.0 / 3.0 m are report-only sensitivities.
+3. **Sign:** Draft_Arrived − Draft_Departed (mission formula) is positive for a discharge; the implementation uses
+   D_dep − D_arr so that a discharge is the "loss" (−) the mission describes.
+4. **Reloads** (Gate, Zeebrugge, Montoir, Dunkerque, Grain reload; Yamal transshipment until the EU ban of 2025-03-26) are
+   negative supply, not ignored. **South Hook** (5.7 km from Dragon) and **Stade** were added; Le Havre is excluded.
+
+Tests: `tests/test_ais_lng_tracker.py` (67, offline and synthetic: frozen hashes, fail-closed dependency check, AST guards
+(no price imports, no broad `except`), registry coverage / geofence separation / Dragon vs South Hook / FSRU matching /
+classes / conversion; NMEA reference vectors, hemispheres, not-available values, checksums, tag blocks, fragment expiry,
+station-clock skew, ETA year roll-over; the real cached aisstream payload, static schema, error answer, malformed
+payloads; recording filter rate limits / transitions / heartbeat / follow-up list / pruning; subscription guards and key
+handling; record log round trip; WebSocket stream with a fake transport (subscribe-first, backoff and reset, auth stop,
+subscription update, silence recycle, alert after 5 silent closes - aisstream.io drops an invalid key without an
+error frame (observed 2026-10-01), key never logged); detector by hand (full, partial, reload, below threshold, short
+visit, pending until dwell, update after departure, follow-up expiry, FSRU, dwell rule, ship type / size / strict-84,
+unknown dimensions, arrival rules, departure gap, next berth, Milford Haven, unsorted input); **prefix property** (9 cut
+times: truncated log = full-run events up to the cut, later records scrambled without effect); as-of aggregation;
+event file round trip; visit ledger; end-to-end NMEA replay and aisstream payloads → recorder → log → event).
+Mutation-checked: 40 targeted mutations (arrival = oldest report, no grace override, strict threshold, dwell not
+required, emission at report time, sign flip, unclipped fraction, FSRU / dwell / LOA rules off, follow-up never expires,
+as-of `≤ τ`, open window start, unknown dims as modern, pending never cancelled, next berth keeps follow-up, visit without
+mooring, gap flag off, 84 flag constant, arrival without staleness, NMEA checksum off, unsigned lat/lon, fragments never
+expire, skew check off, transitions rate-limited, follow-up incl. vessels inside, global firehose allowed, redaction
+changed, backoff never reset, ETA current year only, static change missed, lat 91 / draught 0 kept, MMSI mismatch
+accepted, error answer not fatal, pruning live vessels, geofence radius doubled, tanker filter = 84 only, class bounds
+shifted, empty-session alert off) - all 40 fail the suite (run with `PYTHONDONTWRITEBYTECODE=1`: same-size mutations otherwise hit stale `.pyc`).
+Full suite 1082 passed (Python 3.12, pandas 3.0.6; the new tests also on pandas 2.2.3); `mypy --strict` clean on the
+three modules.
+
+Open items (before any return contact):
+1. Register a free aisstream.io key (`AISSTREAM_API_KEY` in `.env`), start `bot-ais-recorder`, back up `data/ais/records/`.
+2. Confirm the low/medium-confidence berths (Gate jetty 3, Dunkerque) with the first live tracks of moored carriers; a
+   correction is a new registry version (and a new spec hash) - allowed now, before any price contact.
+3. After ≥ 4 weeks: visit ledger per terminal (how many calls, event rate, `no_draught_update` share, ships outside 80-89
+   at LNG berths). If the event rate is low, the draught channel is not a usable signal - falsify before optimising.
+4. Ground truth for the detector: GIE **ALSI** terminal inventory / send-out (same API key as AGSI+) - every detected
+   discharge should show up as an inventory step at its terminal (D+1). Not wired; a separate data layer.
+5. Only then a trial specification (N = 8): e.g. NWE supply injection vs. TTF front month with a forward test.
+
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
   Trials #1/#2 ran on the unaligned grid: every VER.VI pair mixed prices ~55 min apart and its
@@ -2128,6 +2264,12 @@ passed (Python 3.12.14, pandas 3.0.6).
   6 points / 5 countries with registered gas-consumption weights; AGSI+ serves the latest revision only (no first-release
   vintage); TTF = spliced Yahoo front month with neutralised roll windows (§4j); the sample holds one storage regime switch
   (STI > 0 only in 2024), so direction and period coincide.
+- AIS LNG tracker (§4q): draught, destination and ETA are crew-entered (stale, never updated or wrong - the visit ledger
+  measures it); terrestrial AIS coverage has gaps (no departure seen → `departure_gap`); aisstream.io keeps no history and
+  there is no free ship-level archive for these terminals - history requires a purchased extract, otherwise the live log
+  from its first day is the only sample; volumes are class priors (± 30 %), not cargo manifests; ship-to-ship transfers
+  outside registered berths and FSRU send-out are invisible; berth coordinates of Gate jetty 3 and Dunkerque are unconfirmed
+  by live tracks.
 - OU half-life is measured in bars; since script v3 the holding cap converts it to wall-clock hours
   (H = 2.5 · t½_bars · mean h/bar). Trials #2/#3 used the bars value as hours (cap ≈ 0.7–1.4 t½).
 

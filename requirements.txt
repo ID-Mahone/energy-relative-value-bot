@@ -13,6 +13,9 @@ statsmodels>=0.14.0
 streamlit>=1.32.0
 yfinance>=0.2.38
 
+# Alt-data module 3 (src/data/ais_ship_tracker.py - aisstream.io WebSocket; imported only by the live recorder)
+websockets>=12.0
+
 # Legacy fundamentals quarantine (src/legacy_fundamentals: entsoe_client calls load_dotenv at import)
 python-dotenv>=1.0.1
 

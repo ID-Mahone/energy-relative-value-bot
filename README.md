@@ -39,6 +39,11 @@ timestamps, continuous intraday and balancing prices, genuine power-futures spar
 and REMIT inside-information (unplanned outage UMM) event studies - each only as a new pre-registered trial (N ≥ 6)
 with a forward test.
 
+**In progress (no return contact yet):** alt-data module 3 - an AIS tracker that turns the draught change of LNG carriers
+at the 12 NW-European import terminals into a physical supply-injection event (`DOCUMENTATION.md` §4q). Data and feature
+layer frozen 2026-10-01 (`ais-lng-v1-2026-10-01`); the history starts with the live recorder, so any study on it is a
+forward test (next trial: N = 8).
+
 ## Research protocol
 
 - **Pre-registration:** every study's specification is a code constant, SHA-256-hashed and pinned in a test,
@@ -71,14 +76,16 @@ src/
 ├── strategies/pair_rules.py   # entry/exit precedence, |Z| ranking (live = backtest)
 ├── execution/hourly_job.py    # live cycle: exits → ranked entries → atomic DuckDB commit
 ├── data/                      # research data layers: daily equities, ENTSO-E prices (10 zones), commodities,
-│                              # futures, wind/solar imbalance, intraday 1h, ERA5 weather, benchmarks
-├── features/                  # pair signals, OU half-life, microstructure spreads, point-in-time feature store
+│                              # futures, wind/solar imbalance, intraday 1h, ERA5 weather, benchmarks, REMIT, AGSI+,
+│                              # AIS LNG tracker + NW-Europe LNG terminal registry (alt-data module 3)
+├── features/                  # pair signals, OU half-life, microstructure spreads, point-in-time feature store,
+│                              # LNG terminal supply injection events (AIS draught change at the berth)
 ├── analysis/                  # scanner, cost model (FTT), lead-lag, CSS/CDS, intraday impulse, futures, imbalance, ML
 ├── backtest/                  # inner walk-forward, holdout trial A1 (consumed)
 ├── research/                  # hourly walk-forward trials, DSR calculator + trial registry
 └── legacy_fundamentals/       # quarantined legacy modules (never imported; see docs/FUNDAMENTAL_AUDIT.md)
 docs/                          # research paper, audit and generated study reports
-tests/                         # 549 tests (synthetic data; study modules mutation-checked)
+tests/                         # 1082 tests (synthetic data; study modules mutation-checked)
 ```
 
 ## Quickstart
@@ -86,6 +93,7 @@ tests/                         # 549 tests (synthetic data; study modules mutati
 ```bash
 cp .env.example .env    # set ENTSOE_API_KEY; add TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID for alerts - never commit .env
 docker compose up -d --build bot-scheduler bot-dashboard     # live engine (alert/paper) + dashboard on :8501
+docker compose --profile ais up -d --build bot-ais-recorder  # AIS LNG recorder (needs AISSTREAM_API_KEY, aisstream.io)
 docker compose --profile research run --rm bot-research python3 -m pytest -q
 docker compose --profile research run --rm bot-research python3 -m src.analysis.ml_alpha_engine   # example study
 ```

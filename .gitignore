@@ -79,3 +79,7 @@ data/fundamental/weather_forecast/raw/
 data/fundamental/agsi/*.parquet
 data/fundamental/agsi/*.tmp
 data/fundamental/agsi/raw/
+
+# Alt-data module 3: AIS record log (src.data.ais_ship_tracker) + derived events / visit ledger (src.features.lng_supply_metrics).
+# NOT reproducible: aisstream.io keeps no history - the record log is the only copy of the live stream, back it up.
+data/ais/
