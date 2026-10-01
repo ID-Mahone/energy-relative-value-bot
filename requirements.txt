@@ -10,8 +10,12 @@ pyarrow
 requests>=2.31.0
 scipy>=1.12.0
 statsmodels>=0.14.0
-streamlit>=1.32.0
+streamlit>=1.40.0
 yfinance>=0.2.38
+
+# Command-center terminal tabs (src/dashboard/components: pydeck 3D map, plotly charts)
+pydeck>=0.9.0
+plotly>=5.20.0
 
 # Alt-data module 3 (src/data/ais_ship_tracker.py - aisstream.io WebSocket; imported only by the live recorder)
 websockets>=12.0

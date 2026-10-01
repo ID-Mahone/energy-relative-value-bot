@@ -127,10 +127,15 @@ src/
 ├── backtest/holdout_trial.py      # #13: registered holdout trial path A1 (EUR anchor) - pre-flight, --confirm-trial, single use
 │                                  # consumed 2026-09-27: DSR 9.0 % → FAIL, locked in code (`HOLDOUT_CONSUMED`, §4d)
 ├── features/ou_spread.py          # AR(1)/OU fit, native OU z-score, round-trip counter
+├── dashboard/components/          # COMMAND CENTER (display only, §4s): maritime_gis (pydeck 3D: 12 terminal geofence columns,
+│                                  # AIS carriers with COG/SOG vectors), draft_analytics (draught timeline + injection calculator
+│                                  # = detector rule), remit_ticker (unplanned outages, mapper badges, Δ_Latenz vs. TP),
+│                                  # storage_monitor (AGSI+ 5-year corridor, STI) - pure data functions + render_* per tab
 └── legacy_fundamentals/           # QUARANTINE: 12 fundamental modules restored verbatim from main/stash (ENTSO-E load/
                                    # generation, veto oracle + EIC map, Open-Meteo archive, gas/CO2, stress index, T+1 DA);
                                    # provenance-checked, never imported by live/research code - audit: docs/FUNDAMENTAL_AUDIT.md
-app.py                             # Dashboard (DuckDB ledger, trial registry, CSS analytics)
+app.py                             # Dashboard / command center: live ledger, terminal tabs (§4s), trial registry, CSS analytics
+.streamlit/config.toml             # dark terminal theme (palette of src/dashboard/components/common.py)
 ```
 
 ## 3. Signal & Risk Rules (`src/strategies/pair_rules.py`)
@@ -2365,6 +2370,96 @@ Open items:
 4. Only then a trial specification (N ≥ 8): e.g. victim/beneficiary basket from the Nord Pool Erstmeldung with sub-hourly
    prices, forward test.
 
+### 4s. Command center - terminal tabs of the Streamlit dashboard (branch `feature/eex-direct-remit`)
+**Status (2026-10-01): display layer only.** Four tabs in `app.py`, built from `src/dashboard/components/` (each: pure
+data functions, tested without a Streamlit runtime, plus one `render_*` function). They read persisted logs and the
+frozen layers of §4p-§4r - **no price, no return, no signal, no veto, no new parameter of any study**;
+`data/dsr_trial_log.json` unchanged; every frozen hash unchanged (`tests/test_terminal_components.py` re-checks them).
+The badges are exposure-mapper *hypotheses*, the latency is a *measurement*; neither is a trading signal.
+
+```bash
+docker compose up -d --build bot-dashboard            # new packages: pydeck, plotly (requirements.txt) → rebuild once
+docker compose --profile ais up -d bot-ais-recorder   # feeds the GIS + draught tabs (AISSTREAM_API_KEY)
+docker compose --profile remit up -d bot-remit-primary bot-remit-tp   # feeds the ticker live (Nord Pool; EEX if keyed)
+python3 -m pytest -q tests/test_terminal_components.py
+```
+
+| Tab | Module | Reads | Shows |
+|---|---|---|---|
+| 🗺️ Maritime GIS | `maritime_gis.py` | registry (§4q), `data/ais/records/*.jsonl` (24 h) | pydeck 3D map: one translucent extruded column per berth (radius = geofence, 500 m / South Hook 600 m), footprint ring (pixel-floored, visible at overview zoom), terminal labels; LNG carriers as COG arrows + 15-min SOG vector, ring when moored; FSRUs; service craft grey; KPI row; escaped tooltips (name, MMSI, IMO, type, LOA, destination, ETA, draught, SOG, course, status, age) |
+| 📉 LNG Draft Analytics | `draft_analytics.py` | same log (7-60 d) → frozen detector `detect_events` | draught step line per vessel (receipt time), berth visits shaded, events annotated (ΔD → mcm / GWh); live injection calculator; event ledger + visit quality per terminal |
+| ⚡ REMIT Incident Ticker | `remit_ticker.py` | `data/remit/primary/*.jsonl` (live + backfill), `data/remit/umm_events_*.jsonl` + TP backfill | unplanned production UMMs in DE (DE_LU, DE_AT_LU), FR, NL, BE, Nordics (NO1-5, SE1-4, DK1-2, FI), newest first; red ▼ SHORT · Victim / green ▲ LONG · Beneficiary badges from `primary_exposure_hypotheses`; Δ_Latenz badge from `match_tp_to_primary`; refresh every 60 s (`st.fragment`) |
+| 🛢️ Storage & Regime | `storage_monitor.py` | `data/fundamental/agsi/storage_daily.parquet` (checksum-validated) | KPI per zone (fill, STI, regime = STI sign, STI percentile, Δ7d, net injection); fill vs. 5-year min-max corridor and mean; STI chart DE/NL/FR/IT/EU4 |
+
+Rules built in:
+- **Causal display.** GIS: only records received ≤ now; a vessel disappears when its latest position is older than the
+  selected age (1-24 h, default 2 h - the recorder keeps tanker positions only within 5 km of a berth); static data
+  come from the last 24 h of log. Ticker: only primary versions published ≤ now; TP messages in
+  `[since − 1 d, now]` (the detector's lead window). Storage: only gas days with `available_from_utc < now`, headline via
+  `storage_asof` (staleness 4 d).
+- **No re-implementation.** The calculator applies the registered volume rule (ΔD rounded to 0.1 m, fraction =
+  min(1, |ΔD| / class range), IGU conversion) and a test pins it to the detector's own event numbers; the corridor mean
+  is pinned to the stored `seasonal_mean_5y_pct`; the ticker latency equals `delta_latency_s` of the frozen detector
+  (summary level `exact`, credible TP stamp). A changed dependency hash stops the ticker with an error (fail closed).
+- **Latency states.** `matched` (Δ_Latenz in minutes, + = Nord Pool/EEX first, TP-first shown as a warning),
+  `no_match` (TP covers the time, but no TP message with the same content - no latency claimed), `no_tp_data` (TP logs
+  end before the message). Version-1 rows also show the outage lead = earliest credible TP stamp of the same outage
+  in the loaded TP log − Erstmeldung; on the TP backfill (latest revision only) this is an upper bound.
+- **Untrusted text.** AIS 6-bit names and REMIT free text can contain `< > & " '`; pydeck tooltips and the ticker HTML
+  substitute values verbatim, so every value passes `html.escape` (`common.esc`; tested with an injection string).
+- **pydeck literals.** pydeck turns every string prop into a JSON expression (`"meters"` → `@@=meters`), so literal
+  props are passed quoted (`"'meters'"`); the TextLayer gets an explicit character set (ASCII + `ü`), since the default
+  glyph atlas has no umlaut and Streamlit's JSON renderer rejects `"auto"`. deck.gl 9 parameters: the columns write no
+  depth and the 2D layers draw on top (otherwise a moored carrier inside a 120 m column is hidden by the wall). Arrow
+  rotation: flat icon, deck.gl angles counter-clockwise → `angle = −COG` (verified by rendering 0/45/90/135°).
+- **Basemap.** Carto dark (no key). Mapbox dark if `MAPBOX_API_KEY` is set (environment only).
+- **Robust app start.** The terminal imports sit in their own `try/except ImportError`: without pydeck/plotly the four
+  tabs show the rebuild command, the live, research and CSS tabs keep working. Fix in the CSS tab (pre-existing):
+  the TTF and RWE/DAX downloads ran in two threads, and yfinance's SQLite tz cache raised
+  `peewee.OperationalError: database is locked` on a fresh container (observed in the headless start test) - the
+  yfinance calls are now serialised in one worker; ENTSO-E still runs in parallel.
+
+Deviations from the mission text:
+1. **"LNG carrier = AIS type 84":** the map uses the detector's eligibility (tanker family 80-89, LOA ≥ 100 m or
+   unknown) - type 84 alone drops real carriers (§4q, deviation 1); a "nur Typ 84" toggle shows the strict view and
+   every tooltip flags type 84.
+2. **"Entladung 11.5 m → 8.2 m":** the chart shows reported draughts only (no synthetic curve). The calculator accepts
+   the example: ΔD −3.3 m exceeds the registered draught range of every class (1.9-2.6 m), so the fraction is clipped
+   at 100 % (modern class: 174 000 m³ LNG = 101.8 mcm gas ≈ 1 225 GWh) and a warning says so.
+3. **"Storage_Tightness_Index":** the existing frozen `sti_pp` (§4p) is shown, not a new index; the regime label is its
+   sign (trial #7 convention), no new threshold.
+4. **Module 4 already existed** on this branch (§4r, commit `34676e3`): not rebuilt; its 101 tests re-run green on
+   Python 3.12.
+
+Real-data smoke run (cloud, 2026-10-01, headless Streamlit + Chromium): all seven tabs render without an exception; the
+only error banner is the CSS tab's "TTF/ENTSO-E feed not available" (no `ENTSOE_API_KEY` in that environment - by
+design). Ticker on the local logs (Nord Pool backfill 19 937 versions + 21 live, TP backfill 34 833, window 7 d,
+≥ 50 MW): 67 rows, 27 new outages (7 344 MW), 2 content matches (Coo 5: Nord Pool 20.9 s before the TP), TP data end
+2026-09-30 10:32. Storage (gas day 2026-09-28): EU4 70.5 % vs. 87.7 % five-year mean → STI −17.2 pp (DE −27.6, NL −23.2,
+FR −9.5, IT −5.1). GIS: no `data/ais/records` yet → terminals only.
+
+Tests: `tests/test_terminal_components.py` (49, offline; AIS and AGSI+ synthetic, REMIT on the pinned real fixtures of
+§4r): AST guards (no price imports, no broad `except`, env-only secrets), frozen hashes, registry ↔ geofence layer,
+classification (FSRU by IMO/MMSI/former name, tanker family vs. strict 84, LOA rule), causal snapshot / max age /
+mooring / heading fallback, SOG vector geometry incl. antimeridian, tooltip escaping, arrow angle, deck JSON (radii,
+parameters, quoted literals, no NaN), map provider from the environment, log window and corrupt-file skip,
+calculator = detector event, mission example clipped, reload / threshold / unknown class / validation, live estimate,
+figure contents, ticker on real fixtures (OL3 v1 → FORTUM.HE victim 0.25 / 400 MW, outage lead 3.6 h, 7 content
+matches = detector Δ, Alholmens Δ 2.0 s), causality / TP coverage states / fail-closed, filters and KPIs, HTML
+escaping, badge split, storage band = stored seasonal mean, as-of headline, figures, and every tab once in Streamlit's
+AppTest runtime. Mutation-checked: 29 targeted mutations (arrow sign, tooltip escaping, future records, max age, LOA
+rule, mooring speed, draw-on-top parameters, vector horizon, quoted character set, log window, static lookback,
+fraction clip, ΔD rounding, zero-change direction, live estimate window, threshold boundary, ticker look-ahead, TP
+window, version-1 lead, unplanned filter, badge roles, card escaping, ≥ / withdrawal filter, TP coverage state, band
+years, publication filter, regime sign, week change, `esc`) - all 29 fail the suite. Full suite 1232 passed (Python
+3.12, pandas 3.0.6, Streamlit 1.64, pydeck 0.9.3, plotly 7.1); `mypy --strict` clean on `src/dashboard/`.
+
+Open items:
+1. Rebuild `bot-dashboard` once (new packages), start `bot-ais-recorder` and the `remit` profile so the tabs fill live.
+2. With the first moored carriers: check the berth geofences of low/medium confidence on the map (§4q open item 2).
+3. The ticker's live latency is a stamp difference; Δ_fetched (both live pollers) is the exploitable gap - add it to the
+   ticker once both pollers have run ≥ 4 weeks (§4r open item 1).
+
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
   Trials #1/#2 ran on the unaligned grid: every VER.VI pair mixed prices ~55 min apart and its
@@ -2447,7 +2542,7 @@ docker compose exec bot-scheduler python3 -m src.cli.kill_cli --status   # --tri
 # After EVERY `git pull` on the server (code is bind-mounted, but running processes keep the
 # modules imported at start-up; Streamlit re-runs app.py with stale src.* modules → ImportError):
 docker compose restart bot-dashboard bot-scheduler
-# after requirements.txt / Dockerfile changes:
+# after requirements.txt / Dockerfile changes (e.g. pydeck/plotly for the terminal tabs, §4s):
 docker compose up -d --build bot-dashboard bot-scheduler
 ```
 Code-version drift (`src/monitoring/code_version.py`): the commit checked out at process start is compared

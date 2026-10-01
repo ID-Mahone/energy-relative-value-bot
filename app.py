@@ -1,6 +1,8 @@
-"""Streamlit dashboard: live telemetry (DuckDB), research trial registry, CSS analytics.
+"""Streamlit command center: live telemetry (DuckDB), alt-data terminal tabs, research trial registry, CSS analytics.
 
-All numbers shown are read from persisted state or live feeds - no synthetic
+Terminal tabs (``src/dashboard/components``, DOCUMENTATION.md §4s): maritime GIS (AIS × LNG terminal geofences),
+LNG draught analytics + injection calculator, zero-latency REMIT incident ticker (Nord Pool / EEX vs. ENTSO-E TP),
+AGSI+ storage monitor. All numbers shown are read from persisted state or live feeds - no synthetic
 placeholders. If a feed is unavailable the dashboard says so explicitly.
 """
 
@@ -18,7 +20,7 @@ import yfinance as yf
 
 from src.monitoring.code_version import code_version_status
 
-st.set_page_config(page_title="Energy Trading Bot Dashboard", page_icon="⚡", layout="wide")
+st.set_page_config(page_title="Energy RV Command Center", page_icon="⚡", layout="wide")
 logger = logging.getLogger(__name__)
 
 RESTART_HINT = "docker compose restart bot-dashboard bot-scheduler"
@@ -49,6 +51,18 @@ except ImportError as exc:
         f"({code_version_status().describe()})"
     )
     st.stop()
+
+# Terminal components need pydeck + plotly (requirements.txt since §4s). A missing package must not take the
+# live/research tabs down: the terminal tabs then show the rebuild command instead.
+TERMINAL_IMPORT_ERROR: ImportError | None = None
+try:
+    from src.dashboard.components.draft_analytics import render_draft_analytics
+    from src.dashboard.components.maritime_gis import render_maritime_gis
+    from src.dashboard.components.remit_ticker import render_remit_ticker
+    from src.dashboard.components.storage_monitor import render_storage_monitor
+except ImportError as exc:
+    logger.error("❌ Terminal-Komponenten nicht importierbar: %s", exc, exc_info=True)
+    TERMINAL_IMPORT_ERROR = exc
 
 try:
     from yfinance.exceptions import YFException as _YFException
@@ -124,11 +138,15 @@ def load_css_analytics_data() -> pd.DataFrame:
                 frame.index = pd.to_datetime(frame.index).tz_convert("UTC")
         return rwe, dax
 
+    def get_yfinance() -> tuple[pd.DataFrame, tuple[pd.DataFrame, pd.DataFrame]]:
+        # yfinance's timezone cache (SQLite via peewee) is not safe for concurrent first use - two parallel
+        # yfinance calls raised "peewee.OperationalError: database is locked" on a fresh container. Serialise them.
+        return GasFetcher().fetch_ttf_prices(90), get_stocks()
+
     with concurrent.futures.ThreadPoolExecutor() as executor:
-        f_gas = executor.submit(GasFetcher().fetch_ttf_prices, 90)
+        f_yf = executor.submit(get_yfinance)
         f_power = executor.submit(get_power)
-        f_stocks = executor.submit(get_stocks)
-        df_gas, df_power, (df_rwe, df_dax) = f_gas.result(), f_power.result(), f_stocks.result()
+        (df_gas, (df_rwe, df_dax)), df_power = f_yf.result(), f_power.result()
 
     if df_gas.empty or df_power.empty:
         return pd.DataFrame()
@@ -184,11 +202,23 @@ if _code_status.drifted:
 else:
     st.sidebar.caption(f"🧾 {_code_status.describe()}")
 
-st.title("⚡ Autonomous Energy Relative-Value Bot")
-st.markdown("---")
-tab_live, tab_research, tab_css = st.tabs([
-    "🔴 Live Production Mode", "🔬 Research & DSR Trial Registry", "⛽ Clean Spark Spread & Gas Analytics",
+st.title("⚡ Energy Relative-Value Command Center")
+st.caption("Alert/Paper-Modus · keine validierte Alpha (README) · Terminal-Tabs zeigen Messungen und Hypothesen, "
+           "keine Handelssignale.")
+tab_live, tab_gis, tab_draft, tab_remit, tab_storage, tab_research, tab_css = st.tabs([
+    "🔴 Live Production Mode", "🗺️ Maritime GIS", "📉 LNG Draft Analytics", "⚡ REMIT Incident Ticker",
+    "🛢️ Storage & Regime", "🔬 Research & DSR Trial Registry", "⛽ Clean Spark Spread & Gas Analytics",
 ])
+
+
+def _terminal_unavailable() -> bool:
+    """Show the rebuild hint if the terminal components could not be imported."""
+    if TERMINAL_IMPORT_ERROR is None:
+        return False
+    st.error(f"**Terminal-Komponenten nicht geladen:** `{TERMINAL_IMPORT_ERROR}`\n\n"
+             "Neue Abhängigkeiten (pydeck, plotly) → Image neu bauen: "
+             "`docker compose up -d --build bot-dashboard`")
+    return True
 
 # --- TAB 1: live ------------------------------------------------------------
 with tab_live:
@@ -256,7 +286,24 @@ with tab_live:
     else:
         st.caption("Weather-Feed aktuell nicht verfügbar.")
 
-# --- TAB 2: research ----------------------------------------------------------
+# --- terminal tabs -------------------------------------------------------------
+with tab_gis:
+    if not _terminal_unavailable():
+        render_maritime_gis()
+
+with tab_draft:
+    if not _terminal_unavailable():
+        render_draft_analytics()
+
+with tab_remit:
+    if not _terminal_unavailable():
+        render_remit_ticker()
+
+with tab_storage:
+    if not _terminal_unavailable():
+        render_storage_monitor()
+
+# --- TAB: research ------------------------------------------------------------
 with tab_research:
     st.subheader("🔬 Multiple-Testing Registry (data/dsr_trial_log.json)")
     st.caption("Jede OOS-Evaluation wird registriert; N fließt in die Deflated Sharpe Ratio ein. "
@@ -268,7 +315,7 @@ with tab_research:
         st.metric("Registrierte Trials (N)", len(trials))
         st.dataframe(trials, width="stretch")
 
-# --- TAB 3: CSS -----------------------------------------------------------------
+# --- TAB: CSS -------------------------------------------------------------------
 with tab_css:
     st.subheader("⛽ Clean Spark Spread (CSS)")
     st.caption("ENTSO-E DE-LU Day-Ahead (stündlich) vs. TTF Gas (η = 0.55)")

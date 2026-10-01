@@ -51,6 +51,12 @@ fail-closed without credentials) and a detector that measures how much later the
 30 s (p90 6 min), i.e. seconds to minutes - not the 12-57 min of trial #6, which was the 1h-bar entry lag. Frozen 2026-10-01
 (`primary-remit-v1-2026-10-01`, `remit-latency-v1-2026-10-01`); any trading study on it is a new trial (N ≥ 8).
 
+**Command center (display only):** the Streamlit dashboard has four terminal tabs - a pydeck 3D map of the 12 LNG
+terminal geofences with AIS carriers (COG/SOG vectors), LNG draught analytics with an injection calculator (the detector's
+rule), a REMIT incident ticker (unplanned outages DE/FR/NL/BE/Nordics, exposure-mapper badges, Δ_Latenz vs. ENTSO-E) and
+an AGSI+ storage monitor (5-year corridor, STI) - all read persisted logs and frozen layers, none is a signal
+(`DOCUMENTATION.md` §4s).
+
 ## Research protocol
 
 - **Pre-registration:** every study's specification is a code constant, SHA-256-hashed and pinned in a test,
@@ -74,7 +80,7 @@ fail-closed without credentials) and a detector that measures how much later the
 | Veto 1 | Clean Spark Spread z-score (DE-LU) - *no empirical support as a predictive filter (F2/F3)* |
 | Veto 2 | wind/solar weather veto - *no empirical support (F4/F5)* |
 | Execution guard | smoothed Corwin-Schultz / EDGE spread guard; max 3 concurrent pairs |
-| State & ops | DuckDB ledger, Streamlit dashboard, Telegram alerts, kill switch, code-version drift check |
+| State & ops | DuckDB ledger, Streamlit command center (live, terminal tabs, research), Telegram alerts, kill switch, code-version drift check |
 
 ## Repository layout
 
@@ -92,9 +98,10 @@ src/
 ├── analysis/                  # scanner, cost model (FTT), lead-lag, CSS/CDS, intraday impulse, futures, imbalance, ML
 ├── backtest/                  # inner walk-forward, holdout trial A1 (consumed)
 ├── research/                  # hourly walk-forward trials, DSR calculator + trial registry
+├── dashboard/components/      # command-center tabs: maritime GIS (pydeck), draught analytics, REMIT ticker, storage
 └── legacy_fundamentals/       # quarantined legacy modules (never imported; see docs/FUNDAMENTAL_AUDIT.md)
 docs/                          # research paper, audit and generated study reports
-tests/                         # 1183 tests (synthetic data; study modules mutation-checked)
+tests/                         # 1232 tests (synthetic data; study modules mutation-checked)
 ```
 
 ## Quickstart
@@ -108,7 +115,8 @@ docker compose --profile research run --rm bot-research python3 -m pytest -q
 docker compose --profile research run --rm bot-research python3 -m src.analysis.ml_alpha_engine   # example study
 ```
 
-After every `git pull` on the server: `docker compose restart bot-dashboard bot-scheduler` (see `DOCUMENTATION.md` §6).
+After every `git pull` on the server: `docker compose restart bot-dashboard bot-scheduler` (see `DOCUMENTATION.md` §6);
+after a `requirements.txt` change (pydeck/plotly for the terminal tabs): `docker compose up -d --build bot-dashboard`.
 
 ## Documentation
 

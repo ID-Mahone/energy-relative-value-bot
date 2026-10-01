@@ -1,0 +1,12 @@
+# Command-center theme (DOCUMENTATION.md §4s). The chart colours of src/dashboard/components are the dark-surface
+# steps of the validated palette; a light theme still works but is not the reference.
+[theme]
+base = "dark"
+primaryColor = "#d95926"
+backgroundColor = "#111110"
+secondaryBackgroundColor = "#1a1a19"
+textColor = "#f4f3ee"
+font = "monospace"
+
+[browser]
+gatherUsageStats = false
