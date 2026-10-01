@@ -44,6 +44,13 @@ at the 12 NW-European import terminals into a physical supply-injection event (`
 layer frozen 2026-10-01 (`ais-lng-v1-2026-10-01`); the history starts with the live recorder, so any study on it is a
 forward test (next trial: N = 8).
 
+**In progress (no return contact yet):** alt-data module 4 - a direct client for the primary REMIT inside-information
+platforms (Nord Pool UMM API + RSS with every message version and its own publication stamp; EEX DataSource API, paid,
+fail-closed without credentials) and a detector that measures how much later the ENTSO-E TP stamps the same content
+(`DOCUMENTATION.md` §4r). First backfill measurement (FI/BE/FR, credible TP stamps, identical content): median
+30 s (p90 6 min), i.e. seconds to minutes - not the 12-57 min of trial #6, which was the 1h-bar entry lag. Frozen 2026-10-01
+(`primary-remit-v1-2026-10-01`, `remit-latency-v1-2026-10-01`); any trading study on it is a new trial (N ≥ 8).
+
 ## Research protocol
 
 - **Pre-registration:** every study's specification is a code constant, SHA-256-hashed and pinned in a test,
@@ -77,15 +84,17 @@ src/
 ├── execution/hourly_job.py    # live cycle: exits → ranked entries → atomic DuckDB commit
 ├── data/                      # research data layers: daily equities, ENTSO-E prices (10 zones), commodities,
 │                              # futures, wind/solar imbalance, intraday 1h, ERA5 weather, benchmarks, REMIT, AGSI+,
-│                              # AIS LNG tracker + NW-Europe LNG terminal registry (alt-data module 3)
+│                              # AIS LNG tracker + NW-Europe LNG terminal registry (alt-data module 3),
+│                              # direct primary REMIT client: Nord Pool UMM API/RSS, EEX DataSource (module 4)
 ├── features/                  # pair signals, OU half-life, microstructure spreads, point-in-time feature store,
-│                              # LNG terminal supply injection events (AIS draught change at the berth)
+│                              # LNG terminal supply injection events (AIS draught change at the berth),
+│                              # REMIT latency detector (TP stamp vs. primary IIP stamp, module 4)
 ├── analysis/                  # scanner, cost model (FTT), lead-lag, CSS/CDS, intraday impulse, futures, imbalance, ML
 ├── backtest/                  # inner walk-forward, holdout trial A1 (consumed)
 ├── research/                  # hourly walk-forward trials, DSR calculator + trial registry
 └── legacy_fundamentals/       # quarantined legacy modules (never imported; see docs/FUNDAMENTAL_AUDIT.md)
 docs/                          # research paper, audit and generated study reports
-tests/                         # 1082 tests (synthetic data; study modules mutation-checked)
+tests/                         # 1183 tests (synthetic data; study modules mutation-checked)
 ```
 
 ## Quickstart
@@ -94,6 +103,7 @@ tests/                         # 1082 tests (synthetic data; study modules mutat
 cp .env.example .env    # set ENTSOE_API_KEY; add TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID for alerts - never commit .env
 docker compose up -d --build bot-scheduler bot-dashboard     # live engine (alert/paper) + dashboard on :8501
 docker compose --profile ais up -d --build bot-ais-recorder  # AIS LNG recorder (needs AISSTREAM_API_KEY, aisstream.io)
+docker compose --profile remit up -d --build bot-remit-primary bot-remit-tp  # primary REMIT (Nord Pool; EEX if keyed) + TP poller
 docker compose --profile research run --rm bot-research python3 -m pytest -q
 docker compose --profile research run --rm bot-research python3 -m src.analysis.ml_alpha_engine   # example study
 ```

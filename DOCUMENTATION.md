@@ -3,9 +3,9 @@
 ## 1. Environment & Code Standards
 - **Python:** 3.12 (Docker `python:3.12-slim`), strict type hints, docstrings, no broad `except` blocks.
 - **Containers:** `bot-scheduler` (live engine), `bot-dashboard` (Streamlit), `bot-research` (profile `research`),
-  `bot-ais-recorder` (profile `ais`, §4q).
+  `bot-ais-recorder` (profile `ais`, §4q), `bot-remit-primary` / `bot-remit-tp` (profile `remit`, §4r).
 - **Secrets:** exclusively via environment (`ENTSOE_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `DISCORD_WEBHOOK_URL`,
-  `AGSI_API_KEY`, `AISSTREAM_API_KEY`).
+  `AGSI_API_KEY`, `AISSTREAM_API_KEY`, `EEX_DATASOURCE_USER`, `EEX_DATASOURCE_PASSWORD`).
 
 ## 2. Module Map (single source of truth per concern)
 
@@ -75,8 +75,11 @@ src/
 │   ├── lng_terminal_registry.py   # ALT-DATA 3: 12 NW-European LNG terminals (NL/DE/FR/BE/GB), berth geofences (500 m discs),
 │   │                              # approach boxes, FSRU exclusions (IMO/MMSI/name), AIS type 80-89 (84 flagged), vessel
 │   │                              # classes by LOA, IGU conversion, frozen hash (§4q)
-│   └── ais_ship_tracker.py        # ALT-DATA 3: aisstream.io WebSocket (AISSTREAM_API_KEY; approach + 72 h follow-up stream)
-│                                  # + NMEA AIVDM decoder (types 1/2/3/5, tag blocks), recording filter, JSONL day log (§4q)
+│   ├── ais_ship_tracker.py        # ALT-DATA 3: aisstream.io WebSocket (AISSTREAM_API_KEY; approach + 72 h follow-up stream)
+│   │                              # + NMEA AIVDM decoder (types 1/2/3/5, tag blocks), recording filter, JSONL day log (§4q)
+│   └── eex_direct_remit_client.py # ALT-DATA 4: direct primary REMIT UMM - Nord Pool REST (every version, publicationDate,
+│                                  # 100 ns) + RSS, EEX DataSource getEvent (paid, Basic auth from env, fail-closed),
+│                                  # PrimaryUmmMessage, pollers, backfill, JSONL log, bridge → UmmEvent (§4r)
 ├── analysis/cost_model.py         # purchase taxes (ES/IT/FR FTT, UK SDRT), settlement-date/ticker exact -
 │                                  # stage 6 AND engines (#11; IT/FR since #14 = final cost lock before the holdout)
 ├── analysis/daily_scanner.py      # 7-stage pair scanner on log prices (Phase D2, dev window only, frozen spec v3.1,
@@ -115,6 +118,9 @@ src/
 │                                  # settlement of t, ladder exits T+2/3/5, regime-excess criterion, DSR N = 7 (§4p)
 ├── features/lng_supply_metrics.py # ALT-DATA 3: berth visit → |ΔD| = |D_dep − D_arr| ≥ 1.0 m → LNG_Terminal_Supply_Injection_Event
 │                                  # (volume by class, ± GWh, reloads negative), visit ledger, strict as-of aggregation (§4q)
+├── features/remit_latency_detector.py # ALT-DATA 4: TP vs. primary IIP latency Δ = TP stamp − IIP stamp of the earliest
+│                                  # identical version (unit, window, content levels), summary, exposure hypotheses at
+│                                  # the IIP stamp via the frozen mapper (§4r)
 ├── signals/zscore_engine.py       # Phase D3: daily z-score signals, β-neutral sizing, costs, t+1 fills
 ├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
 ├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
@@ -2203,6 +2209,162 @@ Open items (before any return contact):
    discharge should show up as an inventory step at its terminal (D+1). Not wired; a separate data layer.
 5. Only then a trial specification (N = 8): e.g. NWE supply injection vs. TTF front month with a forward test.
 
+### 4r. Alt-data module 4 - direct primary REMIT sources (Nord Pool UMM, EEX) & TP latency (branch `feature/eex-direct-remit`)
+**Status (2026-10-01): data + measurement layer only, frozen before any contact with prices or returns.** No signal, veto
+or strategy uses it; no price or return series is read (AST guard in the tests); `data/dsr_trial_log.json` unchanged.
+Client specification `primary-remit-v1-2026-10-01` (SHA-256 `ef0ce360…c46ea0`), latency specification
+`remit-latency-v1-2026-10-01` (`4a7b85be…263b3c`, bound to the client hash and to the exposure mapper
+`exposure-v1-2026-09-30`) - both pinned in `tests/test_eex_direct_remit.py`; the detector refuses to run if either
+dependency changes (fail-closed). A study that trades on the primary stamps is a later, separately registered trial
+(**N = 8** or later, own specification, forward test - paper §6.2).
+
+```bash
+python3 -m src.data.eex_direct_remit_client --once                               # one Nord Pool poll → data/remit/primary/
+docker compose --profile remit up -d bot-remit-primary bot-remit-tp              # 24/7: Nord Pool (+ EEX if credentials) and TP poller
+python3 -m src.data.eex_direct_remit_client --backfill 2025-10-01 2026-10-01     # Nord Pool history, every version
+python3 -m src.data.eex_direct_remit_client --parse answer.json --format nordpool|rss|eex-json|eex-xml|eex-csv
+python3 -m src.features.remit_latency_detector --tp data/remit/backfill/umm_events_A80_A54_backfill.jsonl \
+    --primary data/remit/primary/backfill/*.jsonl --out data/remit/primary/latency/matches.csv \
+    --summary-json data/remit/primary/latency/summary.json
+python3 -m src.features.remit_latency_detector --verify-spec                     # exit 5 if a frozen dependency changed
+python3 -m pytest -q tests/test_eex_direct_remit.py
+```
+```python
+from src.data.eex_direct_remit_client import read_messages_jsonl, default_primary_log, to_umm_events
+from src.features.remit_latency_detector import match_tp_to_primary, latency_summary, primary_exposure_hypotheses
+from src.features.event_metrics import default_load_reference
+messages = read_messages_jsonl(default_primary_log("nordpool"))
+hyp = primary_exposure_hypotheses(messages, default_load_reference(), basis="fetched")   # victims / beneficiaries at the IIP stamp
+```
+
+**Premise check (before building).** The mission states that trial #6 *proved* a 12-57 min TP delay. It did not: 12 / 37 /
+57 min (p10 / p50 / p90) is the distance from the TP stamp τ to the entry on the 1h bar grid (§4o), and the "publication
+gap" cell (+2.9 bps/day, t 1.98) did not survive Benjamini-Hochberg (p_BH 0.28). The TP-vs-IIP latency was an open item
+(§4m, §4o scope 2) - this module measures it.
+
+Sources (endpoints verified 2026-10-01 against live answers; details in the module docstring):
+
+| Source | Channel | Access | Publication stamp |
+|---|---|---|---|
+| Nord Pool REMIT UMM | REST `ummapi.nordpoolgroup.com/messages` (newest first, `limit`/`skip`, `publicationStart/StopDate`, `messageTypes`, `areas`, `includeOutdated=true` → every superseded version, history back to 2013) and `/messages/{id}/{version}` | public, no key; honest research user agent (Cloudflare blocks `Python-urllib`) | `publicationDate` per version, 100 ns |
+| Nord Pool REMIT UMM | RSS 2.0 `ummrss.nordpoolgroup.com/messages/` (latest 200 UMMs, `guid` = `id_version`) | public | `pubDate` = `publicationDate` to the second (200/200) |
+| EEX Transparency | DataSource REST `api1.datasource.eex-group.com/getEvent/{json,xml,csv}`, symbol `NonUsabilityGenerationPower`, `Update_Start/End` (UTC, minute) | **paid** subscription (from 550 EUR/month), Basic auth from `EEX_DATASOURCE_USER` / `EEX_DATASOURCE_PASSWORD` only; < 360 calls per symbol/country/hour | `PublicationTimeStamp` (not `ModificationTimeStamp`, the dispatcher's edit) |
+
+- Who publishes on Nord Pool: Fortum, TVO/PVO, Helen (FI), **Electrabel/Engie** (BE, FR, NL, DE-TenneT), Nordic and Baltic
+  generators - i.e. FORTUM and ENGI of the EUR universe. RWE, Uniper, EnBW, LEAG, Verbund report on EEX; Enel/Endesa,
+  A2A, Iberdrola, EDP mostly on GME / OMIE platforms (not covered).
+- **EEX is not live-tested:** the public website loads its UMM table from `api.eex-group.com/pub/...`, which answers
+  non-browser requests with HTTP 403 - not circumvented (no header spoofing). The DataSource client follows the API
+  User Guide v008 (§5.5, §5.6.2.1, §6.1, §7.3/7.4); the guide documents single records only, so the parser accepts any
+  JSON/XML/CSV envelope that contains records (`eex_envelope_verified = False`). The guide's own example is not additive
+  (installed 108, available 18, NUM 42 MW): `NUMCapacity` is authoritative, available = installed − NUM, the reported
+  value is kept (`reported_available_mw`). Fuel labels ("Source") are mapped by keyword (`eex_fuel_mapping_verified =
+  False`, descriptive only - matching and the registry use EICs).
+- Code tables (Nord Pool, cross-checked against the RSS labels of the same 200 messages): `messageType` 1 production,
+  2 consumption, 3 transmission, 4 other, 5 market information; `unavailabilityType` 1 unplanned, 2 planned;
+  `eventStatus` 1 active, 3 dismissed (2 never observed → refused, never guessed); `fuelType` n = psrType `B{n:02d}`,
+  100 = other. Multi-valued filters must be repeated parameters (`areas=A&areas=B`; a comma list is silently misread).
+  `unavailabilityTypes` / `eventStatuses` filters are ignored by the API.
+
+Message model (`PrimaryUmmMessage`, one per version; JSONL `data/remit/primary/primary_umm_<source>.jsonl`, append +
+fsync, truncated last line skipped, gitignored - **not reproducible, back it up**):
+- `publication_timestamp_primary` = IIP stamp of *this* version (version 1 = the Erstmeldung);
+  `first_publication_timestamp_primary` = stamp of version 1 whenever known; `fetched_at_utc` = measured arrival (live
+  decisions); a stamp > 5 min after the receipt is refused.
+- Units: Nord Pool `generationUnits` (generation-unit EIC + production unit) or `productionUnits` (production-unit EIC);
+  EEX: one EIC of unstated level. Area EIC → zone via `remit_umm_scraper.zone_for_eic` (German control areas → DE_LU /
+  DE_AT_LU by date; unregistered areas stay `None`); EEX country → zone for single-zone countries only.
+- Fail-safes: every record is validated alone (unknown codes, naive stamps, installed − available ≠ unavailable,
+  negative MW, empty periods → rejected and logged; two real cases in the 2026 Nord Pool history: −18 MW and −170 MW).
+- Bridge `to_umm_events`: one `UmmEvent` per unit (`document_mrid = source:messageId`, revision = version, series = unit
+  EIC, dismissed → A09 cancelled, active → A05 new/update, unplanned → A54), so `event_metrics.grid_shock_frame` and the
+  frozen `exposure_mapper` run unchanged.
+
+Pollers: Nord Pool on the publication axis - `[watermark − 10 min, now]` with `includeOutdated=true` (a version
+superseded between two polls is still captured with its own stamp), paging until a short page (overflow → failure,
+watermark kept), de-duplication by `source:id@version` (3 d), and for a message first seen at version > 1 a lookup of
+version 1 (≤ 25 per poll). Optional RSS channel (`--channel rss`): detects new production items, fetches each unseen
+version from the API. EEX: one `Update` watermark per country, per-(symbol, country) spacing ≥ 10 s. `run_primary_loop`
+stops a source whose credentials are rejected and keeps the others; failed writes stay buffered.
+
+Latency detector (`src/features/remit_latency_detector.py`, one row per TP message):
+1. Unit: TP generation unit = primary generation unit; else TP production unit = a primary *production-unit-level* entry.
+   A primary entry for a *sibling* generation unit never matches (Vuosaari B4/B5/B6 share one production unit).
+2. Window `[τ_TP − 30 d, τ_TP + 1 d]`, same business type (A54/A53) and status class.
+3. Content: `exact` = start and end within 60 s and the **available** or the unavailable MW profile equal (± max(1 MW,
+   0.5 %)) on every segment longer than 2 min - installed capacities differ between the registers (Combigolfe: TP
+   nominalP 425 MW vs. Nord Pool 444 MW, both 40 MW available); `start_peak`; `overlap` (never summarised).
+4. Version: latest primary version at the best level ≤ τ_TP + 1 d, then back through the uninterrupted run of identical
+   versions (a missing version stops the walk: `version_gap`) → the first stamp from which the content was public.
+5. **Δ_Latenz = TP `timestamp_published` − `publication_timestamp_primary`**; Δ_first = TP stamp − version 1 of the
+   matched message; Δ_fetched = TP `fetched_at` − primary `fetched_at` only when both were measured live. TP stamps before
+   2025-11-11 (batch re-stamps, §4o) are flagged and excluded from the summary.
+
+Integration: `primary_exposure_hypotheses` → victim / beneficiary hypotheses dated at the primary stamp (or arrival);
+`annotate_hypotheses_with_tp` adds the first TP stamp of the same outage and the lead over it. Real example: the
+Olkiluoto 3 trip of 2026-09-09 (1 600 MW) - Nord Pool v1 at 16:53:53 → FORTUM.HE direct victim (share 0.25, 400 MW); the
+TP backfill holds this outage only as revision 2 at 20:30:01 (lead 3.6 h; the TP's first revision is not served by the
+historical API).
+
+**First measurement (descriptive, no return contact; vintage 2026-10-01).** TP backfill (34 833 A54 messages, §4o) against
+the Nord Pool production history 2025-10-01 → 2026-10-01 (19 932 versions of 8 015 messages; 2 rejected: negative MW versions, every version):
+
+| Subset (content `exact`, credible TP stamp) | n | p10 | p25 | **median** | p75 | p90 | TP first | > 1 min | > 15 min | Δ_first median |
+|---|---|---|---|---|---|---|---|---|---|---|
+| All TP revisions | 71 | 5.3 s | 12.8 s | **30.2 s** | 1.6 min | 5.9 min | 2.8 % | 29.6 % | 7.0 % | 42.5 min |
+| TP revision 1 only | 29 | 6.6 s | 18.8 s | **35.3 s** | 55.9 s | 6.2 min | 0 % | 20.7 % | 6.9 % | 44 s |
+| BE (Electrabel) | 32 | 11.0 s | 15.8 s | 23.1 s | 1.4 min | 5.8 min | 6.3 % | | | |
+| FI (PVO/TVO, Helen, Fortum, …) | 25 | 2.7 s | 6.6 s | 12.7 s | 4.3 min | 9.7 min | 0 % | | | |
+| FR (Electrabel CCGTs) | 14 | 33.7 s | 44.6 s | 49.6 s | 1.1 min | 1.7 min | 0 % | | | |
+
+Funnel: 34 833 TP messages → 897 on a unit that appears on Nord Pool (33 936 have none: IT, ES, PT, DE, AT, most FR) → 190
+with a content match (77 `exact`, 58 `start_peak`, 55 `overlap`; no match: 381 different content, 185 type/status - e.g.
+TP A54 vs. a planned IIP message, 141 no version in the window) → **71 `exact` with a credible TP stamp** (24 units; 46
+Electrabel, 25 Finnish publishers). Two TP-first cases (Flémalle −99 s, Zelzate −22 s). Tail: Saint-Ghislain (TP revision
+1 ≈ 30 days after the identical IIP version), Olkiluoto 2 (16 h), Olkiluoto 3 (3.6 h, see above). Exposure integration on
+the same history: 249 primary versions mapped (ENGI.PA direct victim 199 × in BE, FORTUM.HE direct victim 19 × in FI,
+RWE.DE indirect beneficiary 31 × in DE_LU); everything else is planned (11 996), a later version without a size change
+(4 930), or a unit outside the registry (2 613).
+
+Reading: for the content both platforms carry, the TP stamp trails the IIP by **seconds to a few minutes** (median
+30 s; p90 6 min), not by 12-57 min; the long tail comes from TP revisions that re-publish content the IIP showed hours or days
+earlier (latest-revision-only backfill) and from outages the TP shows days after the first IIP message (Vuosaari B6:
+Nord Pool 2026-09-17, TP 2026-09-20). Δ is a *stamp* difference: the TP `createdDateTime` is not proof of API visibility
+- the exploitable gap is Δ_fetched from the two live pollers (`bot-remit-primary` + `bot-remit-tp`). Coverage is FI, BE,
+FR (Nord Pool publishers only); DE/AT/IT/ES need EEX / GME / OMIE.
+
+Deviations from the mission text (decided before any data contact):
+1. EEX "RSS / JSON feeds": no public machine-readable EEX feed exists; the website endpoint is not used (403 for
+   non-browser clients). The official DataSource API is implemented and fails closed without a subscription.
+2. "DocumentType A80": IIP messages are not ENTSO-E documents; the bridge types generation units as A80, production
+   units as A77, unplanned as A54 - the same keys the TP layer and the mapper use.
+3. Nord Pool is polled through the REST API (structured, every version, sub-second stamps); the RSS feed is a second,
+   independent detection channel, not the data source.
+4. Integration reuses the frozen registry and mapper through `UmmEvent` - no second mapping logic, no new hypothesis.
+
+Tests: `tests/test_eex_direct_remit.py` (101; offline: real Nord Pool answers and RSS of 2026-10-01, real TP backfill
+messages, the documented EEX record; all fixtures SHA-256-pinned, `tests/fixtures/remit_primary/README.md`): frozen
+hashes and fail-closed dependency check, code tables, parser fields to the 100 ns stamp, production- vs. generation-unit
+level, dismissed → cancelled, zone rules incl. DE_AT_LU, 13 invalid-record cases, out-of-scope skipping, clock guard,
+RSS guards, EEX envelopes/formats (JSON ×4, XML ×2, CSV ×2) and invalid records, transport (repeated parameters, user agent,
+backoff, `Retry-After`, 401/403/404, pacing, EEX Basic auth from the environment, password redaction, rate limit),
+pollers (window, watermark, overlap, dedupe, paging, overflow, version-1 lookup and 404, RSS channel, EEX per-country
+watermarks), backfill window halving, JSONL round trip / truncation / corruption, run loop; detector on the real sample
+(7 TP messages → exact matches with hand-checked Δ), sibling-unit guard, no look-ahead (later versions never change a
+match), content levels, version-run walk, type/status/window/unit rules, TP-first / resolution / credibility / Δ_fetched,
+multiple messages; exposure integration (OL3 → FORTUM victim, Doel 4 production-unit message → ENGI), CLI, AST guards (no
+price imports, no broad `except`, credentials only via `os.getenv`). Mutation-checked: 38 targeted mutations (clock guard, code tables, capacity check, first publication, NEW/UPDATE, dismissed, production vs. generation unit, watermark on failure, includeOutdated, comma lists, overlap, version-1 lookup, Retry-After, 403 retry, redaction, EEX spacing / modification stamp / reported availability, DE/AT split, RSS type filter, backfill range filter, dedupe order, truncated line, sibling unit, lead window, status class, earliest message, version gap, run walk, Δ sign, credibility, live-only Δ_fetched, available-profile rule, short segments, uncovered segments, summary filter, outage-level annotation, end tolerance) - all 38 fail the suite (the first round left two survivors, backfill range filter and uncovered profile segments; each got a test). Full suite
+1183 passed (Python 3.12, pandas 3.0.6); `mypy --strict` clean on both modules.
+
+Open items:
+1. Start `bot-remit-primary` and `bot-remit-tp` (profile `remit`) on the server; back up `data/remit/primary/` and the TP
+   poller log. After ≥ 4 weeks: Δ_fetched distribution (the only exploitable latency) per zone.
+2. EEX DataSource subscription (or another legal EEX channel) for DE/AT: verify the envelope and the "Source" vocabulary on
+   the first answer → new client version (and spec hash).
+3. GME (IT) and OMIE (ES/PT) inside-information platforms - most trial-#6 events were Italian or Iberian.
+4. Only then a trial specification (N ≥ 8): e.g. victim/beneficiary basket from the Nord Pool Erstmeldung with sub-hourly
+   prices, forward test.
+
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
   Trials #1/#2 ran on the unaligned grid: every VER.VI pair mixed prices ~55 min apart and its
@@ -2270,6 +2432,11 @@ Open items (before any return contact):
   from its first day is the only sample; volumes are class priors (± 30 %), not cargo manifests; ship-to-ship transfers
   outside registered berths and FSRU send-out are invisible; berth coordinates of Gate jetty 3 and Dunkerque are unconfirmed
   by live tracks.
+- Primary REMIT sources (§4r): Nord Pool covers FI and Electrabel/Engie (BE, FR, NL, DE-TenneT) only; EEX needs a paid
+  DataSource subscription (envelope and fuel vocabulary unverified), GME (IT) and OMIE (ES/PT) are not connected - most
+  first disclosures of DE/AT/IT/ES generators are not captured; the backfill latency is a stamp difference (TP
+  `createdDateTime` vs. IIP `publicationDate`), not API visibility; the TP backfill holds only the latest revision of each
+  outage, so long Δ values can be re-publications of unchanged content.
 - OU half-life is measured in bars; since script v3 the holding cap converts it to wall-clock hours
   (H = 2.5 · t½_bars · mean h/bar). Trials #2/#3 used the bars value as hours (cap ≈ 0.7–1.4 t½).
 

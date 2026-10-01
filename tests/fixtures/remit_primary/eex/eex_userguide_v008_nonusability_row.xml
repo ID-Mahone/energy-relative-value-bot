@@ -1,0 +1,26 @@
+<Row>
+  <Field Name="Symbol">NonUsabilityGenerationPower</Field>
+  <Field Name="LineType">NUGL</Field>
+  <Field Name="Country">NL</Field>
+  <Field Name="CompanyID">Outsmart_Noordzeewind</Field>
+  <Field Name="ACERCode">A0012844D.NL</Field>
+  <Field Name="ProdConsID">E110645</Field>
+  <Field Name="Commodity">Power</Field>
+  <Field Name="Facility">Producer</Field>
+  <Field Name="UnitID">E110645-001</Field>
+  <Field Name="EIC">49W000000000118X</Field>
+  <Field Name="ControlArea">Tennet (NL)</Field>
+  <Field Name="Source">Wind Offshore</Field>
+  <Field Name="InstalledCapacity">108</Field>
+  <Field Name="Type">Planned</Field>
+  <Field Name="EventID">0000OSPRFL2022-05-05#5485_002</Field>
+  <Field Name="NUMStartDate">2022-05-05T00:00:00Z</Field>
+  <Field Name="NUMEndDate">2022-05-05T23:59:59Z</Field>
+  <Field Name="CapacitySeries">AvailableCapacity="18.0",NUMCapacity="42.0",IntervalStart="2022-05-05T00:00:00Z",IntervalEnd="2022-05-05T14:00:00Z"|AvailableCapacity="21.0",NUMCapacity="39.0",IntervalStart="2022-05-05T14:00:00Z",IntervalEnd="2022-05-05T23:59:59Z"</Field>
+  <Field Name="NonavailabilityReason">Outage</Field>
+  <Field Name="Remarks"/>
+  <Field Name="TimeStamp">2022-04-30T16:35:03Z</Field>
+  <Field Name="Status">Active</Field>
+  <Field Name="PublicationTimeStamp">2022-05-05T05:56:05Z</Field>
+  <Field Name="ModificationTimeStamp">2022-05-05T05:55:04Z</Field>
+</Row>

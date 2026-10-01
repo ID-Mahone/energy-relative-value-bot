@@ -39,6 +39,31 @@ services:
       - AISSTREAM_API_KEY=${AISSTREAM_API_KEY}
     command: python3 -m src.data.ais_ship_tracker --stream
 
+  bot-remit-primary:
+    build: .
+    container_name: energy_bot_remit_primary
+    profiles: ["remit"]
+    restart: unless-stopped
+    volumes:
+      - .:/app
+    environment:
+      - PYTHONUNBUFFERED=1
+      - EEX_DATASOURCE_USER=${EEX_DATASOURCE_USER:-}
+      - EEX_DATASOURCE_PASSWORD=${EEX_DATASOURCE_PASSWORD:-}
+    command: python3 -m src.data.eex_direct_remit_client --loop --interval 60 --source all
+
+  bot-remit-tp:
+    build: .
+    container_name: energy_bot_remit_tp
+    profiles: ["remit"]
+    restart: unless-stopped
+    volumes:
+      - .:/app
+    environment:
+      - PYTHONUNBUFFERED=1
+      - ENTSOE_API_KEY=${ENTSOE_API_KEY}
+    command: python3 -m src.data.remit_umm_scraper --loop --interval 120
+
   bot-research:
     build: .
     container_name: energy_bot_research
