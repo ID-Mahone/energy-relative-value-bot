@@ -64,6 +64,22 @@ services:
       - ENTSOE_API_KEY=${ENTSOE_API_KEY}
     command: python3 -m src.data.remit_umm_scraper --loop --interval 120
 
+  bot-signal-engine:
+    build: .
+    container_name: energy_bot_signal_engine
+    profiles: ["signals"]
+    restart: unless-stopped
+    volumes:
+      - .:/app
+    environment:
+      - PYTHONUNBUFFERED=1
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+      - WEBHOOK_URL=${WEBHOOK_URL:-}
+      - WEBHOOK_FORMAT=${WEBHOOK_FORMAT:-}
+    # alert / paper mode: follows data/remit/primary/*.jsonl (written by bot-remit-primary), no orders
+    command: python3 -m src.signals.event_engine --follow-remit --interval 5
+
   bot-research:
     build: .
     container_name: energy_bot_research

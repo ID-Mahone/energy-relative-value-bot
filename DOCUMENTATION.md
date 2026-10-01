@@ -3,9 +3,10 @@
 ## 1. Environment & Code Standards
 - **Python:** 3.12 (Docker `python:3.12-slim`), strict type hints, docstrings, no broad `except` blocks.
 - **Containers:** `bot-scheduler` (live engine), `bot-dashboard` (Streamlit), `bot-research` (profile `research`),
-  `bot-ais-recorder` (profile `ais`, §4q), `bot-remit-primary` / `bot-remit-tp` (profile `remit`, §4r).
+  `bot-ais-recorder` (profile `ais`, §4q), `bot-remit-primary` / `bot-remit-tp` (profile `remit`, §4r),
+  `bot-signal-engine` (profile `signals`, §4t).
 - **Secrets:** exclusively via environment (`ENTSOE_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `DISCORD_WEBHOOK_URL`,
-  `AGSI_API_KEY`, `AISSTREAM_API_KEY`, `EEX_DATASOURCE_USER`, `EEX_DATASOURCE_PASSWORD`).
+  `WEBHOOK_URL`, `AGSI_API_KEY`, `AISSTREAM_API_KEY`, `EEX_DATASOURCE_USER`, `EEX_DATASOURCE_PASSWORD`).
 
 ## 2. Module Map (single source of truth per concern)
 
@@ -33,6 +34,8 @@ src/
 │   ├── walk_forward_decay_stop.py # Purged WF: decay stop + smoothed spread guard
 │   ├── roll_spread_crosscheck.py / universe_scanner.py
 ├── risk/ (kill_switch, timing_guard) · monitoring/ (health, code_version) · notifications/ · cli/kill_cli.py
+├── notifications/alert_manager.py # MODULE 5: TradeSignal → Markdown cards (🚀 / 📉 / ⏸️ / ⚠️), Telegram MarkdownV2, Slack /
+│                                  # Teams / Discord webhooks, retries, secret redaction, structured-log fallback (§4t)
 ├── data/                          # DAILY research path (Phase D1)
 │   ├── daily_universe.py          # EUR sleeve (25, 3 groups) = DAILY_RESEARCH_UNIVERSE since #13; UK (3) / US (11) sleeves
 │   │                              # deactivated (DAILY_RESEARCH_UNIVERSE_11/_12 = runs 6/7), SLEEVES registry, quote units/FX
@@ -122,6 +125,8 @@ src/
 │                                  # identical version (unit, window, content levels), summary, exposure hypotheses at
 │                                  # the IIP stamp via the frozen mapper (§4r)
 ├── signals/zscore_engine.py       # Phase D3: daily z-score signals, β-neutral sizing, costs, t+1 fills
+├── signals/event_engine.py        # MODULE 5 (alert / paper only): REMIT fast path, AIS draught discrepancy, AGSI+ storage
+│                                  # regime → TradeSignal, STI + kill-switch gates, signal log, live REMIT follower (§4t)
 ├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
 ├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
 ├── backtest/holdout_trial.py      # #13: registered holdout trial path A1 (EUR anchor) - pre-flight, --confirm-trial, single use
@@ -130,11 +135,13 @@ src/
 ├── dashboard/components/          # COMMAND CENTER (display only, §4s): maritime_gis (pydeck 3D: 12 terminal geofence columns,
 │                                  # AIS carriers with COG/SOG vectors), draft_analytics (draught timeline + injection calculator
 │                                  # = detector rule), remit_ticker (unplanned outages, mapper badges, Δ_Latenz vs. TP),
-│                                  # storage_monitor (AGSI+ 5-year corridor, STI) - pure data functions + render_* per tab
+│                                  # storage_monitor (AGSI+ 5-year corridor, STI), signal_feed (module-5 signal log: KPIs,
+│                                  # confidence meter + bars, table, §4t) - pure data functions + render_* per tab
 └── legacy_fundamentals/           # QUARANTINE: 12 fundamental modules restored verbatim from main/stash (ENTSO-E load/
                                    # generation, veto oracle + EIC map, Open-Meteo archive, gas/CO2, stress index, T+1 DA);
                                    # provenance-checked, never imported by live/research code - audit: docs/FUNDAMENTAL_AUDIT.md
-app.py                             # Dashboard / command center: live ledger, terminal tabs (§4s), trial registry, CSS analytics
+app.py                             # Dashboard / command center: live ledger, terminal tabs (§4s), signal feed (§4t), trial
+                                   # registry, CSS analytics
 .streamlit/config.toml             # dark terminal theme (palette of src/dashboard/components/common.py)
 ```
 
@@ -2460,6 +2467,122 @@ Open items:
 3. The ticker's live latency is a stamp difference; Δ_fetched (both live pollers) is the exploitable gap - add it to the
    ticker once both pollers have run ≥ 4 weeks (§4r open item 1).
 
+### 4t. Module 5 - event-driven signal engine & alert matrix (branch `feature/signal-execution-engine`)
+**Status (2026-10-01): alert / paper mode only - specification frozen before any contact with prices or returns.** The
+engine turns REMIT outages, AIS draught anomalies and the AGSI+ storage regime into `TradeSignal`s, applies risk gates,
+writes `data/signals_log.json` and sends Telegram / Slack / Teams alerts. **Nothing is routed to a broker; no signal rule
+has been tested against returns; `data/dsr_trial_log.json` is unchanged** (AST guard in the tests). Specification
+`event-engine-v1-2026-10-01` (SHA-256 `13f33834…c2c575`, bound to the LNG terminal registry `b58817c7…416e98a`) is
+pinned in `FROZEN_SPEC_SHA256` and `tests/test_event_engine.py`; the engine refuses to start if the registry moved
+(fail-closed). The signal log *is* the record of a forward test: evaluating it against TTF / power prices is a new,
+separately registered trial (**N = 8** or later, paper §6.2) - before that, the confidence score is an uncalibrated,
+deterministic number, not a probability.
+
+```bash
+docker compose --profile remit --profile signals up -d bot-remit-primary bot-signal-engine   # live: Nord Pool → signals → alerts
+python3 -m src.signals.event_engine --follow-remit --no-alerts           # same, log only
+python3 -m src.signals.event_engine --replay data/remit/primary/backfill/<file>.jsonl   # dry run: what live would have emitted
+python3 -m src.signals.event_engine --sti                                 # STI fraction the gate uses (EU4, as-of now)
+python3 -m src.signals.event_engine --verify-spec                         # exit 5 if the freeze is broken
+python3 -m src.notifications.alert_manager --show-config                  # configured channels (redacted)
+python3 -m src.notifications.alert_manager --test                         # one labelled test card to every channel
+python3 -m pytest -q tests/test_event_engine.py tests/test_alert_manager.py tests/test_signal_feed.py
+```
+```python
+from src.signals.event_engine import EventEngine, SignalLog, publish, load_current_sti
+from src.notifications.alert_manager import AlertManager
+engine, sti = EventEngine(), load_current_sti()                       # STI as a fraction: −0.172 = −17.2 pp
+signal = engine.process_remit_event(primary_record_or_flat_dict, sti)  # BUY / NEUTRAL withdrawal / None
+signal = engine.process_ais_discrepancy("NL_GATE", -2.1, 300.0, current_sti=sti, vessel_ref=mmsi)
+publish([s for s in (signal,) if s], log=SignalLog(), sink=AlertManager())
+```
+
+`TradeSignal`: `timestamp` (decision time, ISO-8601 UTC `…Z`), `target_instrument` (registered: `TTF_PROMPT`, `NBP_PROMPT`,
+`DE/FR/NL/BE/AT_POWER_BASE`, `NORDIC_POWER_BASE`), `action` (`BUY` / `SELL` / `NEUTRAL`), `volume_mwh` (affected energy of
+the event - not an order size), `confidence_score` [0, 1], `trigger_source` (`REMIT_FASTPATH` / `AIS_DISCREPANCY` /
+`STORAGE_REGIME`), `reasoning`, `risk_gated`, plus `event_ref` and a derived `signal_id`. Every field is validated.
+
+| Path | Qualifies | Volume | Target / action | Confidence (uncalibrated) |
+|---|---|---|---|---|
+| REMIT fast path | active, unplanned, concurrent unavailable MW ≥ 500, IIP stamp ≤ 15 min old (> 5 min in the future → refused); one signal per message, a dismissed signalled message → NEUTRAL withdrawal | Σ MW × h over the announced window (= Capacity × Duration for a flat profile) | power plant (any fuel) → power base of its zone; gas supply asset → TTF (GB → NBP); unmapped zone → none · **BUY** | (0.5 + 0.5·min(1, (C − 500)/1 500)) × 0.5^(age/300 s) |
+| AIS discrepancy | ΔD at the berth < −1.5 m (0.1 m resolution) while the send-out nomination < 1 000 MWh/h; cooldown 6 h per terminal (+ vessel) | detector volume rule: min(1, \|ΔD\|/class range) × class capacity, IGU → MWh; prior class `modern` | NL/DE/BE/FR terminal → TTF, GB → NBP · **SELL** | fraction × (0.5 + 0.5·(1 − nomination/1 000)) |
+| Storage regime | gate state changes (deficit STI < −0.10 / normal / unknown) | 0 | TTF · **NEUTRAL** notice | 1 (measured), 0 if unknown |
+
+Risk gates (every BUY / SELL): **STI gate** - `SELL` and STI < −0.10 → `risk_gated`, confidence × 0.3 (−70 %); STI unknown
+(no AGSI+ table or older than the 4-day staleness limit) gates a SELL like a deficit (fail-closed); **kill switch**
+tripped → `risk_gated` (confidence unchanged). STI = AGSI+ `sti_pp` / 100 (EU4, strict as-of); an |STI| > 1 is refused as
+a unit error. With gas day 2026-09-28 (EU4 −17.2 pp) the gate would block every AIS SELL today.
+
+Operations: `bot-signal-engine` follows `data/remit/primary/primary_umm_{nordpool,eex}.jsonl` from their end (byte offset,
+partial lines buffered, rewrite → restart at 0), refreshes the STI hourly, emits a regime notice on change, restores
+its dedupe / cooldown / regime state from the signal log at start. Signal log: `{"schema_version": 1, "signals": […]}`,
+atomic rewrite (`os.replace`) under an exclusive `flock`; a corrupt file is renamed `…corrupt-<UTC>`, never overwritten
+(gitignored - **not reproducible, back it up**). `publish` writes the log first; a failed write never suppresses the
+alert. Processing a REMIT record takes well under a millisecond (test: 1 000 events < 1 s).
+
+Alert matrix (`src/notifications/alert_manager.py`): card = badge (🚀 BUY, 📉 SELL, ⏸️ NEUTRAL, ⚠️ RISK GATED), volume,
+confidence + text meter, trigger, UTC time, event, reasoning, "Paper-Modus · keine Order" footer. Telegram:
+`TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`, MarkdownV2 with every reserved character escaped (an unescaped `DE_POWER_BASE`
+opens an italic entity → HTTP 400), plain-text resend on a parse error. Webhook: `WEBHOOK_URL` (https only), payload by
+host - Slack `mrkdwn` blocks, Teams MessageCard (`*.webhook.office.com`), Teams Workflows Adaptive Card
+(`*.logic.azure.com`, `*.powerplatform.com`), Discord, generic `{"text"}`; `WEBHOOK_FORMAT` overrides. 3 attempts on
+connection errors / timeouts / 429 / 5xx (backoff 0.5 s · 2^k, `Retry-After` and Telegram `retry_after` up to 10 s), no
+retry on other 4xx. Token, webhook URL and its path are redacted from every logged text (a `requests` connection error
+prints the URL - with the bot token in it). No channel → one structured `TRADE_SIGNAL {json}` log record (written for
+every signal anyway). `dispatch` = synchronous, `dispatch_async` = channels concurrently via `asyncio.to_thread`.
+Keys only via `os.getenv`; docker compose passes them from `.env` (`.env.example` lists them).
+
+Dashboard: tab **⚡ Live Signal Feed** (`src/dashboard/components/signal_feed.py`) - window / trigger / action filters,
+gated toggle; KPI cards Total Signals, Aktiv BUY : SELL (+ ratio), Risk-Gated, Ø Konfidenz aktiv; bullet meter of the mean
+active confidence and one bar per signal (BUY blue / SELL orange / NEUTRAL grey = categorical slots of the dashboard
+palette, gated = hatched overlay, never colour alone); table newest first; the newest card exactly as sent. Only
+signals stamped ≤ now; refresh every 30 s.
+
+Deviations from the mission text (decided before any data contact):
+1. **"TTF_PROMPT bei Gas/LNG-Kraftwerken":** a gas-fired *power plant* outage removes power supply - first-order effect on
+   power; its effect on gas is second order and of ambiguous sign (less burn at the unit, more at the replacing marginal
+   gas units). Plants are routed to the power instrument of their zone; `TTF_PROMPT` is the target of gas *supply* outages
+   (production, LNG regas, pipeline, storage), where "supply loss is bullish" holds for gas.
+2. **"DE_POWER_BASE bei Strom":** the live REMIT feed is Nord Pool (FI, BE, FR, NL, DE-TenneT units of Electrabel); an FI
+   nuclear trip is not a German event, so the instrument follows the bidding zone (unmapped zones: no signal).
+3. **STI units:** AGSI+ stores `sti_pp` in percentage points; the mission's −0.10 is read as a fraction (−10 pp).
+4. **Gate scope:** as specified, the STI gate acts on SELL - REMIT signals are BUY by construction, so in practice it gates
+   AIS SELLs; unknown STI and a tripped kill switch gate as well (risk first).
+5. **Added:** staleness / clock guards, one-signal-per-message dedupe with NEUTRAL withdrawal, AIS cooldown, a NEUTRAL
+   regime notice as the only `STORAGE_REGIME` output (trial #7 found no directional storage edge), GB terminals → NBP.
+6. **"Execution":** no order routing - README: no strategy here has a validated edge.
+
+Tests: `tests/test_event_engine.py` (110: the three mission tests - 800 MW unplanned CCGT → 38 400 MWh BUY, AIS −2.1 m at
+300 MWh/h → SELL, SELL at STI −0.15 → gated with confidence × 0.3; frozen hash, fail-closed registry, spec validation, AST
+guards (no price imports, no trial log, no broad `except`, env-only secrets), signal validation and round trip, REMIT
+thresholds / staleness / clock skew / dedupe / withdrawal / zone and hub routing / malformed input / kill switch /
+concurrent peak, the real Olkiluoto 3 trip of 2026-09-09 (Nord Pool v1 → `NORDIC_POWER_BASE` BUY, 6 880 MWh; v2 ignored),
+small / planned / dismissed real messages, sub-second throughput, AIS thresholds after rounding / nomination / Q-Max
+clipping / NBP / cooldown / bad input, STI gate boundaries and fail-closed, pp unit guard, regime notices, AGSI+ as-of
+loader, signal log atomicity and quarantine, publish, restart state, JSONL follower, follow loop, replay timing),
+`tests/test_alert_manager.py` (35: config / redaction, format detection, badges, MarkdownV2 and Slack escaping, payload
+families, dispatch, structured fallback, 429 / 5xx / connection retries, no retry on 4xx, Telegram plain fallback, https
+guard, async, end-to-end with the engine), `tests/test_signal_feed.py` (6, incl. the tab in Streamlit's AppTest).
+Mutation-checked: 47 targeted mutations (≥ vs. > 500 MW, staleness / skew / planned / dedupe off, STI ≤, unknown STI not
+gated, no −70 %, gate on BUY, kill switch off, AIS ≤ 1.5 m, nomination >, unclipped fraction, interval edge order, GB hub,
+minutes instead of hours, freshness off, pp guard off, repeated withdrawal, cooldown ≤, partial-line buffer, rewrite
+detection, restart dedupe, replay basis, quarantine, no rounding, GWh as MWh, sum instead of concurrent peak, gas hub
+ignored, regime restore, regime change check, log skipped, feed look-ahead, window bound, gated counted active, hatch off,
+MarkdownV2 '.', no retries, Retry-After ignored, redaction off, no plain fallback, http allowed, gated badge, audit log off,
+Slack escaping, Retry-After cap, Slack host spoofing) - all 47 fail the suite. Full suite 1384 passed (Python 3.12,
+pandas 3.0.6, Streamlit 1.64, plotly 7.1); `mypy --strict` clean on the three modules. Headless Streamlit render of all
+tabs with a sample log: no exception.
+
+Open items:
+1. Register the forward test **before** looking at any price next to the log (trial N = 8: e.g. REMIT BUY → zone power
+   base / TTF drift over a fixed horizon, AIS SELL → TTF), with this frozen specification - no threshold may be tuned
+   on the outcome.
+2. AIS path is not wired live: it needs a terminal send-out nomination feed (GIE ALSI or ENTSOG nominations per
+   terminal, §4q open item 4) and the unloading state from the detector; until then it is callable, tested, but idle.
+3. Gas-supply REMIT (Gassco / GIE UMMs) is not polled - the `gas_supply` route is only reachable with a flat event.
+4. `src/notifications/alert_service.py` (pre-existing) logs `requests` exceptions unredacted - with the Telegram token in
+   the URL; route it through `alert_manager.redact` in a separate change.
+
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
   Trials #1/#2 ran on the unaligned grid: every VER.VI pair mixed prices ~55 min apart and its
@@ -2532,6 +2655,9 @@ Open items:
   first disclosures of DE/AT/IT/ES generators are not captured; the backfill latency is a stamp difference (TP
   `createdDateTime` vs. IIP `publicationDate`), not API visibility; the TP backfill holds only the latest revision of each
   outage, so long Δ values can be re-publications of unchanged content.
+- Signal engine (§4t): confidence scores and thresholds (500 MW, 15 min, −1.5 m, 1 000 MWh/h, −0.10 STI) are set a
+  priori, not calibrated; volumes are event energies, not position sizes; the REMIT path sees only Nord Pool publishers
+  (EEX needs a subscription, GME / OMIE not connected); the AIS path has no live nomination feed yet.
 - OU half-life is measured in bars; since script v3 the holding cap converts it to wall-clock hours
   (H = 2.5 · t½_bars · mean h/bar). Trials #2/#3 used the bars value as hours (cap ≈ 0.7–1.4 t½).
 

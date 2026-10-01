@@ -83,3 +83,10 @@ data/fundamental/agsi/raw/
 # Alt-data module 3: AIS record log (src.data.ais_ship_tracker) + derived events / visit ledger (src.features.lng_supply_metrics).
 # NOT reproducible: aisstream.io keeps no history - the record log is the only copy of the live stream, back it up.
 data/ais/
+
+# Module 5 signal engine (src.signals.event_engine): signal log + its lock, quarantined corrupt copies, atomic-write
+# temp files. NOT reproducible from the alerts - the log is the forward-test record of every emitted signal, back it up.
+data/signals_log.json
+data/signals_log.json.lock
+data/signals_log.json.corrupt-*
+data/.signals_log.json.*.tmp
