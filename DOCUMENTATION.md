@@ -4,7 +4,7 @@
 - **Python:** 3.12 (Docker `python:3.12-slim`), strict type hints, docstrings, no broad `except` blocks.
 - **Containers:** `bot-scheduler` (live engine), `bot-dashboard` (Streamlit), `bot-research` (profile `research`),
   `bot-ais-recorder` (profile `ais`, §4q), `bot-remit-primary` / `bot-remit-tp` (profile `remit`, §4r),
-  `bot-signal-engine` (profile `signals`, §4t).
+  `bot-signal-engine` / `bot-signal-ais` (profile `signals`, §4t, §4u).
 - **Secrets:** exclusively via environment (`ENTSOE_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `DISCORD_WEBHOOK_URL`,
   `WEBHOOK_URL`, `AGSI_API_KEY`, `AISSTREAM_API_KEY`, `EEX_DATASOURCE_USER`, `EEX_DATASOURCE_PASSWORD`).
 
@@ -80,9 +80,12 @@ src/
 │   │                              # classes by LOA, IGU conversion, frozen hash (§4q)
 │   ├── ais_ship_tracker.py        # ALT-DATA 3: aisstream.io WebSocket (AISSTREAM_API_KEY; approach + 72 h follow-up stream)
 │   │                              # + NMEA AIVDM decoder (types 1/2/3/5, tag blocks), recording filter, JSONL day log (§4q)
-│   └── eex_direct_remit_client.py # ALT-DATA 4: direct primary REMIT UMM - Nord Pool REST (every version, publicationDate,
-│                                  # 100 ns) + RSS, EEX DataSource getEvent (paid, Basic auth from env, fail-closed),
-│                                  # PrimaryUmmMessage, pollers, backfill, JSONL log, bridge → UmmEvent (§4r)
+│   ├── eex_direct_remit_client.py # ALT-DATA 4: direct primary REMIT UMM - Nord Pool REST (every version, publicationDate,
+│   │                              # 100 ns) + RSS, EEX DataSource getEvent (paid, Basic auth from env, fail-closed),
+│   │                              # PrimaryUmmMessage, pollers, backfill, JSONL log, bridge → UmmEvent (§4r)
+│   └── entsog_client.py           # MODULE 5: ENTSOG Transparency Platform (free, no key) - hourly Renomination > Nomination
+│                                  # at the grid entry of 6 LNG terminals (frozen point registry), max send-out of the next
+│                                  # 6 h in MWh/h, every leg × every hour or fail-closed, retries, raw snapshots (§4u)
 ├── analysis/cost_model.py         # purchase taxes (ES/IT/FR FTT, UK SDRT), settlement-date/ticker exact -
 │                                  # stage 6 AND engines (#11; IT/FR since #14 = final cost lock before the holdout)
 ├── analysis/daily_scanner.py      # 7-stage pair scanner on log prices (Phase D2, dev window only, frozen spec v3.1,
@@ -126,7 +129,8 @@ src/
 │                                  # the IIP stamp via the frozen mapper (§4r)
 ├── signals/zscore_engine.py       # Phase D3: daily z-score signals, β-neutral sizing, costs, t+1 fills
 ├── signals/event_engine.py        # MODULE 5 (alert / paper only): REMIT fast path, AIS draught discrepancy, AGSI+ storage
-│                                  # regime → TradeSignal, STI + kill-switch gates, signal log, live REMIT follower (§4t)
+│                                  # regime → TradeSignal, STI + kill-switch gates, signal log, live REMIT follower (§4t);
+│                                  # v2: AIS discrepancy scan = AIS record log × ENTSOG nominations, live AIS follower (§4u)
 ├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
 ├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
 ├── backtest/holdout_trial.py      # #13: registered holdout trial path A1 (EUR anchor) - pre-flight, --confirm-trial, single use
@@ -2474,7 +2478,8 @@ writes `data/signals_log.json` and sends Telegram / Slack / Teams alerts. **Noth
 has been tested against returns; `data/dsr_trial_log.json` is unchanged** (AST guard in the tests). Specification
 `event-engine-v1-2026-10-01` (SHA-256 `13f33834…c2c575`, bound to the LNG terminal registry `b58817c7…416e98a`) is
 pinned in `FROZEN_SPEC_SHA256` and `tests/test_event_engine.py`; the engine refuses to start if the registry moved
-(fail-closed). The signal log *is* the record of a forward test: evaluating it against TTF / power prices is a new,
+(fail-closed). Superseded 2026-10-02 by `event-engine-v2-2026-10-02` (§4u: + AIS discrepancy scan with ENTSOG
+nominations) - every v1 rule is unchanged, the v1 hash is re-derived from the v2 payload in the tests. The signal log *is* the record of a forward test: evaluating it against TTF / power prices is a new,
 separately registered trial (**N = 8** or later, paper §6.2) - before that, the confidence score is an uncalibrated,
 deterministic number, not a probability.
 
@@ -2577,11 +2582,153 @@ Open items:
 1. Register the forward test **before** looking at any price next to the log (trial N = 8: e.g. REMIT BUY → zone power
    base / TTF drift over a fixed horizon, AIS SELL → TTF), with this frozen specification - no threshold may be tuned
    on the outcome.
-2. AIS path is not wired live: it needs a terminal send-out nomination feed (GIE ALSI or ENTSOG nominations per
-   terminal, §4q open item 4) and the unloading state from the detector; until then it is callable, tested, but idle.
+2. ~~AIS path is not wired live~~ - wired 2026-10-02 (§4u): ENTSOG send-out nominations per terminal + the detector's
+   berth visits (`run_ais_discrepancy_scan`, `bot-signal-ais`); specification `event-engine-v2-2026-10-02` (all v1
+   rules unchanged). Read §4u before registering the AIS part of the forward test: at today's send-out levels the
+   frozen 1 000 MWh/h threshold is almost never crossed.
 3. Gas-supply REMIT (Gassco / GIE UMMs) is not polled - the `gas_supply` route is only reachable with a flat event.
 4. `src/notifications/alert_service.py` (pre-existing) logs `requests` exceptions unredacted - with the Telegram token in
    the URL; route it through `alert_manager.redact` in a separate change.
+
+### 4u. Module 5 - AIS discrepancy trigger: ENTSOG terminal nominations (branch `feature/signal-execution-engine`)
+**Status (2026-10-02): alert / paper mode, wired live - specification frozen before any contact with prices or
+returns.** The AIS path of §4t now runs on real inputs: the AIS record log (§4q) gives the draught drop at the berth,
+the ENTSOG Transparency Platform gives the terminal's official (re)nominated send-out, and `EventEngine` emits a SELL
+when the drop is visible on AIS but not yet in the nominations. **Nothing is routed to a broker; no rule has been tested
+against returns; `data/dsr_trial_log.json` is unchanged** (AST guards in the tests). Specifications:
+`entsog-lng-sendout-v1-2026-10-02` (SHA-256 `bc6cccfc…3ee7517`: point registry + send-out rule) and
+`event-engine-v2-2026-10-02` (`1d5b5ff1…755794ae`), which embeds the ENTSOG hash, the AIS detector hash
+`ais-lng-v1-2026-10-01` (`fd271b02…a72651f`) and the terminal registry hash; the engine refuses to start if any of the
+three moved. v2 = v1 + scan constants: `v1_projection_sha256()` re-derives the v1 hash `13f33834…c2c575` from the v2
+payload (tested), so every REMIT / AIS / storage rule is unchanged and v1 and v2 records of the signal log
+(`engine_spec`) are comparable.
+
+```bash
+docker compose --profile ais --profile signals up -d bot-ais-recorder bot-signal-ais   # live: AIS × ENTSOG → signals → alerts
+python3 -m src.signals.event_engine --follow-ais --no-alerts             # same, log only
+python3 -m src.signals.event_engine --scan-ais                            # dry run: one scan, prints signals + skip reasons
+python3 -m src.data.entsog_client --all                                   # nominated send-out of every mapped terminal
+python3 -m src.data.entsog_client --terminal NL_GATE --snapshot           # one terminal, raw answer → snapshots/
+python3 -m src.data.entsog_client --verify-spec                           # exit 5 if the freeze is broken
+python3 -m pytest -q tests/test_entsog_client.py tests/test_event_engine.py
+```
+```python
+from src.data.entsog_client import EntsogClient
+from src.signals.event_engine import EventEngine, read_ais_window, publish, SignalLog
+EntsogClient().get_latest_terminal_sendout("NL_GATE")         # MWh/h, max of the next 6 h (raises if unknown)
+engine = EventEngine(nominations=EntsogClient())
+signals = engine.run_ais_discrepancy_scan(ais_record_dicts, current_sti=sti)   # → SELL TradeSignals; engine.last_scan
+```
+
+ENTSOG client (`src/data/entsog_client.py`): `GET https://transparency.entsog.eu/api/v1/operationalData` (free, no key),
+one request per terminal with every grid-entry leg (`pointDirection` = `<operatorKey><pointKey><direction>`),
+`indicator=Renomination,Nomination`, `periodType=hour`, `from`/`to` = gas days (06:00 Europe/Brussels, `to` exclusive),
+`limit=-1`; values in kWh/h per hourly delivery period, `lastUpdateDateTime` = publication stamp. "No data" is HTTP 404
+`{"message":"No result found"}` → empty, not a transport error. Retries on timeouts, connection errors, 429 and 5xx
+(back-off 2 s · 2^k, 4 attempts), none on other 4xx; answers are cached 300 s per leg set (the AIS loop scans every
+5 min); every raw answer used is appended to `data/fundamental/entsog/snapshots/<UTC day>.jsonl` (gitignored - the API
+keeps no vintage, **back it up** with the signal log).
+
+Point registry (verified 2026-10-02 against `/api/v1/connectionpoints`, `/api/v1/operatorpointdirections` and live hourly
+answers; real answers pinned in `tests/fixtures/entsog/`):
+
+| Terminal (registry id) | ENTSOG leg(s): operator · point · entry | Hourly forward data 2026-10-02 | Level (renom., gas day 10-02) |
+|---|---|---|---|
+| Gate (`NL_GATE`) | GTS · LNG-00027 Gate Terminal (I) | Renomination only (D-1 ≈ 20:20 CEST) | 24 520 MWh/h |
+| EemsEnergyTerminal (`NL_EET`) | GTS · LNG-00068 Eems Energy Terminal | Renomination only | 10 831 MWh/h |
+| Wilhelmshaven 1 + 2 (`DE_WHV1`, `DE_WHV2`) | OGE · LNG-00083 Wilhelmshaven, LNG-Zone (one point; LNG-00066 / -00080 → 404) | Nomination + Renomination | 9 850 MWh/h (zone) |
+| Dunkerque LNG (`FR_DKK`) | Fluxys Belgium · ITP-00519 Dunkerque DKB (BE) **+** NaTran · LNG-00003 Dunkerque LNG / PEG North | Fluxys hourly; **NaTran daily, gas day D on D+1** | Fluxys leg 10 408 MWh/h; total unknown |
+| Montoir (`FR_MTX`) | NaTran · LNG-00024 Montoir de Bretagne | **NaTran daily, ex post** (hourly = physical flow `isNA`) | unknown |
+
+Dunkerque's send-out is the sum of both legs: NaTran's daily physical flow of gas day 2026-09-30 (524 GWh) ≈ NaTran
+nomination (276 GWh, French share) + Fluxys DKB (≈ 242 GWh, Belgian share in transit to Alveringem).
+
+Send-out rule (frozen): horizon = every hourly period overlapping [τ, τ + 6 h) (7 periods off the full hour, the running
+one included); per period and leg the latest valid value, `Renomination` before `Nomination`; terminal value = Σ legs;
+**every leg must cover every period** - otherwise `EntsogCoverageError` (an unpublished nomination is unknown, never
+zero); `get_latest_terminal_sendout` = **maximum** over the horizon (the engine tests "still below", so one nominated
+hour above the threshold means the injection is visible). Refused (`EntsogDataError`): a value published after
+τ + 5 min, a unit other than kWh/h, negative / non-finite values, an unregistered `tsoItemIdentifier`, a non-hourly
+period, two different values with the same stamp; `isNA` / empty = missing.
+
+AIS discrepancy scan (`EventEngine.run_ais_discrepancy_scan`, input = `AisRecord.to_record()` dicts or parsed records):
+1. records received after τ are dropped (strict causality, counted); malformed records are logged and skipped;
+2. the frozen detector (`detect_events(records, until=τ)`) gives the berth visits and the arrival draught D_arr - nothing
+   is re-estimated; vessel eligibility = the detector's (tanker 80-89, length ≥ 100 m, not an FSRU, dwell ≤ 10 days);
+3. candidate = a visit at the berth or ended ≤ 12 h before τ whose latest draught report after the arrival grace (and
+   before the vessel's next visit) gives ΔD = round(D_now − D_arr, 0.1 m) < −1.5 m, with the current run of
+   below-threshold reports starting ≤ 12 h before τ (heartbeats of an old drop do not refresh it; a report back above
+   the threshold resets it) - the same D_now-vs-D_arr reading as the dashboard calculator (`latest_visit_estimate`);
+4. nomination = `get_latest_terminal_sendout(terminal)` once per terminal and scan, only for candidates; unknown
+   (unmapped, coverage, transport, contract) → no signal, reason in `last_scan.nomination_errors`;
+5. decision = the v1 rule `process_ais_discrepancy(terminal, ΔD, nomination, vessel_ref=<mmsi>@<visit start>)`:
+   nomination < 1 000 MWh/h → **SELL** `TTF_PROMPT` (GB → `NBP_PROMPT`), volume / confidence / gates as in §4t,
+   reasoning prefixed **"Physical LNG influx ahead of ENTSOG nominations"** plus the ENTSOG profile (max, mean, indicator,
+   publication stamp); `event_ref` = `<terminal>:<mmsi>@<visit start>`; **one signal per berth visit** (the 12 h window
+   outlives the 6 h cooldown), restored from the signal log after a restart.
+
+`bot-signal-ais` (`--follow-ais`) reads the last 5 days of `data/ais/records/` every 300 s (72 h arrival-draught window +
+visit), refreshes the STI hourly (an unavailable or unit-broken STI → unknown → SELL gated), publishes through the same
+signal log (`flock`) and alert matrix as `bot-signal-engine`, and emits no storage-regime notices (those stay with the
+REMIT follower). A scan of 5 synthetic carriers against the live API (2026-10-02 11:31 UTC): Gate 24 520 and
+Wilhelmshaven 9 850 MWh/h → "Nominierung zeigt die Einspeisung bereits", Dunkerque / Montoir → `EntsogCoverageError`,
+Zeebrugge → unmapped; 0 signals, ≈ 11 s (3 requests).
+
+**Observation at the freeze (data contact with nominations only, no prices):** every mapped terminal with hourly data
+was sending out 10-25× the frozen 1 000 MWh/h threshold, and the threshold is unchanged (v1). Onshore terminals and
+FSRUs discharge a cargo into tank / FSRU storage while send-out follows the shippers' nominations, so a cargo arriving at
+a running terminal does not move the nomination at all: as specified, the trigger fires only at a terminal that is
+nearly idle (< 4-10 % of today's send-out) while a carrier discharges. Expect ≈ 0 AIS signals in normal operation.
+This is a property of the hypothesis, not a bug - it is recorded here so that nobody "fixes" the threshold after seeing
+returns. A rule that measures what the mission means ("discharge not yet reflected") - e.g. a nomination *step* vs. the
+trailing level, or GIE ALSI inventory vs. send-out - would be a new specification version, decided before any price is
+laid next to the signal log.
+
+Deviations from the mission text (decided before any data contact with prices):
+1. **Terminal list:** "Eemshaven" = `NL_EET`; Wilhelmshaven 1 and 2 have one ENTSOG point (zone send-out); Dunkerque
+   and Montoir are mapped but fail closed (NaTran publishes daily values the day after) - no French AIS signal until an
+   hourly forward source exists.
+2. **"physical flow / entry":** physical flow is published ex post (provisional, past hours only) - the forward test
+   uses the entry-direction `Renomination`, else `Nomination`; physical flow is not read.
+3. **"Einspeisemenge für die nächsten 6 Stunden":** a single number for six hours → the maximum (fail-closed for a
+   "below threshold" test) over the periods overlapping [τ, τ + 6 h), every leg and hour covered.
+4. **"Δ < −1.5 m innerhalb der letzten 12 Stunden":** ΔD against the visit's arrival draught (detector), the drop's
+   onset ≤ 12 h old; visits at the berth or ended ≤ 12 h ago (crews often update after sailing).
+5. **Added:** one signal per berth visit, restart restore, causality filter, detector eligibility, raw snapshots, the
+   §4t risk gates (with EU4 STI −17.2 pp on gas day 2026-09-28 every AIS SELL would be `risk_gated`), engine v2.
+
+Tests: `tests/test_entsog_client.py` (90, offline: the mission test - AIS draught drop −2.1 m at Gate + ENTSOG
+renomination 300 MWh/h → SELL `TTF_PROMPT` with the reasoning prefix, exact request parameters; nominated ramp inside /
+outside the horizon (max), unknown nomination never zero (404, short coverage, gap, `isNA`, 5xx, unit), unmapped
+terminal without request, nominations only for candidates, STI deficit / unknown / kill switch gates, threshold after
+rounding, 12 h onset boundary, heartbeats vs. correction, next-visit attribution, records after τ, departed carriers,
+ineligible vessels (ship type, size, FSRU), malformed records, one signal per visit past the cooldown, two carriers,
+restart, follow loop with day logs + signal log + sink, STI unit error in the loop, corrupt day log; horizon and gas-day
+windows, renomination priority, Dunkerque two-leg sum and fail-closed, Wilhelmshaven shared point + cache, 12 contract
+violations, clock skew, duplicates, foreign indicators, retries / back-off / no retry on 4xx / foreign 404, malformed
+answers, cache TTL, snapshots + write failure; the real answers of 2026-10-02 (Gate 24 519.718, Wilhelmshaven 9 850
+MWh/h, Dunkerque / Montoir fail closed); frozen hashes, registry, spec validation, engine fail-closed on a moved
+ENTSOG / detector hash; AST guards) and `tests/test_event_engine.py` (+1: v1 projection). Mutation-checked: 32 targeted
+mutations (max → mean, missing leg tolerated, nomination before renomination, kWh not converted, "No result" raised,
+future stamp accepted, 5 h horizon, running hour dropped, identifier unchecked, first duplicate kept, cache per terminal,
+retry on 4xx, `isNA` read, skew ignored, negative accepted; onset never reset, 12 h boundary exclusive, future records
+kept, repeated signals per visit, unknown nomination = 0, no reasoning prefix, restart forgets visits, eligibility
+ignored, old departures kept, STI error keeps the old STI, ENTSOG / detector / v1 checks off, ΔD unrounded, threshold
+inclusive, first report as D_now, next visit's report attributed) - all 32 fail the suite. Full suite 1475 passed
+(Python 3.12, pandas 3.0.6); `mypy --strict` clean on both modules.
+
+Open items:
+1. Back up `data/fundamental/entsog/snapshots/` together with `data/signals_log.json` and `data/ais/records/` - the three
+   together are the forward-test record of the AIS path.
+2. Before registering the forward test (N = 8, §4t open item 1): decide - without looking at prices - whether the AIS
+   part is registered as frozen here (likely ≈ 0 events) or replaced by a relative nomination rule (new version).
+3. French terminals: an hourly forward source outside ENTSOG (NaTran / Elengy / Dunkerque LNG own transparency pages,
+   terminal send-out programmes) would be a separate data layer and a new ENTSOG-spec version.
+4. Verified but not mapped (new version needed): Zeebrugge (Fluxys BE-TSO-0001 · LNG-00017 entry, renomination ≈ 1 560
+   MWh/h on 2026-10-02), Brunsbüttel (Gasunie Deutschland DE-TSO-0005 · LNG-00060, ≈ 1 500 MWh/h), Stade (LNG-00078: 404,
+   commissioning), Grain / Milford Haven (National Gas UK-TSO-0001: 404 for hourly nominations). The small FSRU terminals
+   run close to the 1 000 MWh/h level - the only places where the frozen rule could plausibly fire.
+5. GIE ALSI terminal inventory / send-out (D+1) as ground truth for the detector remains open (§4q item 4).
 
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
@@ -2657,7 +2804,12 @@ Open items:
   outage, so long Δ values can be re-publications of unchanged content.
 - Signal engine (§4t): confidence scores and thresholds (500 MW, 15 min, −1.5 m, 1 000 MWh/h, −0.10 STI) are set a
   priori, not calibrated; volumes are event energies, not position sizes; the REMIT path sees only Nord Pool publishers
-  (EEX needs a subscription, GME / OMIE not connected); the AIS path has no live nomination feed yet.
+  (EEX needs a subscription, GME / OMIE not connected).
+- ENTSOG nominations (§4u): the API serves the current (re)nomination only (vintage = the client's snapshots, from the
+  first live run); NaTran (Montoir, French leg of Dunkerque) publishes daily values ex post → those terminals fail
+  closed; Wilhelmshaven 1 / 2 share one zone point; Zeebrugge, Brunsbüttel, Stade and the GB terminals are not mapped;
+  terminal send-out follows shipper nominations out of tank / FSRU storage, not the arrival of a single cargo, so an
+  absolute send-out threshold measures "terminal idle", not "cargo not yet visible".
 - OU half-life is measured in bars; since script v3 the holding cap converts it to wall-clock hours
   (H = 2.5 · t½_bars · mean h/bar). Trials #2/#3 used the bars value as hours (cap ≈ 0.7–1.4 t½).
 

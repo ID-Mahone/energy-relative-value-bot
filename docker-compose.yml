@@ -80,6 +80,23 @@ services:
     # alert / paper mode: follows data/remit/primary/*.jsonl (written by bot-remit-primary), no orders
     command: python3 -m src.signals.event_engine --follow-remit --interval 5
 
+  bot-signal-ais:
+    build: .
+    container_name: energy_bot_signal_ais
+    profiles: ["signals"]
+    restart: unless-stopped
+    volumes:
+      - .:/app
+    environment:
+      - PYTHONUNBUFFERED=1
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+      - WEBHOOK_URL=${WEBHOOK_URL:-}
+      - WEBHOOK_FORMAT=${WEBHOOK_FORMAT:-}
+    # alert / paper mode: AIS record log (written by bot-ais-recorder) x ENTSOG send-out nominations (free API, no key)
+    # every 5 min; raw ENTSOG answers → data/fundamental/entsog/snapshots/, no orders
+    command: python3 -m src.signals.event_engine --follow-ais --ais-interval 300
+
   bot-research:
     build: .
     container_name: energy_bot_research

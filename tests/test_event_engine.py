@@ -101,10 +101,20 @@ def test_3_sell_signal_in_sti_deficit_is_risk_gated() -> None:
 # Freeze and guards
 # =====================================================================================================================
 def test_specification_is_frozen_and_pinned() -> None:
-    assert ee.SPEC.sha256() == ee.FROZEN_SPEC_SHA256 == "13f338344b99019cd9a971e807bf915a7026edaf52e81f5b9919f5c0c4c2c575"
+    assert ee.SPEC.sha256() == ee.FROZEN_SPEC_SHA256 == "1d5b5ff14583b1787e820fa2166474a6c252b1e01cd35ceea3c7f1ab755794ae"
+    assert ee.SPEC.version == "event-engine-v2-2026-10-02"
     assert ee.verify_spec() == []
     assert ee.SPEC.mode == "alert_paper_only"
     assert ee.main(["--verify-spec"]) == ee.EXIT_OK
+
+
+def test_v2_keeps_every_v1_rule_constant() -> None:
+    """v2 = v1 + AIS scan: dropping the v2 fields and restoring the v1 version string re-derives the v1 hash."""
+    assert ee.v1_projection_sha256() == ee.V1_SPEC_SHA256 == \
+        "13f338344b99019cd9a971e807bf915a7026edaf52e81f5b9919f5c0c4c2c575"
+    assert set(ee.V2_FIELDS) <= {f.name for f in dataclasses.fields(ee.SPEC)}
+    moved = dataclasses.replace(ee.SPEC, ais_nomination_threshold_mwh_h=1_500.0)
+    assert any("v1-Regeln" in p for p in ee.verify_spec(moved))
 
 
 def test_changed_terminal_registry_fails_closed() -> None:

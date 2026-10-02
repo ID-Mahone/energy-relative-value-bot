@@ -60,6 +60,16 @@ STI; kill switch), logs them to `data/signals_log.json` and alerts via Telegram 
 log can be evaluated as a registered forward test (N ≥ 8) - until then the confidence is an uncalibrated score
 (`DOCUMENTATION.md` §4t).
 
+**Module 5 - AIS discrepancy trigger wired (2026-10-02, alert / paper mode, no return contact):**
+`src/data/entsog_client.py` reads the hourly ENTSOG (re)nominations at the grid entry of Gate, EemsEnergyTerminal,
+Wilhelmshaven (one zone point for both FSRUs), Dunkerque and Montoir (free API, frozen point registry,
+`entsog-lng-sendout-v1-2026-10-02`); `EventEngine.run_ais_discrepancy_scan` crosses every fresh draught drop > 1.5 m
+(≤ 12 h, frozen AIS detector) with the maximum nominated send-out of the next 6 h and emits a SELL `TTF_PROMPT` "Physical
+LNG influx ahead of ENTSOG nominations" below 1 000 MWh/h (`event-engine-v2-2026-10-02`, every v1 rule unchanged). Unknown
+nominations never read as zero: Montoir and Dunkerque fail closed (NaTran publishes daily values the day after). Measured
+at the freeze: the mapped terminals send out 9 850-24 520 MWh/h, 10-25× the threshold - the trigger as specified fires
+only at a nearly idle terminal (`DOCUMENTATION.md` §4u).
+
 **Command center (display only):** the Streamlit dashboard has four terminal tabs - a pydeck 3D map of the 12 LNG
 terminal geofences with AIS carriers (COG/SOG vectors), LNG draught analytics with an injection calculator (the detector's
 rule), a REMIT incident ticker (unplanned outages DE/FR/NL/BE/Nordics, exposure-mapper badges, Δ_Latenz vs. ENTSO-E) and
@@ -101,20 +111,22 @@ src/
 ├── data/                      # research data layers: daily equities, ENTSO-E prices (10 zones), commodities,
 │                              # futures, wind/solar imbalance, intraday 1h, ERA5 weather, benchmarks, REMIT, AGSI+,
 │                              # AIS LNG tracker + NW-Europe LNG terminal registry (alt-data module 3),
-│                              # direct primary REMIT client: Nord Pool UMM API/RSS, EEX DataSource (module 4)
+│                              # direct primary REMIT client: Nord Pool UMM API/RSS, EEX DataSource (module 4),
+│                              # ENTSOG LNG terminal send-out nominations (module 5 AIS trigger)
 ├── features/                  # pair signals, OU half-life, microstructure spreads, point-in-time feature store,
 │                              # LNG terminal supply injection events (AIS draught change at the berth),
 │                              # REMIT latency detector (TP stamp vs. primary IIP stamp, module 4)
 ├── analysis/                  # scanner, cost model (FTT), lead-lag, CSS/CDS, intraday impulse, futures, imbalance, ML
 ├── backtest/                  # inner walk-forward, holdout trial A1 (consumed)
 ├── research/                  # hourly walk-forward trials, DSR calculator + trial registry
-├── signals/                   # daily z-score engine (D3) + module 5 event engine (REMIT / AIS / storage → TradeSignal)
+├── signals/                   # daily z-score engine (D3) + module 5 event engine (REMIT / AIS / storage → TradeSignal,
+│                              # AIS discrepancy scan: AIS record log × ENTSOG nominations)
 ├── notifications/             # Telegram / webhook alerts; module 5 alert matrix (Markdown cards, Slack / Teams)
 ├── dashboard/components/      # command-center tabs: maritime GIS (pydeck), draught analytics, REMIT ticker, storage,
 │                              # live signal feed (module 5)
 └── legacy_fundamentals/       # quarantined legacy modules (never imported; see docs/FUNDAMENTAL_AUDIT.md)
 docs/                          # research paper, audit and generated study reports
-tests/                         # 1384 tests (synthetic data; study modules mutation-checked)
+tests/                         # 1475 tests (synthetic data; study modules mutation-checked)
 ```
 
 ## Quickstart
@@ -125,6 +137,7 @@ docker compose up -d --build bot-scheduler bot-dashboard     # live engine (aler
 docker compose --profile ais up -d --build bot-ais-recorder  # AIS LNG recorder (needs AISSTREAM_API_KEY, aisstream.io)
 docker compose --profile remit up -d --build bot-remit-primary bot-remit-tp  # primary REMIT (Nord Pool; EEX if keyed) + TP poller
 docker compose --profile remit --profile signals up -d bot-signal-engine     # module 5 signals → Telegram / WEBHOOK_URL (paper)
+docker compose --profile ais --profile signals up -d bot-signal-ais          # module 5 AIS × ENTSOG discrepancy scan (paper)
 docker compose --profile research run --rm bot-research python3 -m pytest -q
 docker compose --profile research run --rm bot-research python3 -m src.analysis.ml_alpha_engine   # example study
 ```

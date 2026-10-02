@@ -90,3 +90,7 @@ data/signals_log.json
 data/signals_log.json.lock
 data/signals_log.json.corrupt-*
 data/.signals_log.json.*.tmp
+
+# ENTSOG send-out nominations (src.data.entsog_client): raw answers used by the AIS discrepancy scan. NOT reproducible:
+# the API serves only the current (re)nomination - the snapshots are the vintage of what was known at decision time.
+data/fundamental/entsog/

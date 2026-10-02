@@ -6,6 +6,9 @@ to the alert channels (:mod:`src.notifications.alert_manager`) - it is never rou
 tested against prices or returns. The specification is frozen before any such contact (``SPEC``, SHA-256 pinned in
 ``FROZEN_SPEC_SHA256`` and in ``tests/test_event_engine.py``), so a forward test of the signal log can be registered as
 a trial (N ≥ 8, paper §6.2) without a threshold fitted to its outcome. ``data/dsr_trial_log.json`` is not touched.
+``event-engine-v2-2026-10-02`` = v1 (``event-engine-v1-2026-10-01``) + the AIS discrepancy scan with ENTSOG
+nominations; every v1 constant is unchanged (a test re-derives the v1 hash from the v2 payload), so v1 and v2 records
+of the signal log follow the same REMIT / AIS / storage rules.
 
 Rules (``EventEngineSpec``)
 --------------------------
@@ -32,6 +35,21 @@ AIS discrepancy - :meth:`EventEngine.process_ais_discrepancy`
       class draught range) × class capacity, IGU conversion → MWh; class prior ``modern`` if the vessel is unknown;
     * target ``TTF_PROMPT`` (NL / DE / BE / FR terminals), ``NBP_PROMPT`` (GB terminals); action ``SELL``;
     * confidence = fraction × (0.5 + 0.5 · (1 − nomination / 1 000)); cooldown 6 h per terminal (and vessel).
+AIS discrepancy scan - :meth:`EventEngine.run_ais_discrepancy_scan` (v2, DOCUMENTATION.md §4u)
+    * input: AIS records (``AisRecord.to_record()`` dicts of ``data/ais/records/*.jsonl`` or parsed records); only
+      records received up to the decision time are used. Berth visits, arrival draught D_arr and vessel eligibility
+      are those of the frozen detector (``src.features.lng_supply_metrics``, ``ais-lng-v1-2026-10-01``, hash pinned
+      here) - nothing is re-estimated; the live D_now-vs-D_arr reading is the one of the dashboard calculator
+      (``draft_analytics.latest_visit_estimate``);
+    * candidate: a visit at the berth, or ended ≤ 12 h ago, whose latest draught report (after the arrival grace) is
+      more than 1.5 m below D_arr - ΔD = round(D_now − D_arr, 0.1 m) < −1.5 m - and whose current run of below-threshold
+      reports started ≤ 12 h before the decision (a fresh drop; a report back above the threshold resets the run);
+    * nomination: ``get_latest_terminal_sendout`` (``src.data.entsog_client``) = maximum hourly (re)nominated send-out
+      of the terminal over the next 6 h in MWh/h; unmapped terminal, incomplete horizon or transport error → no signal
+      (an unknown nomination is never read as zero);
+    * decision: the v1 rule above with ``vessel_ref`` = the berth visit → SELL ``TTF_PROMPT`` (``NBP_PROMPT`` for GB)
+      when the nomination is < 1 000 MWh/h, reasoning prefixed "Physical LNG influx ahead of ENTSOG nominations"; one
+      signal per berth visit (restored from the signal log after a restart), risk gates as for every SELL.
 Storage regime - :meth:`EventEngine.process_storage_regime`
     * ``NEUTRAL`` notice on ``TTF_PROMPT`` whenever the gate state changes (deficit: STI < −0.10, normal, unknown).
       It informs; it never opens a position.
@@ -58,6 +76,8 @@ Usage::
     python3 -m src.signals.event_engine --follow-remit                  # live: primary REMIT log → signals → alerts
     python3 -m src.signals.event_engine --replay data/remit/primary/primary_umm_nordpool.jsonl   # dry run, prints only
     python3 -m src.signals.event_engine --sti                           # current EU4 STI (fraction) used by the gate
+    python3 -m src.signals.event_engine --scan-ais                      # dry run: AIS log × live ENTSOG, prints only
+    python3 -m src.signals.event_engine --follow-ais                    # live: AIS scan every 5 min → signals → alerts
     python3 -m src.signals.event_engine --verify-spec                   # exit 5 if the freeze is broken
 """
 
@@ -82,6 +102,15 @@ import pandas as pd
 
 from src.config import DATA_DIR
 from src.data.agsi_fetcher import AGGREGATE, AGSI_DIR, AgsiDataError, load_storage, storage_asof
+from src.data.ais_ship_tracker import (
+    RECORD_DIR,
+    AisLogError,
+    AisPosition,
+    AisRecord,
+    AisStatic,
+    read_record_file,
+    record_from_dict,
+)
 from src.data.eex_direct_remit_client import (
     CHANNEL_NORDPOOL_BACKFILL,
     MESSAGE_TYPE_PRODUCTION,
@@ -94,15 +123,31 @@ from src.data.eex_direct_remit_client import (
     PrimaryUmmMessage,
     default_primary_log,
 )
+from src.data.entsog_client import SNAPSHOT_DIR as ENTSOG_SNAPSHOT_DIR
+from src.data.entsog_client import SPEC as ENTSOG_SPEC
+from src.data.entsog_client import EntsogClient, EntsogError, SendoutProfile
 from src.data.lng_terminal_registry import (
     TERMINALS_BY_ID,
     VESSEL_CLASSES,
     VesselClass,
+    is_lng_candidate_ship_type,
     lng_m3_to_gwh,
     registry_sha256,
+    stationary_unit,
     vessel_class_for,
 )
 from src.data.remit_umm_scraper import PSR_TYPES
+from src.features.lng_supply_metrics import (
+    OUTCOME_NO_STATIC,
+    OUTCOME_SHIP_TYPE,
+    OUTCOME_SMALL,
+    OUTCOME_STATIONARY_DWELL,
+    OUTCOME_STATIONARY_UNIT,
+    BerthVisit,
+    LngSupplyError,
+    detect_events,
+)
+from src.features.lng_supply_metrics import SPEC as LNG_SPEC
 from src.risk.kill_switch import EmergencyKillSwitch
 
 logger = logging.getLogger(__name__)
@@ -142,6 +187,10 @@ REGIME_NORMAL: Final[str] = "normal"
 REGIME_UNKNOWN: Final[str] = "unknown"
 
 SIGNALS_LOG_PATH: Final[Path] = DATA_DIR / "signals_log.json"
+AIS_ENTSOG_REASONING: Final[str] = "Physical LNG influx ahead of ENTSOG nominations"
+NOMINATION_SOURCE_ENTSOG: Final[str] = "entsog"
+V1_SPEC_VERSION: Final[str] = "event-engine-v1-2026-10-01"
+V1_SPEC_SHA256: Final[str] = "13f338344b99019cd9a971e807bf915a7026edaf52e81f5b9919f5c0c4c2c575"
 SIGNAL_LOG_SCHEMA_VERSION: Final[int] = 1
 EXIT_OK: Final[int] = 0
 EXIT_SPEC: Final[int] = 5
@@ -174,7 +223,7 @@ class EngineSpecError(RuntimeError):
 class EventEngineSpec:
     """Every threshold, mapping and score constant of the engine - hashed and pinned before any return contact."""
 
-    version: str = "event-engine-v1-2026-10-01"
+    version: str = "event-engine-v2-2026-10-02"
     mode: str = "alert_paper_only"
     # REMIT fast path
     remit_min_unavailable_mw: float = 500.0
@@ -204,6 +253,14 @@ class EventEngineSpec:
     sti_unknown_gates: bool = True
     sti_zone: str = AGGREGATE
     kill_switch_gates: bool = True
+    # AIS discrepancy scan (v2): AIS record log × ENTSOG send-out nominations
+    ais_scan_drop_window_s: float = 43_200.0
+    ais_scan_record_window_s: float = 432_000.0
+    ais_scan_one_signal_per_visit: bool = True
+    ais_scan_seen_capacity: int = 10_000
+    ais_detector_spec_sha256: str = "fd271b023ed2ad455fd555b8ce4821d7dae81bd5cc2f8eb978cb43d88a72651f"
+    nomination_source: str = NOMINATION_SOURCE_ENTSOG
+    entsog_spec_sha256: str = "bc6cccfce3515be8c6f32cc669bd14c939c4b91deaa56c1cdfa51f3a33ee7517"
 
     def __post_init__(self) -> None:
         if not 0 < self.remit_min_unavailable_mw < self.remit_full_confidence_mw:
@@ -226,6 +283,12 @@ class EventEngineSpec:
         zones = [zone for zone, _ in self.power_instruments]
         if len(zones) != len(set(zones)):
             raise ValueError("power_instruments: Zone doppelt.")
+        if not 0 < self.ais_scan_drop_window_s <= self.ais_scan_record_window_s:
+            raise ValueError("AIS-Scan: 0 < Drop-Fenster ≤ Record-Fenster verlangt.")
+        if self.ais_scan_seen_capacity < 1:
+            raise ValueError("ais_scan_seen_capacity muss ≥ 1 sein.")
+        if self.nomination_source != NOMINATION_SOURCE_ENTSOG:
+            raise ValueError(f"Nominierungsquelle {self.nomination_source!r} nicht registriert (nur 'entsog').")
 
     def sha256(self) -> str:
         """Hash of the canonical JSON of the specification."""
@@ -233,15 +296,25 @@ class EventEngineSpec:
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     def check_dependencies(self) -> None:
-        """Fail closed if the LNG terminal registry (terminal ids, countries, vessel classes) moved.
+        """Fail closed if a frozen dependency moved: the LNG terminal registry (terminal ids, countries, vessel classes),
+        the AIS unloading detector (berth visits, arrival draught, eligibility) or the ENTSOG point registry / send-out
+        rule.
 
         Raises:
-            EngineSpecError: registry hash differs from the one this specification was frozen with.
+            EngineSpecError: a dependency hash differs from the one this specification was frozen with.
         """
         current = registry_sha256()
         if current != self.terminal_registry_sha256:
             raise EngineSpecError(f"LNG-Terminalregister {current[:12]}… ≠ eingefroren "
                                   f"{self.terminal_registry_sha256[:12]}… - neue Engine-Version nötig.")
+        detector = LNG_SPEC.sha256()
+        if detector != self.ais_detector_spec_sha256:
+            raise EngineSpecError(f"AIS-Löschdetektor {detector[:12]}… ≠ eingefroren "
+                                  f"{self.ais_detector_spec_sha256[:12]}… - neue Engine-Version nötig.")
+        entsog = ENTSOG_SPEC.sha256()
+        if entsog != self.entsog_spec_sha256:
+            raise EngineSpecError(f"ENTSOG-Punktregister {entsog[:12]}… ≠ eingefroren "
+                                  f"{self.entsog_spec_sha256[:12]}… - neue Engine-Version nötig.")
 
     def power_instrument(self, zone: str | None) -> str | None:
         """Base-load power instrument of a bidding zone (None = not registered → no signal)."""
@@ -253,9 +326,21 @@ class EventEngineSpec:
 
 
 SPEC: Final[EventEngineSpec] = EventEngineSpec()
-FROZEN_SPEC_SHA256: Final[str] = "13f338344b99019cd9a971e807bf915a7026edaf52e81f5b9919f5c0c4c2c575"
+FROZEN_SPEC_SHA256: Final[str] = "1d5b5ff14583b1787e820fa2166474a6c252b1e01cd35ceea3c7f1ab755794ae"
+V2_FIELDS: Final[tuple[str, ...]] = (
+    "ais_scan_drop_window_s", "ais_scan_record_window_s", "ais_scan_one_signal_per_visit", "ais_scan_seen_capacity",
+    "ais_detector_spec_sha256", "nomination_source", "entsog_spec_sha256")
 INSTRUMENTS: Final[frozenset[str]] = frozenset(
     {instrument for _, instrument in SPEC.power_instruments} | {INSTRUMENT_TTF, INSTRUMENT_NBP})
+
+
+def v1_projection_sha256(spec: EventEngineSpec = SPEC) -> str:
+    """Hash of the v2 payload without the v2 fields and with the v1 version string - equals ``V1_SPEC_SHA256`` iff every
+    v1 rule constant is unchanged."""
+    payload = {k: v for k, v in asdict(spec).items() if k not in V2_FIELDS}
+    payload["version"] = V1_SPEC_VERSION
+    text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def verify_spec(spec: EventEngineSpec = SPEC) -> list[str]:
@@ -263,6 +348,8 @@ def verify_spec(spec: EventEngineSpec = SPEC) -> list[str]:
     problems: list[str] = []
     if spec.sha256() != FROZEN_SPEC_SHA256:
         problems.append(f"Spezifikation {spec.sha256()[:12]}… ≠ eingefroren {FROZEN_SPEC_SHA256[:12]}….")
+    if v1_projection_sha256(spec) != V1_SPEC_SHA256:
+        problems.append("v1-Regeln (REMIT / AIS / Speicher) weichen von event-engine-v1-2026-10-01 ab.")
     try:
         spec.check_dependencies()
     except EngineSpecError as exc:
@@ -565,6 +652,212 @@ def load_current_sti(now: pd.Timestamp | None = None, *, zone: str = SPEC.sti_zo
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+# AIS discrepancy scan (v2): fresh draught drops at berth visits
+# ---------------------------------------------------------------------------------------------------------------------
+class NominationSource(Protocol):
+    """Anything that returns a terminal's nominated send-out in MWh/h (the ENTSOG client) and raises
+    :class:`~src.data.entsog_client.EntsogError` when it is unknown - never 0.0 for "unknown"."""
+
+    def get_latest_terminal_sendout(self, terminal_code: str) -> float: ...
+
+
+_EXCLUDED_OUTCOMES: Final[frozenset[str]] = frozenset({
+    OUTCOME_STATIONARY_UNIT, OUTCOME_STATIONARY_DWELL, OUTCOME_SHIP_TYPE, OUTCOME_SMALL, OUTCOME_NO_STATIC})
+
+
+@dataclass(frozen=True, slots=True)
+class AisDropCandidate:
+    """A fresh draught drop beyond the threshold at a terminal berth visit (input of the nomination cross-check)."""
+
+    terminal_id: str
+    mmsi: int
+    ship_name: str | None
+    visit_start_utc: pd.Timestamp
+    visit_end_utc: pd.Timestamp | None
+    draft_arrived_m: float
+    draft_now_m: float
+    delta_m: float
+    drop_onset_utc: pd.Timestamp
+    latest_report_utc: pd.Timestamp
+    loa_m: float | None
+
+    @property
+    def visit_ref(self) -> str:
+        """Stable id of the berth visit (the detector's event-id stem): ``<mmsi>@<visit start UTC>``."""
+        return f"{self.mmsi}@{self.visit_start_utc.tz_convert('UTC').strftime('%Y%m%dT%H%M%SZ')}"
+
+    @property
+    def event_ref(self) -> str:
+        """``event_ref`` of the signal: ``<terminal>:<mmsi>@<visit start>``."""
+        return f"{self.terminal_id}:{self.visit_ref}"
+
+
+@dataclass(frozen=True, slots=True)
+class AisScanReport:
+    """What one scan saw (logs and monitoring of the 24/7 loop)."""
+
+    decision_utc: pd.Timestamp
+    records: int
+    rejected_records: int
+    future_records: int
+    visits_in_window: int
+    candidates: tuple[AisDropCandidate, ...]
+    signals: int
+    skipped: tuple[str, ...]
+    nomination_errors: tuple[str, ...]
+
+    def summary(self) -> str:
+        return (f"AIS-Scan {iso_utc(self.decision_utc)}: {self.records} Records ({self.rejected_records} verworfen, "
+                f"{self.future_records} nach der Entscheidungszeit), {self.visits_in_window} Liegeplatz-Besuch(e) im "
+                f"Fenster, {len(self.candidates)} Tiefgangs-Drop(s), {len(self.nomination_errors)} ohne bekannte "
+                f"Nominierung, {self.signals} Signal(e)")
+
+
+def parse_ais_records(ais_records: Iterable[Mapping[str, Any] | AisRecord], *,
+                      until: pd.Timestamp) -> tuple[list[AisRecord], int, int]:
+    """Validated records received ≤ ``until``, sorted by receipt, plus the counts of rejected and of future records.
+
+    A malformed record is logged and skipped (the 24/7 loop continues); a record received after ``until`` is dropped -
+    strict causality, a replayed or late-sorted log never leaks the future into a decision.
+    """
+    records: list[AisRecord] = []
+    rejected = future = 0
+    for raw in ais_records:
+        if isinstance(raw, (AisPosition, AisStatic)):
+            record: AisRecord = raw
+        elif isinstance(raw, Mapping):
+            try:
+                record = record_from_dict(raw)
+            except AisLogError as exc:
+                rejected += 1
+                logger.error("❌ AIS-Record verworfen: %s", exc)
+                continue
+        else:
+            rejected += 1
+            logger.error("❌ AIS-Record verworfen: %s ist kein dict.", type(raw).__name__)
+            continue
+        if record.received_at_utc > until:
+            future += 1
+            continue
+        records.append(record)
+    records.sort(key=lambda r: r.received_at_utc)
+    return records, rejected, future
+
+
+def _ais_exclusion(visit: BerthVisit, static: AisStatic | None) -> str | None:
+    """Vessel eligibility of the frozen detector (``UnloadingDetector._exclusion``), also for a visit still open."""
+    if visit.outcome in _EXCLUDED_OUTCOMES:
+        return visit.outcome
+    if stationary_unit(mmsi=visit.mmsi, imo=static.imo if static else None,
+                       name=static.ship_name if static else None) is not None:
+        return OUTCOME_STATIONARY_UNIT
+    if visit.dwell_hours > 24.0 * LNG_SPEC.max_dwell_days:
+        return OUTCOME_STATIONARY_DWELL
+    if static is None:
+        return OUTCOME_NO_STATIC
+    if static.ship_type is None or not is_lng_candidate_ship_type(static.ship_type, LNG_SPEC.ship_type_filter):
+        return OUTCOME_SHIP_TYPE
+    if static.loa_m is not None and static.loa_m < LNG_SPEC.min_loa_m:
+        return OUTCOME_SMALL
+    return None
+
+
+def find_ais_drop_candidates(records: Sequence[AisRecord], *, now: pd.Timestamp,
+                             spec: EventEngineSpec = SPEC) -> tuple[list[AisDropCandidate], list[str], int]:
+    """Fresh draught drops at berth visits (module docstring, "AIS discrepancy scan"); pure.
+
+    ``records`` must be causal (received ≤ ``now``, see :func:`parse_ais_records`). Returns the candidates, one reason
+    per skipped visit and the number of visits in the window.
+
+    Raises:
+        EngineSpecError: the frozen detector refuses to run (registry or recorder hash moved).
+    """
+    try:
+        detection = detect_events(records, until=now)
+    except LngSupplyError as exc:
+        raise EngineSpecError(f"AIS-Löschdetektor verweigert: {exc}") from None
+    window_start = now - pd.Timedelta(seconds=spec.ais_scan_drop_window_s)
+    grace = pd.Timedelta(hours=LNG_SPEC.arrival_grace_hours)
+    resolution, threshold = spec.ais_draught_resolution_m, spec.ais_draft_drop_threshold_m
+    statics: dict[int, list[AisStatic]] = {}
+    for record in records:
+        if isinstance(record, AisStatic):
+            statics.setdefault(record.mmsi, []).append(record)
+    visits = sorted([*detection.visits, *detection.open_visits], key=lambda v: (v.mmsi, v.visit_start_utc))
+    starts: dict[int, list[pd.Timestamp]] = {}
+    for visit in visits:
+        starts.setdefault(visit.mmsi, []).append(visit.visit_start_utc)
+    candidates: list[AisDropCandidate] = []
+    skipped: list[str] = []
+    in_window = 0
+    for visit in visits:
+        if visit.visit_end_utc is not None and visit.visit_end_utc < window_start:
+            continue
+        in_window += 1
+        label = f"{visit.terminal_id}:{visit.mmsi}"
+        vessel = statics.get(visit.mmsi, [])
+        exclusion = _ais_exclusion(visit, vessel[-1] if vessel else None)
+        if exclusion is not None:
+            skipped.append(f"{label}: {exclusion}")
+            continue
+        if visit.draft_arrived_m is None:
+            skipped.append(f"{label}: kein Ankunftstiefgang")
+            continue
+        later = [t for t in starts[visit.mmsi] if t > visit.visit_start_utc]
+        boundary = min(later) if later else None
+        reports = [r for r in vessel if r.current_draft is not None
+                   and r.received_at_utc > visit.visit_start_utc + grace
+                   and (boundary is None or r.received_at_utc < boundary)]
+        if not reports:
+            skipped.append(f"{label}: kein Tiefgangs-Update nach der Ankunft")
+            continue
+        onset: pd.Timestamp | None = None
+        delta = 0.0
+        for report in reports:
+            assert report.current_draft is not None
+            delta = round(round((report.current_draft - visit.draft_arrived_m) / resolution) * resolution, 6)
+            if delta < -threshold - 1e-9:
+                onset = report.received_at_utc if onset is None else onset
+            else:
+                onset = None
+        if onset is None:
+            skipped.append(f"{label}: ΔD {delta:+.1f} m - kein Drop > {threshold:.1f} m")
+            continue
+        if onset < window_start:
+            skipped.append(f"{label}: Drop seit {iso_utc(onset)} - älter als "
+                           f"{spec.ais_scan_drop_window_s / 3600:.0f} h")
+            continue
+        last = reports[-1]
+        assert last.current_draft is not None
+        candidates.append(AisDropCandidate(
+            terminal_id=visit.terminal_id, mmsi=visit.mmsi, ship_name=last.ship_name or visit.ship_name,
+            visit_start_utc=visit.visit_start_utc, visit_end_utc=visit.visit_end_utc,
+            draft_arrived_m=visit.draft_arrived_m, draft_now_m=last.current_draft, delta_m=delta,
+            drop_onset_utc=onset, latest_report_utc=last.received_at_utc, loa_m=last.loa_m or visit.loa_m))
+    return candidates, skipped, in_window
+
+
+def read_ais_window(directory: Path = RECORD_DIR, *, now: pd.Timestamp, window: pd.Timedelta) -> list[AisRecord]:
+    """Records of the AIS day logs received in [now − window, now], sorted; a corrupt file is logged and skipped."""
+    start = now - window
+    records: list[AisRecord] = []
+    day = start.tz_convert("UTC").normalize()
+    while day <= now.tz_convert("UTC").normalize():
+        path = Path(directory) / f"{day.strftime('%Y-%m-%d')}.jsonl"
+        day = day + pd.Timedelta(days=1)
+        if not path.exists():
+            continue
+        try:
+            chunk = read_record_file(path)
+        except (AisLogError, OSError, UnicodeDecodeError) as exc:
+            logger.error("❌ AIS-Log %s nicht lesbar: %s - übersprungen.", path, exc)
+            continue
+        records.extend(r for r in chunk if start <= r.received_at_utc <= now)
+    records.sort(key=lambda r: r.received_at_utc)
+    return records
+
+
+# ---------------------------------------------------------------------------------------------------------------------
 # Engine
 # ---------------------------------------------------------------------------------------------------------------------
 def _fmt_mw(value: float) -> str:
@@ -586,20 +879,26 @@ class EventEngine:
         spec: frozen specification (default ``SPEC``).
         clock: decision clock (tz-aware UTC); injectable for replays and tests.
         kill_switch: returns True while the emergency kill switch is tripped (default: the flag file).
+        nominations: send-out nomination source of the AIS scan (default: an :class:`EntsogClient` on the same clock,
+            created at the first scan).
     """
 
     def __init__(self, *, spec: EventEngineSpec = SPEC, clock: Callable[[], pd.Timestamp] = utc_now,
-                 kill_switch: Callable[[], bool] = EmergencyKillSwitch.is_tripped) -> None:
+                 kill_switch: Callable[[], bool] = EmergencyKillSwitch.is_tripped,
+                 nominations: NominationSource | None = None) -> None:
         spec.check_dependencies()
         self.spec = spec
         self._clock = clock
         self._kill_switch = kill_switch
+        self._nominations = nominations
         self._remit_signalled: OrderedDict[str, str] = OrderedDict()   # event_key → instrument of the BUY
         self._ais_last: dict[str, pd.Timestamp] = {}
+        self._ais_signalled: OrderedDict[str, None] = OrderedDict()     # event_ref of every AIS signal (one per visit)
         self._regime: str | None = None
         self._last_sti: float | None = None
         self.last_decision: str = ""
         self.last_latency_ms: float = math.nan
+        self.last_scan: AisScanReport | None = None
 
     # -- state -----------------------------------------------------------------------------------------------------
     @property
@@ -623,6 +922,7 @@ class EventEngine:
                     self._remit_signalled.pop(ref, None)
             elif signal.trigger_source == TRIGGER_AIS:
                 self._ais_last[ref] = _utc(signal.timestamp, "timestamp")
+                self._remember_ais_visit(ref)
             elif signal.trigger_source == TRIGGER_STORAGE and ref.startswith("sti:"):
                 self._regime = ref.removeprefix("sti:")
 
@@ -632,8 +932,26 @@ class EventEngine:
         while len(self._remit_signalled) > self.spec.remit_seen_capacity:
             self._remit_signalled.popitem(last=False)
 
+    def _remember_ais_visit(self, ref: str) -> None:
+        self._ais_signalled[ref] = None
+        self._ais_signalled.move_to_end(ref)
+        while len(self._ais_signalled) > self.spec.ais_scan_seen_capacity:
+            self._ais_signalled.popitem(last=False)
+
     def _now(self) -> pd.Timestamp:
         return _utc(self._clock(), "clock")
+
+    def decision_time(self) -> pd.Timestamp:
+        """Current decision time of the engine clock (tz-aware UTC)."""
+        return self._now()
+
+    def set_sti(self, current_sti: float | None) -> None:
+        """Set the STI used by later gates without a regime notice (None = unknown → SELL gated, fail-closed).
+
+        Raises:
+            SignalInputError: |STI| > 1 (percentage points passed).
+        """
+        self._last_sti = check_sti(current_sti)
 
     def _skip(self, reason: str) -> None:
         self.last_decision = f"skip: {reason}"
@@ -764,7 +1082,8 @@ class EventEngine:
 
     def process_ais_discrepancy(self, terminal_code: str, draft_delta_m: float, nominated_sendout_mwh: float, *,
                                 current_sti: float | None = None, vessel_class: str | None = None,
-                                loa_m: float | None = None, vessel_ref: str | int | None = None) -> TradeSignal | None:
+                                loa_m: float | None = None, vessel_ref: str | int | None = None,
+                                entsog_note: str | None = None) -> TradeSignal | None:
         """Draught drop at the berth vs. a still-low official send-out nomination → SELL on the terminal's gas hub.
 
         Args:
@@ -773,7 +1092,9 @@ class EventEngine:
             nominated_sendout_mwh: current official send-out nomination of the terminal (MWh per hour).
             current_sti: STI fraction for the gate; None = the engine's last known STI (unknown if never set).
             vessel_class / loa_m: class name or length overall for the volume rule (else the registered prior).
-            vessel_ref: MMSI / IMO / name - the cooldown key together with the terminal.
+            vessel_ref: MMSI / IMO / name / berth visit - the cooldown key together with the terminal.
+            entsog_note: description of the ENTSOG nomination read by the scan; prefixes the reasoning with
+                ``AIS_ENTSOG_REASONING`` ("Physical LNG influx ahead of ENTSOG nominations").
 
         Raises:
             SignalInputError: unknown terminal or class, non-finite inputs, negative nomination, STI unit error.
@@ -781,13 +1102,14 @@ class EventEngine:
         started = time.perf_counter()
         try:
             return self._process_ais(terminal_code, draft_delta_m, nominated_sendout_mwh, current_sti=current_sti,
-                                     vessel_class=vessel_class, loa_m=loa_m, vessel_ref=vessel_ref)
+                                     vessel_class=vessel_class, loa_m=loa_m, vessel_ref=vessel_ref,
+                                     entsog_note=entsog_note)
         finally:
             self.last_latency_ms = (time.perf_counter() - started) * 1e3
 
     def _process_ais(self, terminal_code: str, draft_delta_m: float, nominated_sendout_mwh: float, *,
                      current_sti: float | None, vessel_class: str | None, loa_m: float | None,
-                     vessel_ref: str | int | None) -> TradeSignal | None:
+                     vessel_ref: str | int | None, entsog_note: str | None = None) -> TradeSignal | None:
         terminal = TERMINALS_BY_ID.get(terminal_code)
         if terminal is None:
             raise SignalInputError(f"Unbekanntes LNG-Terminal {terminal_code!r} ∉ {sorted(TERMINALS_BY_ID)}.")
@@ -824,6 +1146,8 @@ class EventEngine:
                      f"Datenlage → SELL {instrument}. Volumen {fraction:.0%} × {cls.nominal_capacity_m3:,.0f} m³ LNG "
                      f"(Klasse {cls.name}, {class_basis}) = {_fmt_mwh(volume_mwh)}. "
                      f"Konfidenz = Löschanteil {fraction:.2f} × (0.5 + 0.5 × Nominierungslücke {gap:.2f}).")
+        if entsog_note:
+            reasoning = f"{AIS_ENTSOG_REASONING} - {reasoning} Nominierung: {entsog_note}."
         signal = self._finalise(now=now, action=SELL, instrument=instrument, volume_mwh=volume_mwh,
                                 confidence=fraction * (0.5 + 0.5 * gap), trigger=TRIGGER_AIS, reasoning=reasoning,
                                 event_ref=key, sti=sti)
@@ -831,6 +1155,91 @@ class EventEngine:
         horizon = now - pd.Timedelta(seconds=self.spec.ais_cooldown_s)
         self._ais_last = {k: t for k, t in self._ais_last.items() if t >= horizon}
         return signal
+
+    # -- AIS discrepancy scan (v2) ------------------------------------------------------------------------------------
+    def _nomination_source(self) -> NominationSource:
+        if self._nominations is None:
+            self._nominations = EntsogClient(clock=self._clock)
+        return self._nominations
+
+    def _read_nomination(self, terminal_id: str) -> tuple[float, str] | str:
+        """(MWh/h, description) of the terminal's nominated send-out, or the reason it is unknown."""
+        source = self._nomination_source()
+        try:
+            value = source.get_latest_terminal_sendout(terminal_id)
+        except EntsogError as exc:
+            logger.warning("⚠️  %s: ENTSOG-Nominierung unbekannt (%s: %s) - kein AIS-Signal (fail-closed).",
+                           terminal_id, type(exc).__name__, exc)
+            return f"{type(exc).__name__}: {exc}"
+        profile = getattr(source, "last_profile", None)
+        if isinstance(profile, SendoutProfile) and profile.terminal_id == terminal_id:
+            return value, profile.describe()
+        return value, f"ENTSOG {terminal_id}: max {value:,.0f} MWh/h über die nächsten 6 h"
+
+    def run_ais_discrepancy_scan(self, ais_records: Iterable[Mapping[str, Any] | AisRecord], *,
+                                 current_sti: float | None = None) -> list[TradeSignal]:
+        """AIS record log × ENTSOG send-out nominations → SELL signals (module docstring, "AIS discrepancy scan").
+
+        Iterates over the LNG carriers at (or ≤ 12 h after) a terminal berth visit; for every fresh draught drop
+        ΔD < −1.5 m it reads ``get_latest_terminal_sendout(terminal)`` and applies :meth:`process_ais_discrepancy`
+        (nomination < 1 000 MWh/h → SELL TTF_PROMPT / NBP_PROMPT, reasoning "Physical LNG influx ahead of ENTSOG
+        nominations"). The nomination is read only for candidates, once per terminal and scan. ``last_scan`` reports
+        what was seen and skipped.
+
+        Args:
+            ais_records: ``AisRecord.to_record()`` dicts (the JSONL log) or parsed records; later than the decision
+                time → ignored.
+            current_sti: STI fraction for the gate; None = the engine's last known STI (unknown → gated).
+
+        Raises:
+            SignalInputError: STI unit error.
+            EngineSpecError: the frozen AIS detector refuses to run.
+        """
+        started = time.perf_counter()
+        try:
+            return self._run_ais_scan(ais_records, current_sti=current_sti)
+        finally:
+            self.last_latency_ms = (time.perf_counter() - started) * 1e3
+
+    def _run_ais_scan(self, ais_records: Iterable[Mapping[str, Any] | AisRecord], *,
+                      current_sti: float | None) -> list[TradeSignal]:
+        if current_sti is not None:
+            check_sti(current_sti)                              # unit error before any network call
+        now = self._now()
+        records, rejected, future = parse_ais_records(ais_records, until=now)
+        candidates, skipped, in_window = find_ais_drop_candidates(records, now=now, spec=self.spec)
+        signals: list[TradeSignal] = []
+        errors: list[str] = []
+        nominations: dict[str, tuple[float, str] | str] = {}
+        for candidate in sorted(candidates, key=lambda c: (c.drop_onset_utc, c.terminal_id, c.mmsi)):
+            ref = candidate.event_ref
+            if self.spec.ais_scan_one_signal_per_visit and ref in self._ais_signalled:
+                skipped.append(f"{ref}: Besuch bereits signalisiert")
+                continue
+            if candidate.terminal_id not in nominations:
+                nominations[candidate.terminal_id] = self._read_nomination(candidate.terminal_id)
+            known = nominations[candidate.terminal_id]
+            if isinstance(known, str):
+                errors.append(f"{ref}: {known}")
+                continue
+            nomination, note = known
+            try:
+                signal = self.process_ais_discrepancy(
+                    candidate.terminal_id, candidate.delta_m, nomination, current_sti=current_sti,
+                    loa_m=candidate.loa_m, vessel_ref=candidate.visit_ref, entsog_note=note)
+            except SignalInputError as exc:
+                errors.append(f"{ref}: {exc}")
+                logger.error("❌ AIS-Kandidat %s verworfen: %s", ref, exc)
+                continue
+            if signal is None:
+                skipped.append(f"{ref}: {self.last_decision.removeprefix('skip: ')}")
+                continue
+            self._remember_ais_visit(ref)
+            signals.append(signal)
+        self.last_scan = AisScanReport(now, len(records), rejected, future, in_window, tuple(candidates), len(signals),
+                                       tuple(skipped), tuple(errors))
+        logger.info("🛰️  %s", self.last_scan.summary())
+        return signals
 
     # -- storage regime ----------------------------------------------------------------------------------------------
     def regime_of(self, sti: float | None) -> str:
@@ -1057,6 +1466,42 @@ def run_remit_follow(paths: Sequence[Path], engine: EventEngine, *, log: SignalL
     return published
 
 
+def run_ais_follow(engine: EventEngine, *, record_dir: Path = RECORD_DIR, log: SignalLog | None,
+                   sink: SignalSink | None, interval_s: float = 300.0, sti_refresh_s: float = 3_600.0,
+                   sti_loader: Callable[[], float | None] = load_current_sti, max_cycles: int | None = None,
+                   sleeper: Callable[[float], None] = time.sleep) -> int:
+    """24/7 loop: AIS record log (last ``ais_scan_record_window_s``) → :meth:`EventEngine.run_ais_discrepancy_scan`
+    (ENTSOG nominations) → log → alerts. The STI is refreshed every ``sti_refresh_s``; an unavailable STI is set to
+    unknown (SELL gated). No storage-regime notices here - those come from the REMIT follower.
+
+    Returns the number of signals published (the loop ends only after ``max_cycles`` - tests - or an interrupt).
+    """
+    published = 0
+    next_sti = 0.0
+    cycle = 0
+    window = pd.Timedelta(seconds=engine.spec.ais_scan_record_window_s)
+    while max_cycles is None or cycle < max_cycles:
+        cycle += 1
+        if time.monotonic() >= next_sti:
+            try:
+                engine.set_sti(sti_loader())
+            except SignalInputError as exc:
+                logger.error("❌ STI verworfen: %s - SELL-Signale gesperrt.", exc)
+                engine.set_sti(None)
+            next_sti = time.monotonic() + sti_refresh_s
+        try:
+            records = read_ais_window(record_dir, now=engine.decision_time(), window=window)
+            signals = engine.run_ais_discrepancy_scan(records)
+        except (SignalInputError, EngineSpecError) as exc:
+            logger.error("❌ AIS-Scan fehlgeschlagen: %s - nächster Versuch in %.0f s.", exc, interval_s)
+            signals = []
+        if signals:
+            published += publish(signals, log=log, sink=sink)
+        if max_cycles is None or cycle < max_cycles:
+            sleeper(interval_s)
+    return published
+
+
 def replay_decision_time(record: Mapping[str, Any], *, poll_delay_s: float = 60.0) -> pd.Timestamp:
     """When the live loop would have decided a primary record: its measured arrival (``fetched_at_utc``) - except for
     backfill records, whose ``fetched_at_utc`` is the backfill run, not the arrival of the news: publication stamp +
@@ -1101,12 +1546,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     mode.add_argument("--follow-remit", action="store_true", help="live: primary REMIT log(s) → signals → alerts")
     mode.add_argument("--replay", type=Path, metavar="JSONL", help="dry run over a primary REMIT log (prints only)")
     mode.add_argument("--sti", action="store_true", help="print the current STI fraction used by the gate")
+    mode.add_argument("--scan-ais", action="store_true",
+                      help="dry run: one AIS discrepancy scan (AIS log × live ENTSOG), prints only")
+    mode.add_argument("--follow-ais", action="store_true",
+                      help="live: AIS discrepancy scan every --ais-interval s → signals → alerts")
     mode.add_argument("--verify-spec", action="store_true", help=f"exit {EXIT_SPEC} if the freeze is broken")
     parser.add_argument("--source", choices=[*SOURCES, "all"], default="all")
     parser.add_argument("--interval", type=float, default=5.0, help="poll interval in seconds (follow mode)")
     parser.add_argument("--from-start", action="store_true", help="follow mode: also read the existing log content")
     parser.add_argument("--no-alerts", action="store_true", help="follow mode: log only, no Telegram / webhook")
     parser.add_argument("--signals-log", type=Path, default=SIGNALS_LOG_PATH)
+    parser.add_argument("--ais-dir", type=Path, default=RECORD_DIR, help="AIS record log directory (AIS modes)")
+    parser.add_argument("--ais-interval", type=float, default=300.0, help="AIS scan interval in seconds")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -1138,11 +1589,34 @@ def main(argv: Sequence[str] | None = None) -> int:
     from src.notifications.alert_manager import AlertManager
 
     log = SignalLog(args.signals_log)
-    engine = EventEngine()
+    nominations = EntsogClient(snapshot_dir=None if args.scan_ais else ENTSOG_SNAPSHOT_DIR)
+    engine = EventEngine(nominations=nominations)
     try:
         engine.seed_from_signals(log.read())
     except SignalLogError as exc:
         logger.error("❌ Signal-Log nicht lesbar (%s) - Start ohne Dedupe-Zustand.", exc)
+    if args.scan_ais:
+        engine.set_sti(load_current_sti())
+        window = pd.Timedelta(seconds=SPEC.ais_scan_record_window_s)
+        scanned = engine.run_ais_discrepancy_scan(read_ais_window(args.ais_dir, now=engine.decision_time(),
+                                                                  window=window))
+        for signal in scanned:
+            print(json.dumps(signal.to_record(), ensure_ascii=False))
+        report = engine.last_scan
+        if report is not None:
+            for line in (*report.skipped, *report.nomination_errors):
+                print(f"# {line}", file=sys.stderr)
+            print(f"# {report.summary()} (Trockenlauf, nichts geschrieben/gesendet)", file=sys.stderr)
+        return EXIT_OK
+    if args.follow_ais:
+        logger.info("🛰️  AIS-Diskrepanz-Scan %s (%s) liest %s alle %.0f s, Nominierungen: ENTSOG %s",
+                    SPEC.version, SPEC.mode, args.ais_dir, args.ais_interval, ENTSOG_SPEC.version)
+        try:
+            run_ais_follow(engine, record_dir=args.ais_dir, log=log,
+                           sink=None if args.no_alerts else AlertManager(), interval_s=args.ais_interval)
+        except KeyboardInterrupt:
+            logger.info("AIS-Scan beendet.")
+        return EXIT_OK
     sources = SOURCES if args.source == "all" else (args.source,)
     paths = [default_primary_log(s) for s in sources]
     logger.info("⚡ Signal-Engine %s (%s) folgt %s", SPEC.version, SPEC.mode, ", ".join(str(p) for p in paths))
