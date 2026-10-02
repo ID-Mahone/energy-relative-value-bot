@@ -9,6 +9,12 @@ a trial (N ≥ 8, paper §6.2) without a threshold fitted to its outcome. ``data
 ``event-engine-v2-2026-10-02`` = v1 (``event-engine-v1-2026-10-01``) + the AIS discrepancy scan with ENTSOG
 nominations; every v1 constant is unchanged (a test re-derives the v1 hash from the v2 payload), so v1 and v2 records
 of the signal log follow the same REMIT / AIS / storage rules.
+``event-engine-v2.1-2026-10-02`` (**frozen target specification of trial N = 8**, DOCUMENTATION.md §4u) = v2 + the
+relative baseline delta of the AIS scan. The terminals run a continuous base-load send-out of 10 000-25 000 MWh/h, so the
+v2 level test "nomination < 1 000 MWh/h" fired only at an idle terminal; v2.1 asks instead whether the nomination of the
+next 6 h rose significantly above the trailing 24 h baseline. Every v1 and v2 constant is unchanged (tests re-derive both
+hashes from the v2.1 payload); :meth:`EventEngine.process_ais_discrepancy` without a baseline is the v1 level rule, which
+equals the delta rule at baseline 0 (the most conservative baseline).
 
 Rules (``EventEngineSpec``)
 --------------------------
@@ -34,8 +40,9 @@ AIS discrepancy - :meth:`EventEngine.process_ais_discrepancy`
     * volume = the detector's registered volume rule (``src.features.lng_supply_metrics``): fraction = min(1, |ΔD| /
       class draught range) × class capacity, IGU conversion → MWh; class prior ``modern`` if the vessel is unknown;
     * target ``TTF_PROMPT`` (NL / DE / BE / FR terminals), ``NBP_PROMPT`` (GB terminals); action ``SELL``;
-    * confidence = fraction × (0.5 + 0.5 · (1 − nomination / 1 000)); cooldown 6 h per terminal (and vessel).
-AIS discrepancy scan - :meth:`EventEngine.run_ais_discrepancy_scan` (v2, DOCUMENTATION.md §4u)
+    * confidence = fraction × (0.5 + 0.5 · (1 − nomination / 1 000)); cooldown 6 h per terminal (and vessel);
+    * with ``baseline_24h_mwh`` (the scan always passes it) the v2.1 relative rule below replaces the level test.
+AIS discrepancy scan - :meth:`EventEngine.run_ais_discrepancy_scan` (v2, decision v2.1, DOCUMENTATION.md §4u)
     * input: AIS records (``AisRecord.to_record()`` dicts of ``data/ais/records/*.jsonl`` or parsed records); only
       records received up to the decision time are used. Berth visits, arrival draught D_arr and vessel eligibility
       are those of the frozen detector (``src.features.lng_supply_metrics``, ``ais-lng-v1-2026-10-01``, hash pinned
@@ -44,12 +51,18 @@ AIS discrepancy scan - :meth:`EventEngine.run_ais_discrepancy_scan` (v2, DOCUMEN
     * candidate: a visit at the berth, or ended ≤ 12 h ago, whose latest draught report (after the arrival grace) is
       more than 1.5 m below D_arr - ΔD = round(D_now − D_arr, 0.1 m) < −1.5 m - and whose current run of below-threshold
       reports started ≤ 12 h before the decision (a fresh drop; a report back above the threshold resets the run);
-    * nomination: ``get_latest_terminal_sendout`` (``src.data.entsog_client``) = maximum hourly (re)nominated send-out
-      of the terminal over the next 6 h in MWh/h; unmapped terminal, incomplete horizon or transport error → no signal
-      (an unknown nomination is never read as zero);
-    * decision: the v1 rule above with ``vessel_ref`` = the berth visit → SELL ``TTF_PROMPT`` (``NBP_PROMPT`` for GB)
-      when the nomination is < 1 000 MWh/h, reasoning prefixed "Physical LNG influx ahead of ENTSOG nominations"; one
-      signal per berth visit (restored from the signal log after a restart), risk gates as for every SELL.
+    * nominations (v2.1, ``src.data.entsog_client``, one cached answer per terminal and scan): Nom_Next_6h =
+      ``get_latest_terminal_sendout`` = maximum hourly (re)nominated send-out over the next 6 h; Baseline_24h =
+      ``get_terminal_baseline_24h`` = mean over the 24 complete hourly periods before the running one (MWh/h).
+      Unmapped terminal, incomplete horizon or baseline window, transport or contract error → no signal (an unknown
+      nomination is never read as zero);
+    * decision (v2.1, relative baseline delta): Nom_Increase = Nom_Next_6h − Baseline_24h. **Stagnant** iff
+      Nom_Increase < 1 000 MWh/h **or** Nom_Next_6h ≤ 1.05 × Baseline_24h (effective allowance max(1 000 MWh/h,
+      5 % of the baseline)) → SELL ``TTF_PROMPT`` (``NBP_PROMPT`` for GB) with the reasoning "Physical LNG unloading
+      detected (-X.Xm draft) with stagnant ENTSOG nominations (+Y MWh/h vs 24h base)"; a significant increase = the
+      market anticipated the discharge → no signal. Confidence = fraction × (0.5 + 0.5 · gap), gap = clip(1 −
+      max(Nom_Increase, 0) / allowance, 0, 1). ``vessel_ref`` = the berth visit; volume, cooldown and risk gates as for
+      v1; one signal per berth visit (restored from the signal log after a restart).
 Storage regime - :meth:`EventEngine.process_storage_regime`
     * ``NEUTRAL`` notice on ``TTF_PROMPT`` whenever the gate state changes (deficit: STI < −0.10, normal, unknown).
       It informs; it never opens a position.
@@ -125,7 +138,8 @@ from src.data.eex_direct_remit_client import (
 )
 from src.data.entsog_client import SNAPSHOT_DIR as ENTSOG_SNAPSHOT_DIR
 from src.data.entsog_client import SPEC as ENTSOG_SPEC
-from src.data.entsog_client import EntsogClient, EntsogError, SendoutProfile
+from src.data.entsog_client import V1_SPEC_SHA256 as ENTSOG_V1_SPEC_SHA256
+from src.data.entsog_client import BaselineProfile, EntsogClient, EntsogError, SendoutProfile
 from src.data.lng_terminal_registry import (
     TERMINALS_BY_ID,
     VESSEL_CLASSES,
@@ -187,10 +201,14 @@ REGIME_NORMAL: Final[str] = "normal"
 REGIME_UNKNOWN: Final[str] = "unknown"
 
 SIGNALS_LOG_PATH: Final[Path] = DATA_DIR / "signals_log.json"
-AIS_ENTSOG_REASONING: Final[str] = "Physical LNG influx ahead of ENTSOG nominations"
+AIS_ENTSOG_REASONING: Final[str] = "Physical LNG influx ahead of ENTSOG nominations"      # v2 level rule (no baseline)
+AIS_UNLOADING_REASONING: Final[str] = "Physical LNG unloading detected"                    # v2.1 relative rule
 NOMINATION_SOURCE_ENTSOG: Final[str] = "entsog"
+NOMINATION_RULE_BASELINE_DELTA: Final[str] = "max_next_6h_minus_mean_last_24h"
 V1_SPEC_VERSION: Final[str] = "event-engine-v1-2026-10-01"
 V1_SPEC_SHA256: Final[str] = "13f338344b99019cd9a971e807bf915a7026edaf52e81f5b9919f5c0c4c2c575"
+V2_SPEC_VERSION: Final[str] = "event-engine-v2-2026-10-02"
+V2_SPEC_SHA256: Final[str] = "1d5b5ff14583b1787e820fa2166474a6c252b1e01cd35ceea3c7f1ab755794ae"
 SIGNAL_LOG_SCHEMA_VERSION: Final[int] = 1
 EXIT_OK: Final[int] = 0
 EXIT_SPEC: Final[int] = 5
@@ -223,7 +241,7 @@ class EngineSpecError(RuntimeError):
 class EventEngineSpec:
     """Every threshold, mapping and score constant of the engine - hashed and pinned before any return contact."""
 
-    version: str = "event-engine-v2-2026-10-02"
+    version: str = "event-engine-v2.1-2026-10-02"
     mode: str = "alert_paper_only"
     # REMIT fast path
     remit_min_unavailable_mw: float = 500.0
@@ -260,7 +278,11 @@ class EventEngineSpec:
     ais_scan_seen_capacity: int = 10_000
     ais_detector_spec_sha256: str = "fd271b023ed2ad455fd555b8ce4821d7dae81bd5cc2f8eb978cb43d88a72651f"
     nomination_source: str = NOMINATION_SOURCE_ENTSOG
-    entsog_spec_sha256: str = "bc6cccfce3515be8c6f32cc669bd14c939c4b91deaa56c1cdfa51f3a33ee7517"
+    entsog_spec_sha256: str = "50ce250e1fe72d20846b42e4dbc981b107bb0148c126112f1b7055103dd90e2d"
+    # AIS relative baseline delta (v2.1): Nom_Increase = max nomination next 6 h − mean nomination last 24 h
+    ais_nomination_rule: str = NOMINATION_RULE_BASELINE_DELTA
+    ais_min_nomination_increase_mwh_h: float = 1_000.0
+    ais_max_nomination_ratio: float = 1.05
 
     def __post_init__(self) -> None:
         if not 0 < self.remit_min_unavailable_mw < self.remit_full_confidence_mw:
@@ -289,6 +311,11 @@ class EventEngineSpec:
             raise ValueError("ais_scan_seen_capacity muss ≥ 1 sein.")
         if self.nomination_source != NOMINATION_SOURCE_ENTSOG:
             raise ValueError(f"Nominierungsquelle {self.nomination_source!r} nicht registriert (nur 'entsog').")
+        if self.ais_nomination_rule != NOMINATION_RULE_BASELINE_DELTA:
+            raise ValueError(f"Nominierungsregel {self.ais_nomination_rule!r} nicht registriert.")
+        if not (math.isfinite(self.ais_min_nomination_increase_mwh_h) and self.ais_min_nomination_increase_mwh_h > 0
+                and math.isfinite(self.ais_max_nomination_ratio) and self.ais_max_nomination_ratio >= 1.0):
+            raise ValueError("Basis-Delta: Mindestanstieg > 0 und Verhältnis ≥ 1 verlangt.")
 
     def sha256(self) -> str:
         """Hash of the canonical JSON of the specification."""
@@ -298,7 +325,7 @@ class EventEngineSpec:
     def check_dependencies(self) -> None:
         """Fail closed if a frozen dependency moved: the LNG terminal registry (terminal ids, countries, vessel classes),
         the AIS unloading detector (berth visits, arrival draught, eligibility) or the ENTSOG point registry / send-out
-        rule.
+        and baseline rule.
 
         Raises:
             EngineSpecError: a dependency hash differs from the one this specification was frozen with.
@@ -326,19 +353,32 @@ class EventEngineSpec:
 
 
 SPEC: Final[EventEngineSpec] = EventEngineSpec()
-FROZEN_SPEC_SHA256: Final[str] = "1d5b5ff14583b1787e820fa2166474a6c252b1e01cd35ceea3c7f1ab755794ae"
+FROZEN_SPEC_SHA256: Final[str] = "069e404485cf05cf165318441a73024d5afa27aad585525f71a1c4e87c62b84d"
 V2_FIELDS: Final[tuple[str, ...]] = (
     "ais_scan_drop_window_s", "ais_scan_record_window_s", "ais_scan_one_signal_per_visit", "ais_scan_seen_capacity",
     "ais_detector_spec_sha256", "nomination_source", "entsog_spec_sha256")
+V21_FIELDS: Final[tuple[str, ...]] = (
+    "ais_nomination_rule", "ais_min_nomination_increase_mwh_h", "ais_max_nomination_ratio")
 INSTRUMENTS: Final[frozenset[str]] = frozenset(
     {instrument for _, instrument in SPEC.power_instruments} | {INSTRUMENT_TTF, INSTRUMENT_NBP})
 
 
 def v1_projection_sha256(spec: EventEngineSpec = SPEC) -> str:
-    """Hash of the v2 payload without the v2 fields and with the v1 version string - equals ``V1_SPEC_SHA256`` iff every
-    v1 rule constant is unchanged."""
-    payload = {k: v for k, v in asdict(spec).items() if k not in V2_FIELDS}
+    """Hash of the payload without the v2 and v2.1 fields and with the v1 version string - equals ``V1_SPEC_SHA256`` iff
+    every v1 rule constant is unchanged."""
+    payload = {k: v for k, v in asdict(spec).items() if k not in (*V2_FIELDS, *V21_FIELDS)}
     payload["version"] = V1_SPEC_VERSION
+    text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def v2_projection_sha256(spec: EventEngineSpec = SPEC) -> str:
+    """Hash of the payload without the v2.1 fields, with the v2 version string and the ENTSOG v1 hash (the ENTSOG v1.1
+    spec itself re-derives v1, ``entsog_client.v1_projection_sha256``) - equals ``V2_SPEC_SHA256`` iff every v1 and v2
+    constant (REMIT, AIS level rule, storage, scan windows, detector) is unchanged."""
+    payload = {k: v for k, v in asdict(spec).items() if k not in V21_FIELDS}
+    payload["version"] = V2_SPEC_VERSION
+    payload["entsog_spec_sha256"] = ENTSOG_V1_SPEC_SHA256
     text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -350,6 +390,8 @@ def verify_spec(spec: EventEngineSpec = SPEC) -> list[str]:
         problems.append(f"Spezifikation {spec.sha256()[:12]}… ≠ eingefroren {FROZEN_SPEC_SHA256[:12]}….")
     if v1_projection_sha256(spec) != V1_SPEC_SHA256:
         problems.append("v1-Regeln (REMIT / AIS / Speicher) weichen von event-engine-v1-2026-10-01 ab.")
+    if v2_projection_sha256(spec) != V2_SPEC_SHA256:
+        problems.append("v2-Scan-Regeln (Fenster / Detektor / Besuch) weichen von event-engine-v2-2026-10-02 ab.")
     try:
         spec.check_dependencies()
     except EngineSpecError as exc:
@@ -655,10 +697,47 @@ def load_current_sti(now: pd.Timestamp | None = None, *, zone: str = SPEC.sti_zo
 # AIS discrepancy scan (v2): fresh draught drops at berth visits
 # ---------------------------------------------------------------------------------------------------------------------
 class NominationSource(Protocol):
-    """Anything that returns a terminal's nominated send-out in MWh/h (the ENTSOG client) and raises
-    :class:`~src.data.entsog_client.EntsogError` when it is unknown - never 0.0 for "unknown"."""
+    """Anything that returns a terminal's nominated send-out in MWh/h (the ENTSOG client) - the next 6 h (maximum) and
+    the trailing 24 h baseline (mean) - and raises :class:`~src.data.entsog_client.EntsogError` when it is unknown -
+    never 0.0 for "unknown"."""
 
     def get_latest_terminal_sendout(self, terminal_code: str) -> float: ...
+
+    def get_terminal_baseline_24h(self, terminal_code: str) -> float: ...
+
+
+@dataclass(frozen=True, slots=True)
+class NominationReading:
+    """What the scan read for one terminal: Nom_Next_6h, Baseline_24h (MWh/h) and a description for the reasoning."""
+
+    next_6h_mwh_h: float
+    baseline_24h_mwh_h: float
+    note: str
+
+    @property
+    def increase_mwh_h(self) -> float:
+        return self.next_6h_mwh_h - self.baseline_24h_mwh_h
+
+
+def nominations_stagnant(next_6h_mwh_h: float, baseline_24h_mwh_h: float, spec: EventEngineSpec = SPEC) -> bool:
+    """v2.1 relative rule: no significant increase of the send-out nomination over the trailing baseline -
+    Nom_Increase = Nom_Next_6h − Baseline_24h < 1 000 MWh/h **or** Nom_Next_6h ≤ 1.05 × Baseline_24h."""
+    increase = next_6h_mwh_h - baseline_24h_mwh_h
+    return (increase < spec.ais_min_nomination_increase_mwh_h
+            or next_6h_mwh_h <= spec.ais_max_nomination_ratio * baseline_24h_mwh_h)
+
+
+def nomination_allowance(baseline_24h_mwh_h: float, spec: EventEngineSpec = SPEC) -> float:
+    """Increase below which the nomination counts as stagnant: max(1 000 MWh/h, 5 % of the baseline)."""
+    return max(spec.ais_min_nomination_increase_mwh_h, (spec.ais_max_nomination_ratio - 1.0) * baseline_24h_mwh_h)
+
+
+def ais_unloading_headline(delta_m: float, increase_mwh_h: float) -> str:
+    """Headline of a v2.1 AIS signal: ``Physical LNG unloading detected (-2.1m draft) with stagnant ENTSOG nominations
+    (+20 MWh/h vs 24h base)``."""
+    shown = float(round(increase_mwh_h))                      # whole MWh/h, no "-0"
+    return (f"{AIS_UNLOADING_REASONING} ({delta_m:+.1f}m draft) with stagnant ENTSOG nominations "
+            f"({shown:+,.0f} MWh/h vs 24h base)")
 
 
 _EXCLUDED_OUTCOMES: Final[frozenset[str]] = frozenset({
@@ -1083,8 +1162,14 @@ class EventEngine:
     def process_ais_discrepancy(self, terminal_code: str, draft_delta_m: float, nominated_sendout_mwh: float, *,
                                 current_sti: float | None = None, vessel_class: str | None = None,
                                 loa_m: float | None = None, vessel_ref: str | int | None = None,
-                                entsog_note: str | None = None) -> TradeSignal | None:
-        """Draught drop at the berth vs. a still-low official send-out nomination → SELL on the terminal's gas hub.
+                                entsog_note: str | None = None,
+                                baseline_24h_mwh: float | None = None) -> TradeSignal | None:
+        """Draught drop at the berth vs. an official send-out nomination that does not show it → SELL on the terminal's
+        gas hub.
+
+        With ``baseline_24h_mwh`` (v2.1, what the scan passes): SELL iff the nomination is stagnant -
+        ``nominated_sendout_mwh − baseline_24h_mwh < 1 000`` MWh/h or ``nominated_sendout_mwh ≤ 1.05 × baseline_24h_mwh``.
+        Without it: the v1 level rule ``nominated_sendout_mwh < 1 000`` MWh/h (= the relative rule at baseline 0).
 
         Args:
             terminal_code: registered terminal id (``NL_GATE``, ``DE_WHV1``, …).
@@ -1093,28 +1178,32 @@ class EventEngine:
             current_sti: STI fraction for the gate; None = the engine's last known STI (unknown if never set).
             vessel_class / loa_m: class name or length overall for the volume rule (else the registered prior).
             vessel_ref: MMSI / IMO / name / berth visit - the cooldown key together with the terminal.
-            entsog_note: description of the ENTSOG nomination read by the scan; prefixes the reasoning with
-                ``AIS_ENTSOG_REASONING`` ("Physical LNG influx ahead of ENTSOG nominations").
+            entsog_note: description of the ENTSOG nominations read by the scan, appended to the reasoning (level rule:
+                also the prefix ``AIS_ENTSOG_REASONING``).
+            baseline_24h_mwh: mean hourly nominated send-out of the last 24 h (MWh/h); None = v1 level rule.
 
         Raises:
-            SignalInputError: unknown terminal or class, non-finite inputs, negative nomination, STI unit error.
+            SignalInputError: unknown terminal or class, non-finite inputs, negative nomination or baseline, STI unit
+                error.
         """
         started = time.perf_counter()
         try:
             return self._process_ais(terminal_code, draft_delta_m, nominated_sendout_mwh, current_sti=current_sti,
                                      vessel_class=vessel_class, loa_m=loa_m, vessel_ref=vessel_ref,
-                                     entsog_note=entsog_note)
+                                     entsog_note=entsog_note, baseline_24h_mwh=baseline_24h_mwh)
         finally:
             self.last_latency_ms = (time.perf_counter() - started) * 1e3
 
     def _process_ais(self, terminal_code: str, draft_delta_m: float, nominated_sendout_mwh: float, *,
                      current_sti: float | None, vessel_class: str | None, loa_m: float | None,
-                     vessel_ref: str | int | None, entsog_note: str | None = None) -> TradeSignal | None:
+                     vessel_ref: str | int | None, entsog_note: str | None = None,
+                     baseline_24h_mwh: float | None = None) -> TradeSignal | None:
         terminal = TERMINALS_BY_ID.get(terminal_code)
         if terminal is None:
             raise SignalInputError(f"Unbekanntes LNG-Terminal {terminal_code!r} ∉ {sorted(TERMINALS_BY_ID)}.")
         raw_delta = _finite(draft_delta_m, "draft_delta_m")
         nomination = _finite(nominated_sendout_mwh, "nominated_sendout_mwh", minimum=0.0)
+        baseline = None if baseline_24h_mwh is None else _finite(baseline_24h_mwh, "baseline_24h_mwh", minimum=0.0)
         loa = None if loa_m is None else _finite(loa_m, "loa_m", minimum=0.0)
         sti = check_sti(current_sti) if current_sti is not None else self._last_sti
         if current_sti is not None and sti is not None:
@@ -1126,8 +1215,13 @@ class EventEngine:
             self._skip(f"{terminal_code}: ΔD {delta:+.1f} m - keine Löschung > "
                        f"{self.spec.ais_draft_drop_threshold_m:.1f} m")
             return None
-        if nomination >= self.spec.ais_nomination_threshold_mwh_h:
+        if baseline is None and nomination >= self.spec.ais_nomination_threshold_mwh_h:
             self._skip(f"{terminal_code}: Nominierung {nomination:,.0f} MWh/h zeigt die Einspeisung bereits")
+            return None
+        if baseline is not None and not nominations_stagnant(nomination, baseline, self.spec):
+            self._skip(f"{terminal_code}: Nominierung {nomination:,.0f} MWh/h = {nomination - baseline:+,.0f} MWh/h vs. "
+                       f"24-h-Basis {baseline:,.0f} MWh/h (≥ {self.spec.ais_min_nomination_increase_mwh_h:+,.0f} MWh/h "
+                       f"und > {self.spec.ais_max_nomination_ratio:.0%} der Basis) - Markt hat die Entladung antizipiert")
             return None
         key = f"{terminal_code}:{vessel_ref if vessel_ref is not None else '*'}"
         last = self._ais_last.get(key)
@@ -1138,16 +1232,32 @@ class EventEngine:
         cls, class_basis = self._vessel_class(vessel_class, loa)
         fraction = min(1.0, abs(delta) / cls.draught_range_m)
         volume_mwh = lng_m3_to_gwh(fraction * cls.nominal_capacity_m3) * 1_000.0
-        gap = 1.0 - nomination / self.spec.ais_nomination_threshold_mwh_h
         instrument = self.spec.gas_hub(terminal.country)
-        reasoning = (f"AIS-Diskrepanz {terminal.name} ({terminal.country}): Tiefgang am Kai {delta:+.1f} m "
-                     f"(Löschung läuft), offizielle Send-out-Nominierung erst {nomination:,.0f} MWh/h "
-                     f"< {self.spec.ais_nomination_threshold_mwh_h:,.0f} MWh/h → Einspeisung vor der offiziellen "
-                     f"Datenlage → SELL {instrument}. Volumen {fraction:.0%} × {cls.nominal_capacity_m3:,.0f} m³ LNG "
-                     f"(Klasse {cls.name}, {class_basis}) = {_fmt_mwh(volume_mwh)}. "
-                     f"Konfidenz = Löschanteil {fraction:.2f} × (0.5 + 0.5 × Nominierungslücke {gap:.2f}).")
-        if entsog_note:
-            reasoning = f"{AIS_ENTSOG_REASONING} - {reasoning} Nominierung: {entsog_note}."
+        volume_text = (f"Volumen {fraction:.0%} × {cls.nominal_capacity_m3:,.0f} m³ LNG (Klasse {cls.name}, "
+                       f"{class_basis}) = {_fmt_mwh(volume_mwh)}.")
+        if baseline is None:                                                    # v1 level rule
+            gap = 1.0 - nomination / self.spec.ais_nomination_threshold_mwh_h
+            reasoning = (f"AIS-Diskrepanz {terminal.name} ({terminal.country}): Tiefgang am Kai {delta:+.1f} m "
+                         f"(Löschung läuft), offizielle Send-out-Nominierung erst {nomination:,.0f} MWh/h "
+                         f"< {self.spec.ais_nomination_threshold_mwh_h:,.0f} MWh/h → Einspeisung vor der offiziellen "
+                         f"Datenlage → SELL {instrument}. {volume_text} "
+                         f"Konfidenz = Löschanteil {fraction:.2f} × (0.5 + 0.5 × Nominierungslücke {gap:.2f}).")
+            if entsog_note:
+                reasoning = f"{AIS_ENTSOG_REASONING} - {reasoning} Nominierung: {entsog_note}."
+        else:                                                                   # v2.1 relative baseline delta
+            increase = nomination - baseline
+            allowance = nomination_allowance(baseline, self.spec)
+            gap = min(1.0, max(0.0, 1.0 - max(increase, 0.0) / allowance))
+            reasoning = (f"{ais_unloading_headline(delta, increase)} - AIS-Diskrepanz {terminal.name} "
+                         f"({terminal.country}): Tiefgang am Kai {delta:+.1f} m (Löschung läuft), ENTSOG-Nominierung "
+                         f"der nächsten 6 h max {nomination:,.0f} MWh/h vs. 24-h-Basis Ø {baseline:,.0f} MWh/h = "
+                         f"{increase:+,.0f} MWh/h (< {self.spec.ais_min_nomination_increase_mwh_h:+,.0f} MWh/h oder "
+                         f"≤ {self.spec.ais_max_nomination_ratio:.0%} der Basis) → keine signifikante Erhöhung der "
+                         f"Einspeisenominierung trotz Entladung → SELL {instrument}. {volume_text} Konfidenz = "
+                         f"Löschanteil {fraction:.2f} × (0.5 + 0.5 × Nominierungslücke {gap:.2f}, Spielraum "
+                         f"{allowance:,.0f} MWh/h).")
+            if entsog_note:
+                reasoning = f"{reasoning} Nominierung: {entsog_note}."
         signal = self._finalise(now=now, action=SELL, instrument=instrument, volume_mwh=volume_mwh,
                                 confidence=fraction * (0.5 + 0.5 * gap), trigger=TRIGGER_AIS, reasoning=reasoning,
                                 event_ref=key, sti=sti)
@@ -1162,29 +1272,35 @@ class EventEngine:
             self._nominations = EntsogClient(clock=self._clock)
         return self._nominations
 
-    def _read_nomination(self, terminal_id: str) -> tuple[float, str] | str:
-        """(MWh/h, description) of the terminal's nominated send-out, or the reason it is unknown."""
+    def _read_nomination(self, terminal_id: str) -> NominationReading | str:
+        """Nom_Next_6h (max) and Baseline_24h (mean) of the terminal's nominated send-out, or why either is unknown."""
         source = self._nomination_source()
         try:
             value = source.get_latest_terminal_sendout(terminal_id)
+            baseline = source.get_terminal_baseline_24h(terminal_id)
         except EntsogError as exc:
-            logger.warning("⚠️  %s: ENTSOG-Nominierung unbekannt (%s: %s) - kein AIS-Signal (fail-closed).",
-                           terminal_id, type(exc).__name__, exc)
+            logger.warning("⚠️  %s: ENTSOG-Nominierung oder 24-h-Basis unbekannt (%s: %s) - kein AIS-Signal "
+                           "(fail-closed).", terminal_id, type(exc).__name__, exc)
             return f"{type(exc).__name__}: {exc}"
         profile = getattr(source, "last_profile", None)
-        if isinstance(profile, SendoutProfile) and profile.terminal_id == terminal_id:
-            return value, profile.describe()
-        return value, f"ENTSOG {terminal_id}: max {value:,.0f} MWh/h über die nächsten 6 h"
+        base = getattr(source, "last_baseline", None)
+        ahead = (profile.describe() if isinstance(profile, SendoutProfile) and profile.terminal_id == terminal_id
+                 else f"ENTSOG {terminal_id}: max {value:,.0f} MWh/h über die nächsten 6 h")
+        behind = (base.describe() if isinstance(base, BaselineProfile) and base.terminal_id == terminal_id
+                  else f"ENTSOG {terminal_id} 24-h-Basis: Ø {baseline:,.0f} MWh/h")
+        return NominationReading(value, baseline, f"{ahead}; {behind}")
 
     def run_ais_discrepancy_scan(self, ais_records: Iterable[Mapping[str, Any] | AisRecord], *,
                                  current_sti: float | None = None) -> list[TradeSignal]:
         """AIS record log × ENTSOG send-out nominations → SELL signals (module docstring, "AIS discrepancy scan").
 
         Iterates over the LNG carriers at (or ≤ 12 h after) a terminal berth visit; for every fresh draught drop
-        ΔD < −1.5 m it reads ``get_latest_terminal_sendout(terminal)`` and applies :meth:`process_ais_discrepancy`
-        (nomination < 1 000 MWh/h → SELL TTF_PROMPT / NBP_PROMPT, reasoning "Physical LNG influx ahead of ENTSOG
-        nominations"). The nomination is read only for candidates, once per terminal and scan. ``last_scan`` reports
-        what was seen and skipped.
+        ΔD < −1.5 m it reads ``get_latest_terminal_sendout(terminal)`` (Nom_Next_6h) and
+        ``get_terminal_baseline_24h(terminal)`` (Baseline_24h) and applies :meth:`process_ais_discrepancy` with the
+        baseline (v2.1: Nom_Next_6h − Baseline_24h < 1 000 MWh/h or Nom_Next_6h ≤ 1.05 × Baseline_24h → SELL
+        TTF_PROMPT / NBP_PROMPT, reasoning "Physical LNG unloading detected (-X.Xm draft) with stagnant ENTSOG
+        nominations (+Y MWh/h vs 24h base)"). Nominations are read only for candidates, once per terminal and scan; an
+        unknown horizon or baseline gives no signal. ``last_scan`` reports what was seen and skipped.
 
         Args:
             ais_records: ``AisRecord.to_record()`` dicts (the JSONL log) or parsed records; later than the decision
@@ -1210,7 +1326,7 @@ class EventEngine:
         candidates, skipped, in_window = find_ais_drop_candidates(records, now=now, spec=self.spec)
         signals: list[TradeSignal] = []
         errors: list[str] = []
-        nominations: dict[str, tuple[float, str] | str] = {}
+        nominations: dict[str, NominationReading | str] = {}
         for candidate in sorted(candidates, key=lambda c: (c.drop_onset_utc, c.terminal_id, c.mmsi)):
             ref = candidate.event_ref
             if self.spec.ais_scan_one_signal_per_visit and ref in self._ais_signalled:
@@ -1218,15 +1334,15 @@ class EventEngine:
                 continue
             if candidate.terminal_id not in nominations:
                 nominations[candidate.terminal_id] = self._read_nomination(candidate.terminal_id)
-            known = nominations[candidate.terminal_id]
-            if isinstance(known, str):
-                errors.append(f"{ref}: {known}")
+            reading = nominations[candidate.terminal_id]
+            if isinstance(reading, str):
+                errors.append(f"{ref}: {reading}")
                 continue
-            nomination, note = known
             try:
                 signal = self.process_ais_discrepancy(
-                    candidate.terminal_id, candidate.delta_m, nomination, current_sti=current_sti,
-                    loa_m=candidate.loa_m, vessel_ref=candidate.visit_ref, entsog_note=note)
+                    candidate.terminal_id, candidate.delta_m, reading.next_6h_mwh_h, current_sti=current_sti,
+                    loa_m=candidate.loa_m, vessel_ref=candidate.visit_ref, entsog_note=reading.note,
+                    baseline_24h_mwh=reading.baseline_24h_mwh_h)
             except SignalInputError as exc:
                 errors.append(f"{ref}: {exc}")
                 logger.error("❌ AIS-Kandidat %s verworfen: %s", ref, exc)
@@ -1609,8 +1725,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"# {report.summary()} (Trockenlauf, nichts geschrieben/gesendet)", file=sys.stderr)
         return EXIT_OK
     if args.follow_ais:
-        logger.info("🛰️  AIS-Diskrepanz-Scan %s (%s) liest %s alle %.0f s, Nominierungen: ENTSOG %s",
-                    SPEC.version, SPEC.mode, args.ais_dir, args.ais_interval, ENTSOG_SPEC.version)
+        logger.info("🛰️  AIS-Diskrepanz-Scan %s (%s) liest %s alle %.0f s, Nominierungen: ENTSOG %s, Regel %s "
+                    "(Anstieg < %+.0f MWh/h oder ≤ %.0f %% der 24-h-Basis)", SPEC.version, SPEC.mode, args.ais_dir,
+                    args.ais_interval, ENTSOG_SPEC.version, SPEC.ais_nomination_rule,
+                    SPEC.ais_min_nomination_increase_mwh_h, SPEC.ais_max_nomination_ratio * 100)
         try:
             run_ais_follow(engine, record_dir=args.ais_dir, log=log,
                            sink=None if args.no_alerts else AlertManager(), interval_s=args.ais_interval)

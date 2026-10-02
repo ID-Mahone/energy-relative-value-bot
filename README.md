@@ -67,8 +67,17 @@ Wilhelmshaven (one zone point for both FSRUs), Dunkerque and Montoir (free API, 
 (≤ 12 h, frozen AIS detector) with the maximum nominated send-out of the next 6 h and emits a SELL `TTF_PROMPT` "Physical
 LNG influx ahead of ENTSOG nominations" below 1 000 MWh/h (`event-engine-v2-2026-10-02`, every v1 rule unchanged). Unknown
 nominations never read as zero: Montoir and Dunkerque fail closed (NaTran publishes daily values the day after). Measured
-at the freeze: the mapped terminals send out 9 850-24 520 MWh/h, 10-25× the threshold - the trigger as specified fires
-only at a nearly idle terminal (`DOCUMENTATION.md` §4u).
+at the freeze: the mapped terminals send out 9 850-24 520 MWh/h, 10-25× the threshold - the level rule fired only at a
+nearly idle terminal (`DOCUMENTATION.md` §4u).
+
+**Module 5 - AIS trigger v2.1: relative baseline delta (2026-10-02, frozen target specification of trial N = 8, no return
+contact):** the ENTSOG client adds `get_terminal_baseline_24h` (mean nominated send-out of the 24 complete hours before
+the decision, same answer, fail-closed; `entsog-lng-sendout-v1.1-2026-10-02`), and the scan now emits SELL `TTF_PROMPT`
+"Physical LNG unloading detected (-X.Xm draft) with stagnant ENTSOG nominations (+Y MWh/h vs 24h base)" when a fresh
+draught drop > 1.5 m meets Nom_Next_6h − Baseline_24h < 1 000 MWh/h or Nom_Next_6h ≤ 1.05 × Baseline_24h; a larger rise
+means the market anticipated the discharge → no signal (`event-engine-v2.1-2026-10-02`, v1 and v2 hashes re-derived).
+Live at the freeze: Gate +718 MWh/h, Wilhelmshaven +0 → stagnant, so the rule now fires on practically every eligible
+discharge - trial N = 8 effectively tests "observed NWE cargo discharge → TTF drift" (`DOCUMENTATION.md` §4u).
 
 **Command center (display only):** the Streamlit dashboard has four terminal tabs - a pydeck 3D map of the 12 LNG
 terminal geofences with AIS carriers (COG/SOG vectors), LNG draught analytics with an injection calculator (the detector's
@@ -112,7 +121,7 @@ src/
 │                              # futures, wind/solar imbalance, intraday 1h, ERA5 weather, benchmarks, REMIT, AGSI+,
 │                              # AIS LNG tracker + NW-Europe LNG terminal registry (alt-data module 3),
 │                              # direct primary REMIT client: Nord Pool UMM API/RSS, EEX DataSource (module 4),
-│                              # ENTSOG LNG terminal send-out nominations (module 5 AIS trigger)
+│                              # ENTSOG LNG terminal send-out nominations + 24 h baseline (module 5 AIS trigger)
 ├── features/                  # pair signals, OU half-life, microstructure spreads, point-in-time feature store,
 │                              # LNG terminal supply injection events (AIS draught change at the berth),
 │                              # REMIT latency detector (TP stamp vs. primary IIP stamp, module 4)
@@ -120,13 +129,13 @@ src/
 ├── backtest/                  # inner walk-forward, holdout trial A1 (consumed)
 ├── research/                  # hourly walk-forward trials, DSR calculator + trial registry
 ├── signals/                   # daily z-score engine (D3) + module 5 event engine (REMIT / AIS / storage → TradeSignal,
-│                              # AIS discrepancy scan: AIS record log × ENTSOG nominations)
+│                              # AIS discrepancy scan: AIS record log × ENTSOG nominations, v2.1 baseline delta)
 ├── notifications/             # Telegram / webhook alerts; module 5 alert matrix (Markdown cards, Slack / Teams)
 ├── dashboard/components/      # command-center tabs: maritime GIS (pydeck), draught analytics, REMIT ticker, storage,
 │                              # live signal feed (module 5)
 └── legacy_fundamentals/       # quarantined legacy modules (never imported; see docs/FUNDAMENTAL_AUDIT.md)
 docs/                          # research paper, audit and generated study reports
-tests/                         # 1475 tests (synthetic data; study modules mutation-checked)
+tests/                         # 1537 tests (synthetic data; study modules mutation-checked)
 ```
 
 ## Quickstart

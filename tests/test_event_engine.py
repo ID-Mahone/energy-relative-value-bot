@@ -7,6 +7,10 @@ The first three tests are the acceptance tests of the mission:
     1. 800 MW unplanned gas-plant outage → correct MWh and a BUY signal;
     2. AIS draught drop of −2.1 m at a low send-out nomination → SELL signal;
     3. SELL signal in an STI deficit → the risk gate holds (risk_gated, confidence −70 %).
+Mission v2.1 (relative baseline delta, ``event-engine-v2.1-2026-10-02`` = target specification of trial N = 8):
+    4. flat 24 h baseline + draught drop → SELL TTF_PROMPT "Physical LNG unloading detected … stagnant ENTSOG
+       nominations (+0 MWh/h vs 24h base)";
+    5. nomination +3 000 MWh/h above the baseline + draught drop → no signal (the market anticipated the discharge).
 """
 
 from __future__ import annotations
@@ -97,24 +101,71 @@ def test_3_sell_signal_in_sti_deficit_is_risk_gated() -> None:
     assert "RISK GATE" in gated.reasoning and "Speicherdefizit" in gated.reasoning
 
 
+def test_4_v21_flat_baseline_with_draft_drop_gives_sell() -> None:
+    signal = make_engine().process_ais_discrepancy("NL_GATE", -2.1, 24_520.0, baseline_24h_mwh=24_520.0,
+                                                   current_sti=0.05)
+    assert signal is not None and signal.action == "SELL" and signal.target_instrument == "TTF_PROMPT"
+    assert signal.reasoning.startswith("Physical LNG unloading detected (-2.1m draft) with stagnant ENTSOG nominations "
+                                       "(+0 MWh/h vs 24h base)")
+    fraction = 2.1 / MODERN.draught_range_m
+    assert signal.volume_mwh == pytest.approx(lng_m3_to_gwh(fraction * MODERN.nominal_capacity_m3) * 1e3, rel=1e-9)
+    assert signal.confidence_score == pytest.approx(fraction, abs=1e-6)            # increase 0 → gap 1
+    assert signal.risk_gated is False
+
+
+def test_5_v21_nomination_3000_above_baseline_gives_no_signal() -> None:
+    engine = make_engine()
+    assert engine.process_ais_discrepancy("NL_GATE", -2.1, 27_520.0, baseline_24h_mwh=24_520.0,
+                                          current_sti=0.05) is None
+    assert "+3,000 MWh/h vs. 24-h-Basis 24,520 MWh/h" in engine.last_decision
+    assert "Markt hat die Entladung antizipiert" in engine.last_decision
+
+
 # =====================================================================================================================
 # Freeze and guards
 # =====================================================================================================================
 def test_specification_is_frozen_and_pinned() -> None:
-    assert ee.SPEC.sha256() == ee.FROZEN_SPEC_SHA256 == "1d5b5ff14583b1787e820fa2166474a6c252b1e01cd35ceea3c7f1ab755794ae"
-    assert ee.SPEC.version == "event-engine-v2-2026-10-02"
+    assert ee.SPEC.sha256() == ee.FROZEN_SPEC_SHA256 == "069e404485cf05cf165318441a73024d5afa27aad585525f71a1c4e87c62b84d"
+    assert ee.SPEC.version == "event-engine-v2.1-2026-10-02"
     assert ee.verify_spec() == []
     assert ee.SPEC.mode == "alert_paper_only"
     assert ee.main(["--verify-spec"]) == ee.EXIT_OK
 
 
-def test_v2_keeps_every_v1_rule_constant() -> None:
-    """v2 = v1 + AIS scan: dropping the v2 fields and restoring the v1 version string re-derives the v1 hash."""
+def test_trial_n8_target_specification_is_frozen() -> None:
+    """The signal rules of trial N = 8 (DOCUMENTATION.md §4u): engine v2.1 with every dependency it embeds."""
+    from src.data import entsog_client as ec
+    from src.data import lng_terminal_registry as reg
+    from src.features import lng_supply_metrics as lsm
+
+    assert (ee.SPEC.version, ee.FROZEN_SPEC_SHA256) == (
+        "event-engine-v2.1-2026-10-02", "069e404485cf05cf165318441a73024d5afa27aad585525f71a1c4e87c62b84d")
+    assert (ec.SPEC.version, ee.SPEC.entsog_spec_sha256) == (
+        "entsog-lng-sendout-v1.1-2026-10-02", "50ce250e1fe72d20846b42e4dbc981b107bb0148c126112f1b7055103dd90e2d")
+    assert ee.SPEC.ais_detector_spec_sha256 == lsm.SPEC.sha256() == \
+        "fd271b023ed2ad455fd555b8ce4821d7dae81bd5cc2f8eb978cb43d88a72651f"
+    assert ee.SPEC.terminal_registry_sha256 == reg.registry_sha256() == \
+        "b58817c7a85bf5dc0d28239c7ff1775e751830a331ad5d3d654eeaadc416e98a"
+    assert (ee.SPEC.ais_nomination_rule, ee.SPEC.ais_min_nomination_increase_mwh_h, ee.SPEC.ais_max_nomination_ratio,
+            ec.SPEC.horizon_hours, ec.SPEC.baseline_hours) == ("max_next_6h_minus_mean_last_24h", 1_000.0, 1.05, 6, 24)
+
+
+def test_v21_keeps_every_v1_and_v2_constant() -> None:
+    """v2.1 = v2 + baseline delta: dropping the v2.1 fields re-derives the v2 hash (with the ENTSOG v1 hash, which the
+    ENTSOG v1.1 spec re-derives itself); dropping the v2 fields as well re-derives the v1 hash."""
     assert ee.v1_projection_sha256() == ee.V1_SPEC_SHA256 == \
         "13f338344b99019cd9a971e807bf915a7026edaf52e81f5b9919f5c0c4c2c575"
-    assert set(ee.V2_FIELDS) <= {f.name for f in dataclasses.fields(ee.SPEC)}
+    assert ee.v2_projection_sha256() == ee.V2_SPEC_SHA256 == \
+        "1d5b5ff14583b1787e820fa2166474a6c252b1e01cd35ceea3c7f1ab755794ae"
+    fields = {f.name for f in dataclasses.fields(ee.SPEC)}
+    assert set(ee.V2_FIELDS) <= fields and set(ee.V21_FIELDS) <= fields and not set(ee.V2_FIELDS) & set(ee.V21_FIELDS)
     moved = dataclasses.replace(ee.SPEC, ais_nomination_threshold_mwh_h=1_500.0)
     assert any("v1-Regeln" in p for p in ee.verify_spec(moved))
+    scan_moved = dataclasses.replace(ee.SPEC, ais_scan_drop_window_s=21_600.0)
+    problems = ee.verify_spec(scan_moved)
+    assert any("v2-Scan-Regeln" in p for p in problems) and not any("v1-Regeln" in p for p in problems)
+    delta_moved = dataclasses.replace(ee.SPEC, ais_min_nomination_increase_mwh_h=1_500.0)
+    assert len(ee.verify_spec(delta_moved)) == 1                                  # only the v2.1 freeze moved
 
 
 def test_changed_terminal_registry_fails_closed() -> None:
@@ -129,6 +180,8 @@ def test_changed_terminal_registry_fails_closed() -> None:
     {"remit_max_event_age_s": 0.0}, {"ais_draft_drop_threshold_m": 0.0}, {"ais_default_vessel_class": "vlcc"},
     {"sti_deficit_threshold": 0.1}, {"sti_gate_confidence_factor": 1.0}, {"sti_gated_actions": ("NEUTRAL",)},
     {"power_instruments": (("FR", "FR_POWER_BASE"), ("FR", "DE_POWER_BASE"))},
+    {"ais_nomination_rule": "max_next_6h_vs_1000"}, {"ais_min_nomination_increase_mwh_h": -1.0},
+    {"ais_max_nomination_ratio": 0.95},
 ])
 def test_spec_rejects_inconsistent_settings(changes: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
@@ -371,6 +424,70 @@ def test_ais_draught_threshold_is_strict_after_rounding_to_0_1_m(delta: float, e
 def test_ais_nomination_threshold(nomination: float, expected: str | None) -> None:
     signal = make_engine().process_ais_discrepancy("BE_ZEE", -2.0, nomination, current_sti=0.0)
     assert (signal.action if signal else None) == expected
+
+
+@pytest.mark.parametrize(("baseline", "nomination", "expected"), [
+    (0.0, 0.0, "SELL"), (0.0, 999.9, "SELL"), (0.0, 1_000.0, None),                  # baseline 0 = the v1 level rule
+    (10_000.0, 10_999.9, "SELL"), (10_000.0, 11_000.0, None),                         # absolute branch (5 % = 500)
+    (10_000.0, 8_000.0, "SELL"),                                                      # falling nomination
+    (24_520.0, 24_520.0, "SELL"), (24_520.0, 27_520.0, None),                         # mission: flat / +3 000
+    (30_000.0, 31_400.0, "SELL"), (30_000.0, 31_500.0, "SELL"), (30_000.0, 31_501.0, None),   # relative branch, ≤
+    (60_000.0, 63_000.0, "SELL"), (60_000.0, 63_001.0, None),                         # +3 000 = 5 % → still stagnant
+])
+def test_v21_stagnation_is_absolute_or_relative(baseline: float, nomination: float, expected: str | None) -> None:
+    signal = make_engine().process_ais_discrepancy("NL_GATE", -2.1, nomination, baseline_24h_mwh=baseline,
+                                                   current_sti=0.05)
+    assert (signal.action if signal else None) == expected
+    assert ee.nominations_stagnant(nomination, baseline) is (expected == "SELL")
+
+
+@pytest.mark.parametrize(("baseline", "nomination", "gap"), [
+    (10_000.0, 10_000.0, 1.0), (10_000.0, 10_500.0, 0.5), (10_000.0, 7_000.0, 1.0),  # allowance 1 000 MWh/h
+    (30_000.0, 31_400.0, 1 - 1_400 / 1_500), (40_000.0, 41_000.0, 0.5),             # allowance 5 % of the baseline
+])
+def test_v21_confidence_shrinks_with_the_increase_inside_the_allowance(baseline: float, nomination: float,
+                                                                       gap: float) -> None:
+    signal = make_engine().process_ais_discrepancy("NL_GATE", -2.1, nomination, baseline_24h_mwh=baseline,
+                                                   current_sti=0.05)
+    fraction = 2.1 / MODERN.draught_range_m
+    assert signal is not None and signal.confidence_score == pytest.approx(fraction * (0.5 + 0.5 * gap), abs=1e-6)
+    assert ee.nomination_allowance(baseline) == pytest.approx(max(1_000.0, 0.05 * baseline))
+
+
+@pytest.mark.parametrize("nomination", [0.0, 250.0, 500.0, 999.0, 999.9, 1_000.0, 2_500.0])
+def test_v1_level_rule_equals_the_v21_rule_at_baseline_zero(nomination: float) -> None:
+    v1 = make_engine().process_ais_discrepancy("NL_GATE", -2.1, nomination, current_sti=0.05)
+    v21 = make_engine().process_ais_discrepancy("NL_GATE", -2.1, nomination, baseline_24h_mwh=0.0, current_sti=0.05)
+    assert (v1 is None) == (v21 is None)
+    if v1 is not None and v21 is not None:
+        assert (v1.action, v1.volume_mwh, v1.confidence_score) == (v21.action, v21.volume_mwh, v21.confidence_score)
+        assert v1.reasoning.startswith("AIS-Diskrepanz") and v21.reasoning.startswith("Physical LNG unloading detected")
+
+
+@pytest.mark.parametrize(("delta", "increase", "text"), [
+    (-2.1, 0.4, "(-2.1m draft) with stagnant ENTSOG nominations (+0 MWh/h vs 24h base)"),
+    (-1.6, -0.4, "(-1.6m draft) with stagnant ENTSOG nominations (+0 MWh/h vs 24h base)"),
+    (-3.04, 1_234.6, "(-3.0m draft) with stagnant ENTSOG nominations (+1,235 MWh/h vs 24h base)"),
+    (-2.0, -150.0, "(-2.0m draft) with stagnant ENTSOG nominations (-150 MWh/h vs 24h base)"),
+])
+def test_v21_headline_format(delta: float, increase: float, text: str) -> None:
+    assert ee.ais_unloading_headline(delta, increase) == f"Physical LNG unloading detected {text}"
+
+
+@pytest.mark.parametrize("baseline", [math.nan, math.inf, -1.0, "x"])
+def test_v21_malformed_baseline_is_refused(baseline: Any) -> None:
+    with pytest.raises(ee.SignalInputError, match="baseline_24h_mwh"):
+        make_engine().process_ais_discrepancy("NL_GATE", -2.1, 300.0, baseline_24h_mwh=baseline)
+
+
+def test_v21_signal_is_risk_gated_like_every_sell() -> None:
+    free = make_engine().process_ais_discrepancy("NL_GATE", -2.1, 24_520.0, baseline_24h_mwh=24_520.0,
+                                                 current_sti=0.05)
+    gated = make_engine().process_ais_discrepancy("NL_GATE", -2.1, 24_520.0, baseline_24h_mwh=24_520.0,
+                                                  current_sti=-0.172)
+    assert free is not None and gated is not None and gated.risk_gated is True
+    assert gated.confidence_score == pytest.approx(0.3 * free.confidence_score, abs=1e-6)
+    assert gated.reasoning.startswith("Physical LNG unloading detected") and "RISK GATE" in gated.reasoning
 
 
 def test_ais_full_clipped_discharge_and_class_from_loa() -> None:

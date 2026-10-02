@@ -52,6 +52,21 @@ Send-out rule (``EntsogSpec``)
   unregistered ``tsoItemIdentifier`` or two different values for one period, leg and indicator are refused
   (:class:`EntsogDataError`).
 
+Baseline rule (v1.1, ``entsog-lng-sendout-v1.1-2026-10-02`` - input of the relative trigger of event engine v2.1)
+-----------------------------------------------------------------------------------------------------------------
+* window = the ``baseline_hours`` = 24 complete hourly delivery periods before the running hour, [⌊τ⌋ − 24 h, ⌊τ⌋) -
+  disjoint from the forward horizon, which starts at ⌊τ⌋;
+* per period and leg the same value choice as for the horizon (latest ``Renomination``, else ``Nomination``), terminal
+  value = Σ legs, **every leg must cover every period** - otherwise :class:`EntsogCoverageError`. A missing hour is
+  never dropped from the mean: an average over whichever hours happen to be published can be biased either way;
+* :meth:`EntsogClient.get_terminal_baseline_24h` = **mean** of the 24 hourly terminal values (MWh/h);
+* one request per terminal covers both windows (gas days from the one containing ⌊τ⌋ − 24 h to the one containing
+  τ + 6 h), so the horizon and the baseline of one scan come from the same answer (cache) and the same snapshot record;
+  every row of that answer passes the contract checks below, the baseline rows included.
+
+v1.1 = v1 + the two baseline fields: :func:`v1_projection_sha256` re-derives the v1 hash ``bc6cccfc…3ee7517`` from the
+v1.1 payload - the point registry and the forward send-out rule are unchanged.
+
 Vintage (documented limitation): the API serves the current state only - a renomination overwrites the nomination it
 replaces. The live client therefore appends every raw answer it used to ``data/fundamental/entsog/snapshots/<UTC
 day>.jsonl`` (gitignored - **not reproducible, back it up**): together with the signal log it is the only record of
@@ -65,6 +80,7 @@ Usage::
 
     from src.data.entsog_client import EntsogClient
     EntsogClient().get_latest_terminal_sendout("NL_GATE")        # → MWh/h (max of the next 6 hours)
+    EntsogClient().get_terminal_baseline_24h("NL_GATE")          # → MWh/h (mean of the last 24 hourly periods)
 """
 
 from __future__ import annotations
@@ -106,6 +122,7 @@ DIRECTION_ENTRY: Final[str] = "entry"
 PERIOD_HOUR: Final[str] = "hour"
 UNIT_KWH_H: Final[str] = "kWh/h"
 AGGREGATION_MAX: Final[str] = "max_of_hourly_terminal_sum"
+AGGREGATION_MEAN: Final[str] = "mean_of_hourly_terminal_sum"
 
 EXIT_OK: Final[int] = 0
 EXIT_DATA: Final[int] = 3
@@ -198,7 +215,7 @@ TERMINAL_POINTS: Final[tuple[TerminalPoints, ...]] = (
 class EntsogSpec:
     """Point registry + send-out rule (module docstring) - hashed and pinned before any return contact."""
 
-    version: str = "entsog-lng-sendout-v1-2026-10-02"
+    version: str = "entsog-lng-sendout-v1.1-2026-10-02"
     api_url: str = API_URL
     period_type: str = PERIOD_HOUR
     indicators: tuple[str, ...] = (INDICATOR_RENOMINATION, INDICATOR_NOMINATION)   # priority per period and leg
@@ -212,6 +229,9 @@ class EntsogSpec:
     gas_day_tz: str = "Europe/Brussels"
     gas_day_start_hour: int = 6
     terminals: tuple[TerminalPoints, ...] = TERMINAL_POINTS
+    # v1.1: trailing baseline of the relative trigger (event engine v2.1)
+    baseline_hours: int = 24
+    baseline_aggregation: str = AGGREGATION_MEAN
 
     def __post_init__(self) -> None:
         if not self.indicators or len(set(self.indicators)) != len(self.indicators) or \
@@ -225,6 +245,8 @@ class EntsogSpec:
             raise ValueError("Registriert sind nur stündliche Entry-Werte in kWh/h.")
         if not 0 <= self.gas_day_start_hour < 24:
             raise ValueError("gas_day_start_hour ∉ [0, 24).")
+        if self.baseline_hours < 1 or self.baseline_aggregation != AGGREGATION_MEAN:
+            raise ValueError("Basis: baseline_hours ≥ 1 und Mittelwert der stündlichen Terminalsumme verlangt.")
         ids = [t.terminal_id for t in self.terminals]
         if len(ids) != len(set(ids)):
             raise ValueError("terminals: Terminal doppelt.")
@@ -260,15 +282,33 @@ class EntsogSpec:
 
 
 SPEC: Final[EntsogSpec] = EntsogSpec()
-FROZEN_SPEC_SHA256: Final[str] = "bc6cccfce3515be8c6f32cc669bd14c939c4b91deaa56c1cdfa51f3a33ee7517"
+FROZEN_SPEC_SHA256: Final[str] = "50ce250e1fe72d20846b42e4dbc981b107bb0148c126112f1b7055103dd90e2d"
+
+
+V1_SPEC_VERSION: Final[str] = "entsog-lng-sendout-v1-2026-10-02"
+V1_SPEC_SHA256: Final[str] = "bc6cccfce3515be8c6f32cc669bd14c939c4b91deaa56c1cdfa51f3a33ee7517"
+V11_FIELDS: Final[tuple[str, ...]] = ("baseline_hours", "baseline_aggregation")
+
+
+def v1_projection_sha256(spec: EntsogSpec = SPEC) -> str:
+    """Hash of the v1.1 payload without the baseline fields and with the v1 version string - equals ``V1_SPEC_SHA256``
+    iff the point registry and the forward send-out rule are unchanged."""
+    payload = {k: v for k, v in asdict(spec).items() if k not in V11_FIELDS}
+    payload["version"] = V1_SPEC_VERSION
+    text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def verify_spec(spec: EntsogSpec = SPEC) -> list[str]:
     """Problems with the freeze (empty list = intact)."""
+    problems: list[str] = []
     current = spec.sha256()
     if current != FROZEN_SPEC_SHA256:
-        return [f"ENTSOG-Spezifikation {current[:12]}… ≠ eingefroren {FROZEN_SPEC_SHA256[:12]}…."]
-    return []
+        problems.append(f"ENTSOG-Spezifikation {current[:12]}… ≠ eingefroren {FROZEN_SPEC_SHA256[:12]}….")
+    if v1_projection_sha256(spec) != V1_SPEC_SHA256:
+        problems.append("ENTSOG-v1-Regeln (Punktregister / Send-out-Horizont) weichen von "
+                        f"{V1_SPEC_VERSION} ab.")
+    return problems
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -314,6 +354,19 @@ def horizon_periods(now: pd.Timestamp, spec: EntsogSpec = SPEC) -> list[pd.Times
         periods.append(start)
         start = start + pd.Timedelta(hours=1)
     return periods
+
+
+def baseline_periods(now: pd.Timestamp, spec: EntsogSpec = SPEC) -> list[pd.Timestamp]:
+    """UTC starts of the ``baseline_hours`` complete hourly periods before the running hour: [⌊now⌋ − 24 h, ⌊now⌋)."""
+    end = now.floor("h")
+    return [end - pd.Timedelta(hours=spec.baseline_hours - k) for k in range(spec.baseline_hours)]
+
+
+def request_window(now: pd.Timestamp, spec: EntsogSpec = SPEC) -> tuple[pd.Timestamp, pd.Timestamp]:
+    """First and last gas day of one terminal request: baseline start ⌊now⌋ − 24 h through horizon end now + 6 h."""
+    first = gas_day(now.floor("h") - pd.Timedelta(hours=spec.baseline_hours), spec)
+    last = gas_day(now + pd.Timedelta(hours=spec.horizon_hours), spec)
+    return first, last
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -371,6 +424,47 @@ class SendoutProfile:
         return (f"ENTSOG {self.terminal_id}: max {self.max_mwh_h:,.0f} MWh/h (Ø {self.mean_mwh_h:,.0f}) über "
                 f"{len(self.hours)} h ab {_iso(self.hours[0].period_start_utc)}, {'/'.join(self.indicators)}, "
                 f"zuletzt publiziert {_iso(self.last_published_utc)}")
+
+
+@dataclass(frozen=True, slots=True)
+class BaselineProfile:
+    """Nominated send-out of a terminal over the ``baseline_hours`` before the running hour, as known at
+    ``decision_utc`` (window [⌊τ⌋ − 24 h, ⌊τ⌋))."""
+
+    terminal_id: str
+    decision_utc: pd.Timestamp
+    window_start_utc: pd.Timestamp
+    window_end_utc: pd.Timestamp
+    hours: tuple[HourlySendout, ...]
+    fetched_at_utc: pd.Timestamp
+    spec_version: str
+
+    @property
+    def mean_mwh_h(self) -> float:
+        return math.fsum(h.mwh_h for h in self.hours) / len(self.hours)
+
+    @property
+    def min_mwh_h(self) -> float:
+        return min(h.mwh_h for h in self.hours)
+
+    @property
+    def max_mwh_h(self) -> float:
+        return max(h.mwh_h for h in self.hours)
+
+    @property
+    def last_published_utc(self) -> pd.Timestamp:
+        return max(v.published_utc for h in self.hours for v in h.legs)
+
+    @property
+    def indicators(self) -> tuple[str, ...]:
+        return tuple(sorted({v.indicator for h in self.hours for v in h.legs}))
+
+    def describe(self) -> str:
+        """One line for logs and signal reasoning."""
+        return (f"ENTSOG {self.terminal_id} {len(self.hours)}-h-Basis: Ø {self.mean_mwh_h:,.0f} MWh/h (min "
+                f"{self.min_mwh_h:,.0f}, max {self.max_mwh_h:,.0f}) über [{_iso(self.window_start_utc)}, "
+                f"{_iso(self.window_end_utc)}), {'/'.join(self.indicators)}, zuletzt publiziert "
+                f"{_iso(self.last_published_utc)}")
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -459,14 +553,13 @@ def _parse_row(raw: Mapping[str, Any], legs: Mapping[str, EntsogLeg], now: pd.Ti
     return _Row(key, str(indicator), start, kwh_h / spec.kwh_per_mwh, published)
 
 
-def build_profile(terminal_id: str, rows: Iterable[Mapping[str, Any]], *, now: pd.Timestamp,
-                  fetched_at: pd.Timestamp | None = None, spec: EntsogSpec = SPEC) -> SendoutProfile:
-    """Raw ``operationalData`` rows of a terminal → send-out profile over the horizon (pure, offline).
+def _latest_rows(terminal_id: str, rows: Iterable[Mapping[str, Any]], now: pd.Timestamp,
+                 spec: EntsogSpec) -> tuple[TerminalPoints, dict[tuple[str, str, pd.Timestamp], _Row]]:
+    """Validated rows of a terminal answer, latest publication per (leg, indicator, period).
 
     Raises:
         EntsogUnmappedTerminalError: terminal without mapping.
-        EntsogCoverageError: a leg lacks a value for a period of the horizon.
-        EntsogDataError: any other contract violation.
+        EntsogDataError: contract violation in any row of the answer.
     """
     points = spec.points_for(terminal_id)
     legs = {leg.point_direction: leg for leg in points.legs}
@@ -484,9 +577,15 @@ def build_profile(terminal_id: str, rows: Iterable[Mapping[str, Any]], *, now: p
         elif row.published_utc == previous.published_utc and row.value_mwh_h != previous.value_mwh_h:
             raise EntsogDataError(f"{terminal_id}: zwei Werte für {slot[0]} {slot[1]} {_iso(slot[2])} mit gleichem "
                                   f"Stempel ({previous.value_mwh_h} vs. {row.value_mwh_h}).")
+    return points, best
+
+
+def _terminal_hours(points: TerminalPoints, best: Mapping[tuple[str, str, pd.Timestamp], _Row],
+                    periods: Sequence[pd.Timestamp], spec: EntsogSpec) -> tuple[list[HourlySendout], list[str]]:
+    """Σ legs per period (``Renomination`` before ``Nomination``) and the leg-hours without a valid value."""
     hours: list[HourlySendout] = []
     missing: list[str] = []
-    for start in horizon_periods(now, spec):
+    for start in periods:
         used: list[LegValue] = []
         for leg in points.legs:
             chosen = next((best[(leg.point_direction, ind, start)] for ind in spec.indicators
@@ -498,13 +597,52 @@ def build_profile(terminal_id: str, rows: Iterable[Mapping[str, Any]], *, now: p
             used.append(LegValue(leg.point_direction, chosen.indicator, chosen.value_mwh_h, chosen.published_utc))
         if len(used) == len(points.legs):
             hours.append(HourlySendout(start, start + pd.Timedelta(hours=1), sum(v.mwh_h for v in used), tuple(used)))
+    return hours, missing
+
+
+def _shown(missing: Sequence[str]) -> str:
+    return ", ".join(missing[:4]) + (f" … (+{len(missing) - 4})" if len(missing) > 4 else "")
+
+
+def build_profile(terminal_id: str, rows: Iterable[Mapping[str, Any]], *, now: pd.Timestamp,
+                  fetched_at: pd.Timestamp | None = None, spec: EntsogSpec = SPEC) -> SendoutProfile:
+    """Raw ``operationalData`` rows of a terminal → send-out profile over the horizon (pure, offline).
+
+    Raises:
+        EntsogUnmappedTerminalError: terminal without mapping.
+        EntsogCoverageError: a leg lacks a value for a period of the horizon.
+        EntsogDataError: any other contract violation.
+    """
+    points, best = _latest_rows(terminal_id, rows, now, spec)
+    hours, missing = _terminal_hours(points, best, horizon_periods(now, spec), spec)
     if missing:
-        shown = ", ".join(missing[:4]) + (f" … (+{len(missing) - 4})" if len(missing) > 4 else "")
         raise EntsogCoverageError(f"{terminal_id}: keine (Re-)Nominierung für {len(missing)} Leg-Stunde(n) des "
-                                  f"{spec.horizon_hours}-h-Horizonts ab {_iso(now)}: {shown} - Send-out unbekannt "
-                                  "(fail-closed).")
+                                  f"{spec.horizon_hours}-h-Horizonts ab {_iso(now)}: {_shown(missing)} - Send-out "
+                                  "unbekannt (fail-closed).")
     return SendoutProfile(terminal_id, now, now + pd.Timedelta(hours=spec.horizon_hours), tuple(hours),
                           now if fetched_at is None else fetched_at, spec.version)
+
+
+def build_baseline(terminal_id: str, rows: Iterable[Mapping[str, Any]], *, now: pd.Timestamp,
+                   fetched_at: pd.Timestamp | None = None, spec: EntsogSpec = SPEC) -> BaselineProfile:
+    """Raw ``operationalData`` rows of a terminal → nominated send-out over the ``baseline_hours`` complete periods
+    before the running hour (pure, offline; same value choice and contract as :func:`build_profile`).
+
+    Raises:
+        EntsogUnmappedTerminalError: terminal without mapping.
+        EntsogCoverageError: a leg lacks a value for a period of the baseline window (baseline unknown).
+        EntsogDataError: any other contract violation.
+    """
+    points, best = _latest_rows(terminal_id, rows, now, spec)
+    periods = baseline_periods(now, spec)
+    end = periods[-1] + pd.Timedelta(hours=1)
+    hours, missing = _terminal_hours(points, best, periods, spec)
+    if missing:
+        raise EntsogCoverageError(f"{terminal_id}: keine (Re-)Nominierung für {len(missing)} Leg-Stunde(n) der "
+                                  f"{spec.baseline_hours}-h-Basis [{_iso(periods[0])}, {_iso(end)}): "
+                                  f"{_shown(missing)} - Basis unbekannt (fail-closed).")
+    return BaselineProfile(terminal_id, now, periods[0], end, tuple(hours), now if fetched_at is None else fetched_at,
+                           spec.version)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -548,6 +686,7 @@ class EntsogClient:
         self._cache: dict[str, _CacheEntry] = {}
         self.requests_made = 0
         self.last_profile: SendoutProfile | None = None
+        self.last_baseline: BaselineProfile | None = None
 
     # -- transport -------------------------------------------------------------------------------------------------
     def _fetch(self, params: Mapping[str, Any], label: str) -> list[dict[str, Any]]:
@@ -607,8 +746,7 @@ class EntsogClient:
             logger.error("❌ ENTSOG-Snapshot %s nicht schreibbar: %s - Vintage dieser Abfrage geht verloren.", path, exc)
 
     def _rows(self, points: TerminalPoints, now: pd.Timestamp) -> tuple[list[dict[str, Any]], pd.Timestamp]:
-        first = gas_day(now, self.spec)
-        last = gas_day(now + pd.Timedelta(hours=self.spec.horizon_hours), self.spec)
+        first, last = request_window(now, self.spec)                       # baseline start … horizon end
         cache_key = ",".join(leg.point_direction for leg in points.legs)      # DE_WHV1 / DE_WHV2 share one point
         entry = self._cache.get(cache_key)
         if entry is not None and self.cache_ttl_s > 0 and entry.first_gas_day <= first and entry.last_gas_day >= last \
@@ -647,12 +785,42 @@ class EntsogClient:
         """
         return self.get_sendout_profile(terminal_code).max_mwh_h
 
+    def get_baseline_profile(self, terminal_code: str) -> BaselineProfile:
+        """Hourly nominated send-out of a terminal over the ``baseline_hours`` before the running hour (as of the client
+        clock), from the same cached answer as :meth:`get_sendout_profile`.
+
+        Raises:
+            EntsogUnmappedTerminalError: no frozen mapping for the terminal.
+            EntsogCoverageError: a leg lacks a value for a period of the baseline window (baseline unknown).
+            EntsogFetchError: transport failure.
+            EntsogDataError: contract violation.
+        """
+        points = self.spec.points_for(terminal_code)
+        now = _utc(self._clock(), "clock")
+        rows, fetched_at = self._rows(points, now)
+        baseline = build_baseline(terminal_code, rows, now=now, fetched_at=fetched_at, spec=self.spec)
+        self.last_baseline = baseline
+        logger.debug("%s", baseline.describe())
+        return baseline
+
+    def get_terminal_baseline_24h(self, terminal_code: str) -> float:
+        """Average hourly nominated send-out of the terminal over the last 24 hours in MWh/h: the **mean** of the 24
+        complete hourly periods [⌊τ⌋ − 24 h, ⌊τ⌋) (Σ legs, latest renomination per hour) - the reference level of the
+        relative trigger (Nom_Increase = Nom_Next_6h − Baseline_24h, event engine v2.1).
+
+        Raises:
+            EntsogError: see :meth:`get_baseline_profile` - never a mean over an incomplete window, never 0.0 for an
+                unknown baseline.
+        """
+        return self.get_baseline_profile(terminal_code).mean_mwh_h
+
 
 # ---------------------------------------------------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------------------------------------------------
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="ENTSOG LNG terminal send-out nominations (next 6 hours).")
+    parser = argparse.ArgumentParser(description="ENTSOG LNG terminal send-out nominations (next 6 hours, 24 h "
+                                                 "baseline).")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--terminal", choices=SPEC.terminal_ids)
     mode.add_argument("--all", action="store_true", help="every mapped terminal")
@@ -680,6 +848,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         for hour in profile.hours:
             legs = " + ".join(f"{v.mwh_h:,.0f} ({v.indicator[:5]}.)" for v in hour.legs)
             print(f"   {_iso(hour.period_start_utc)}  {hour.mwh_h:>10,.0f} MWh/h  = {legs}")
+        try:
+            baseline = client.get_baseline_profile(terminal_id)
+        except EntsogError as exc:
+            print(f"   ⛔ Basis: {type(exc).__name__}: {exc}")
+            continue
+        print(f"   {baseline.describe()} → Δ max 6 h − Basis = {profile.max_mwh_h - baseline.mean_mwh_h:+,.0f} MWh/h")
     return EXIT_DATA if failed and not args.all else EXIT_OK
 
 
