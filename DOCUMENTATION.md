@@ -133,6 +133,12 @@ src/
 │                                  # regime → TradeSignal, STI + kill-switch gates, signal log, live REMIT follower (§4t);
 │                                  # v2: AIS discrepancy scan = AIS record log × ENTSOG nominations, live AIS follower (§4u);
 │                                  # v2.1: relative baseline delta (next 6 h max − 24 h mean) = target spec of trial N = 8
+├── macro/trajectory_math.py       # MODULE 6 (alert / paper): haversine / bearing / dead reckoning (math + NumPy), hub /
+│                                  # route / port registry (US_GULF, NW_EUROPE, EAST_ASIA, Cape, Panama), ETA mismatch (§4v)
+├── macro/pivot_detector.py        # MODULE 6: LngTrajectoryAnalyzer - bounded 48 h memory per MMSI, mid-voyage pivot
+│                                  # Asia → NW Europe + floating storage / slow steaming events, frozen SPEC (§4v)
+├── signals/macro_engine.py        # MODULE 6: events → spread TradeSignals (SELL TTF / BUY JKM, SELL TTF M1 / BUY M+1),
+│                                  # STI + kill-switch gates, macro signal log, causal replay simulator, CLI (§4v)
 ├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
 ├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
 ├── backtest/holdout_trial.py      # #13: registered holdout trial path A1 (EUR anchor) - pre-flight, --confirm-trial, single use
@@ -2838,6 +2844,120 @@ Open items:
 7. Baseline overlap with the discharge (v2.1 "Known design limitation"): an arrival-anchored baseline would be v2.2 and
    must be decided before any price contact - or explicitly accepted for trial N = 8.
 
+### 4v. Module 6 - global LNG macro arbitrage: mid-voyage pivot & floating storage engine (branch `feature/macro-pivot-engine`)
+**Status (2026-10-03): alert / paper mode, not wired live - specification frozen before any contact with prices or
+returns.** Module 6 extends the AIS layer from terminal geofences (§4q) to ocean trajectories: a laden LNG carrier that
+turns from an Asia route towards NW Europe mid-voyage (destination pivot) or idles far offshore while the TTF curve is in
+contango (floating storage) becomes a macro spread signal. Detector `macro-pivot-v1-2026-10-03` (SHA-256
+`5bdb0b17…157051`, bound to the hub registry `macro-hubs-v1-2026-10-03` `fe57cbe2…6998b` and the LNG terminal registry
+`b58817c7…16e98a`) and engine `macro-engine-v1-2026-10-03` (`726d36a8…b6b5d7`, bound to the detector hash) are pinned in
+code and in `tests/test_macro_pivot.py`; both refuse to start if a dependency moved. **No order, no price contact,
+`data/dsr_trial_log.json` untouched** (AST guard). Evaluating the macro signal log against JKM / TTF prices is a new
+trial (**N ≥ 9**) that must be registered before any such look.
+
+```bash
+python3 -m src.signals.macro_engine --verify-spec        # exit 5 if engine, detector, hub or terminal registry moved
+python3 -m src.signals.macro_engine --replay extract.jsonl --fleet-file fleet.txt --curve-file ttf_m1_m2.csv --sti 0.02
+python3 -m pytest -q tests/test_macro_pivot.py
+```
+```python
+from src.macro.pivot_detector import CalendarSpreadQuote, LngTrajectoryAnalyzer
+from src.signals.event_engine import SignalLog
+from src.signals.macro_engine import MACRO_SIGNALS_LOG_PATH, MacroSignalEngine, publish_spreads, simulate
+analyzer, engine = LngTrajectoryAnalyzer(lng_fleet=fleet_mmsis), MacroSignalEngine()   # fleet = fail-closed universe
+analyzer.update_curve(CalendarSpreadQuote(as_of_utc, ttf_m1, ttf_m2))   # TTF M1 / M+1 as published (availability time)
+for record in ais_stream:                                              # AisPosition / AisStatic in order of receipt
+    for event in analyzer.ingest(record):                              # PivotEvent / SlowSteamingEvent
+        spread = engine.process_event(event, current_sti=sti)          # MacroSpreadSignal (2 TradeSignal legs) or None
+        publish_spreads([spread] if spread else [], log=SignalLog(MACRO_SIGNALS_LOG_PATH), sink=None)
+result = simulate(records, lng_fleet=fleet, curve_quotes=quotes, current_sti=0.02)    # causal backtest replay
+```
+
+| Rule | Definition (frozen) |
+|---|---|
+| Geometry | spherical Earth, R = 3 440.07 nm (terminal-registry radius); haversine, initial bearing, direct problem (dead reckoning), circular mean; scalar (`math`, validated) and vectorised (NumPy, broadcasting) |
+| Hubs / routes | `US_GULF` Sabine Pass, `NW_EUROPE` Gate (registry centroid), `EAST_ASIA` Tokyo Bay; waypoints `CAPE_OF_GOOD_HOPE` (35.0°S 18.5°E) and `PANAMA_CANAL` (Limón Bay); Asia routes via Cape or Panama, Europe direct; 47 port reference points (hubs, 12 registry terminals, 30 Atlantic-basin LNG ports) |
+| Eligibility | MMSI in `lng_fleet`; type-5 report ≤ 48 h old; no registered FSRU; AIS type 80-89 if broadcast; LOA class conventional / modern / Q-Flex / Q-Max; **laden**: draught ≥ ballast prior + 0.5 × class range (10.50 / 10.40 / 10.90 / 10.85 m); latest position in the Atlantic scope (include box minus Mediterranean and Eastern Pacific boxes) |
+| Course classes | moving report (SOG ≥ 5 kn, COG known): ORIGIN if \|COG − bearing to the next Asia-route point\| ≤ 35° and ≥ 20° smaller than to Gate; TARGET symmetrically; else OTHER |
+| Destination pivot | baseline [t − 48 h, t − 12 h): ≥ 12 reports over ≥ 18 h; window [t − 12 h, t]: ≥ 6 reports over ≥ 10 h; no gap > 6 h; ORIGIN share(baseline) ≥ 0.75 (route = larger share), TARGET share(window) ≥ 0.75, bearings ≥ 60° apart at the latest report, ETA-mismatch growth ≥ 6 h (declared AIS ETA, route via waypoint, baseline median SOG at both ends); declared ETA required; 72 h cooldown |
+| Floating storage | current run of SOG < 11 kn lasting > 24 h (a report ≥ 11 kn ends it, reports without SOG are skipped), no gap > 6 h, every run position ≥ 200 nm from every port reference and in scope; TTF M+1 − M1 > 0 EUR/MWh as of t (published ≤ t, ≤ 96 h old; unknown → no event); one event per run |
+| Memory / causality | 48 h horizon; one stored position per vessel and 10-min bucket (the latest); ≤ 320 per vessel; ≤ 5 000 vessels (LRU), vessels silent for 48 h evicted; records received after the decision time and positions older than the vessel's latest are refused; curve strictly as-of |
+| Signals | pivot → **`SELL TTF_PROMPT, BUY JKM_PROMPT`**, "Global supply reallocation: Mid-voyage pivot to NW Europe detected" (`MACRO_PIVOT`); floating → **`SELL TTF_PROMPT, BUY TTF_NEXT_MONTH`**, "Floating storage accumulation detected (SOG < 11kn)" (`MACRO_FLOATING_STORAGE`); two `TradeSignal` legs sharing `event_ref`, timestamp, confidence and gate; volume = class cargo energy (modern 174 000 m³ ≈ 1.22 TWh) - not an order size; one spread per event, events older than 1 h refused |
+| Confidence | pivot = window share × (0.5 + 0.5 · clip((growth − 6 h) / 18 h, 0, 1)); floating = 0.5 + 0.5 · clip((duration − 24 h) / 24 h, 0, 1) - uncalibrated scores |
+| Gates | whole spread, never one leg: kill switch → gated; STI < −0.10 or unknown → gated and confidence × 0.3 (module-5 constants, asserted equal in the tests). At EU4 −17.2 pp (gas day 2026-09-28) every macro spread is gated today |
+
+Module 5 touch points: `event_engine` gains the triggers `MACRO_PIVOT` / `MACRO_FLOATING_STORAGE`, the instruments
+`JKM_PROMPT` / `TTF_NEXT_MONTH` and an optional `engine_spec` stamp for `TradeSignal.to_record` / `SignalLog.append`.
+No `EventEngineSpec` field changed - `069e4044…62b84d` and the v1 / v2 projections re-verify, the module-5 suite passes
+unchanged. Macro legs go to `data/macro_signals_log.json` (stamped `macro-engine-v1-2026-10-03`, gitignored), never into
+`data/signals_log.json`, the record of trial N = 8.
+
+Deviations from the mission text (decided before any data contact):
+1. **Memory 48 h, not 24 h:** the pivot rule needs a 48 h course history, the slow-steaming rule > 24 h of reports.
+2. **Added fail-closed gates:** LNG fleet universe (AIS type 80-89 is every tanker; away from an LNG berth nothing in AIS
+   separates an LNG carrier from an oil tanker), laden draught (a ballast leg moves no supply, floating storage needs
+   cargo), deep-sea class, Atlantic scope, coverage / gap rules, declared ETA for the pivot, curve staleness.
+3. **"Distance to coast / hubs > 200 nm"** = distance to 47 port reference points - a port-proximity proxy, not a
+   coastline (none in the repo).
+4. **Suez is not an Asia route:** LNG carriers largely avoided the Red Sea since 2024, and from the mid-Atlantic the
+   bearings to Gibraltar and to the Channel differ by ≈ 20° - a switch from the Cape route to Suez reads as a pivot to
+   Europe until Gibraltar (known false-positive path).
+5. **"ETA mismatch explodes"** = its growth over the 12 h window at the baseline service speed (independent of a stale
+   declared ETA). In open-ocean geometry (bearings ≥ 90° apart) the course test implies it - a Europe course loses
+   ≈ 12 h per 12 h against the Cape plan; it binds near the 60° separation limit.
+6. **Detection latency is the price of noise rejection:** the 75 % window share reports a pivot ≈ 9 h after the carrier
+   settles on a Europe course (synthetic 12 h turn: 17.5 h after the turn began); a detour of ≤ 3 h never qualifies.
+7. Instrument names `JKM_PROMPT` (mission test text "BUY JKM") and `TTF_NEXT_MONTH`.
+
+Economic reading - hypotheses, not findings: a pivot to Europe is the physical arbitrage that *closes* a TTF premium over
+JKM (netback), so SELL TTF / BUY JKM bets on spread compression - but cargoes divert *because* the spread is already wide,
+so the AIS pivot may lag the price (reverse causality; the forward test must measure the spread *before* the event too).
+Floating storage builds *because* the curve is in contango; SELL M1 / BUY M+1 bets that the contango widens (glut /
+tank-top reading), whereas the carry trade that floating storage performs tends to narrow it. Both directions are the
+mission's and are frozen as such; only the registered forward test can falsify them. Laden carriers commonly slow-steam
+at 12-15 kn for fuel economy - the 11 kn bar sits just below that band, so normal slow steaming should rarely trigger;
+how often it does is a forward-test diagnostic, not a tuning input.
+
+Data reality (why it is not wired live):
+1. **No mid-ocean AIS:** the recorder (§4q) stores positions within 5 km of a registered berth plus a 72 h follow-up of
+   departed tankers, from terrestrial aisstream.io receivers (range ≈ tens of nm). Ocean trajectories need satellite AIS
+   (commercial S-AIS feed or extract; NMEA extracts load through `ais_ship_tracker --replay-nmea`).
+2. **No TTF M1 / M+1 source:** `src.data.futures_fetcher` holds a spliced front month only; the curve is an input
+   (`CalendarSpreadQuote`) - without it floating storage fails closed.
+3. **No JKM data** in the repo - the JKM leg cannot be evaluated until a source exists.
+4. Draught, destination and ETA are crew-entered (§4q): a stale draught misclassifies laden / ballast; a stale ETA biases
+   the absolute mismatch (not its growth).
+
+Tests: `tests/test_macro_pivot.py` (96: the three mission tests - storm detour 4 h at COG −40° and 4 h straight towards
+Europe → no signal, steady 12 h turn → `SELL TTF_PROMPT, BUY JKM_PROMPT` with ETA growth +12.4 h, 17 → 9 kn for 36 h in
+contango → `SELL TTF_PROMPT, BUY TTF_NEXT_MONTH`; geometry against closed forms, scalar = vectorised, direct-problem round
+trip, circular angles, ETA mismatch incl. ∞ / naive / negative; hub registry pin; course classes; scope; laden priors;
+ineligible vessels (ballast, unknown draught, small class, non-tanker, FSRU, outside fleet, stale static); pivot edges
+(Europe-bound from the start, no ETA, short Asia baseline, late tracking start, ETA gate, cooldown, gap, Panama route);
+floating edges (backwardation, flat, no / stale / future-only curve, near port, ≤ 24 h, gap, re-arming, 200-quote replay);
+memory bounds (10 days of 1-min reports, LRU capacity, silent eviction); causality (post-decision record, out-of-order,
+as-of curve, perturbation: later records scrambled → decisions bit-identical); engine (STI deficit / unknown, kill switch,
+gate constants = module 5, stale / future / duplicate events, restart dedupe, pp guard, macro log round trip and stamp,
+leg consistency); freezes incl. module 5 untouched; spec validation; AST guards; CLI replay). Mutation-checked: 28
+targeted mutations (margin dropped, ETA gate off, window share 0.3, bucket append, no time trim, out-of-order accepted,
+future record accepted, latest instead of as-of quote, > vs ≥ 24 h, no re-arming, scope exclusions off, offshore test off,
+laden test off, fleet filter off, LRU from the wrong end, run gap ignored, contango ≥ 0, curve staleness off, static
+staleness off, pivot cooldown off, missing ETA tolerated, ETA sign flipped, bearing formula, STI factor off, dedupe off,
+event staleness off, unknown STI not gated, curve fed ahead of time) - all 28 fail the suite. Full suite 1633 passed
+(Python 3.12.14, pandas 3.0.6, numpy 2.5.3); `mypy --strict --follow-imports=silent` clean on the three modules,
+`event_engine` and the test file. Throughput: 100 carriers × 72 h at 10-min reports (45 200 records) in 4.2 s
+≈ 94 µs per record incl. evaluation; 289 stored positions per carrier.
+
+Open items:
+1. Satellite AIS source and the fleet universe (e.g. every MMSI with a berth visit in the §4q ledger + a vessel-database
+   export of LNG carriers).
+2. Point-in-time TTF M1 / M+1 settlements (ICE Endex) and a JKM source as data layers of their own.
+3. Register the forward test (N ≥ 9: horizon, instruments, roll, costs, the spread before the event) before reading any
+   price next to the macro log; until then the confidence is a score.
+4. Dashboard: the ⚡ Live Signal Feed reads `data/signals_log.json` only - a macro tab is a separate change.
+5. Coastline distance (e.g. Natural Earth 1:10 m) instead of the port proxy, and other basins (Pacific after Panama, Middle
+   East / Australia → Europe) = new hub-registry / detector versions.
+
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
   Trials #1/#2 ran on the unaligned grid: every VER.VI pair mixed prices ~55 min apart and its
@@ -2920,6 +3040,11 @@ Open items:
   absolute send-out threshold measures "terminal idle", not "cargo not yet visible" - and the v2.1 delta rule is
   "stagnant" for almost every discharge (the ENTSOG filter has little discriminating power); the 24 h baseline window
   overlaps the discharge itself (§4u).
+- Macro pivot engine (§4v): no mid-ocean AIS in the repo (the recorder keeps berth-near positions from terrestrial
+  receivers) - the detector runs on satellite extracts only; "offshore" is distance to 47 port reference points, not a
+  coastline; laden / ballast follows the crew-entered draught and class priors (± 0.3 m); the fleet universe is an input
+  (AIS type 80-89 does not separate LNG from oil tankers); Suez re-routing reads as a pivot until Gibraltar; no TTF
+  M1 / M+1 or JKM price source - the curve condition is an input and the JKM leg cannot be evaluated yet.
 - OU half-life is measured in bars; since script v3 the holding cap converts it to wall-clock hours
   (H = 2.5 · t½_bars · mean h/bar). Trials #2/#3 used the bars value as hours (cap ≈ 0.7–1.4 t½).
 

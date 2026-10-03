@@ -9,6 +9,11 @@ a trial (N ≥ 8, paper §6.2) without a threshold fitted to its outcome. ``data
 ``event-engine-v2-2026-10-02`` = v1 (``event-engine-v1-2026-10-01``) + the AIS discrepancy scan with ENTSOG
 nominations; every v1 constant is unchanged (a test re-derives the v1 hash from the v2 payload), so v1 and v2 records
 of the signal log follow the same REMIT / AIS / storage rules.
+Module 6 (``src.signals.macro_engine``, DOCUMENTATION.md §4v) reuses :class:`TradeSignal` and :class:`SignalLog` for its
+spread legs: the vocabulary adds the triggers ``MACRO_PIVOT`` / ``MACRO_FLOATING_STORAGE`` and the instruments
+``JKM_PROMPT`` / ``TTF_NEXT_MONTH``. No ``EventEngineSpec`` field changes (the frozen hash is unchanged) and the
+module-6 legs go to their own log (``data/macro_signals_log.json``, stamped with the macro engine version), never into
+the trial-N = 8 record ``data/signals_log.json``.
 ``event-engine-v2.1-2026-10-02`` (**frozen target specification of trial N = 8**, DOCUMENTATION.md §4u) = v2 + the
 relative baseline delta of the AIS scan. The terminals run a continuous base-load send-out of 10 000-25 000 MWh/h, so the
 v2 level test "nomination < 1 000 MWh/h" fired only at an idle terminal; v2.1 asks instead whether the nomination of the
@@ -170,7 +175,7 @@ logger = logging.getLogger(__name__)
 # Vocabulary
 # ---------------------------------------------------------------------------------------------------------------------
 Action = Literal["BUY", "SELL", "NEUTRAL"]
-TriggerSource = Literal["REMIT_FASTPATH", "AIS_DISCREPANCY", "STORAGE_REGIME"]
+TriggerSource = Literal["REMIT_FASTPATH", "AIS_DISCREPANCY", "STORAGE_REGIME", "MACRO_PIVOT", "MACRO_FLOATING_STORAGE"]
 ACTIONS: Final[tuple[str, ...]] = get_args(Action)
 TRIGGER_SOURCES: Final[tuple[str, ...]] = get_args(TriggerSource)
 BUY: Final[Action] = "BUY"
@@ -179,9 +184,13 @@ NEUTRAL: Final[Action] = "NEUTRAL"
 TRIGGER_REMIT: Final[TriggerSource] = "REMIT_FASTPATH"
 TRIGGER_AIS: Final[TriggerSource] = "AIS_DISCREPANCY"
 TRIGGER_STORAGE: Final[TriggerSource] = "STORAGE_REGIME"
+TRIGGER_MACRO_PIVOT: Final[TriggerSource] = "MACRO_PIVOT"                      # module 6 (src.signals.macro_engine)
+TRIGGER_MACRO_FLOATING: Final[TriggerSource] = "MACRO_FLOATING_STORAGE"        # module 6
 
 INSTRUMENT_TTF: Final[str] = "TTF_PROMPT"
 INSTRUMENT_NBP: Final[str] = "NBP_PROMPT"
+INSTRUMENT_JKM: Final[str] = "JKM_PROMPT"                 # module 6 spread leg (Platts JKM front month)
+INSTRUMENT_TTF_NEXT_MONTH: Final[str] = "TTF_NEXT_MONTH"  # module 6 calendar-spread leg (TTF M+1)
 INSTRUMENT_DE_POWER: Final[str] = "DE_POWER_BASE"
 INSTRUMENT_FR_POWER: Final[str] = "FR_POWER_BASE"
 INSTRUMENT_NL_POWER: Final[str] = "NL_POWER_BASE"
@@ -359,8 +368,9 @@ V2_FIELDS: Final[tuple[str, ...]] = (
     "ais_detector_spec_sha256", "nomination_source", "entsog_spec_sha256")
 V21_FIELDS: Final[tuple[str, ...]] = (
     "ais_nomination_rule", "ais_min_nomination_increase_mwh_h", "ais_max_nomination_ratio")
+MACRO_INSTRUMENTS: Final[frozenset[str]] = frozenset({INSTRUMENT_JKM, INSTRUMENT_TTF_NEXT_MONTH})   # module 6 legs only
 INSTRUMENTS: Final[frozenset[str]] = frozenset(
-    {instrument for _, instrument in SPEC.power_instruments} | {INSTRUMENT_TTF, INSTRUMENT_NBP})
+    {instrument for _, instrument in SPEC.power_instruments} | {INSTRUMENT_TTF, INSTRUMENT_NBP} | MACRO_INSTRUMENTS)
 
 
 def v1_projection_sha256(spec: EventEngineSpec = SPEC) -> str:
@@ -506,9 +516,10 @@ class TradeSignal:
     def is_directional(self) -> bool:
         return self.action != NEUTRAL
 
-    def to_record(self) -> dict[str, Any]:
-        """JSON-serialisable record of the signal log (with the engine version that produced it)."""
-        return {**asdict(self), "engine_spec": SPEC.version}
+    def to_record(self, engine_spec: str | None = None) -> dict[str, Any]:
+        """JSON-serialisable record of the signal log with the engine version that produced it (default: this
+        engine's ``SPEC.version``; module 6 passes its own)."""
+        return {**asdict(self), "engine_spec": engine_spec or SPEC.version}
 
     @classmethod
     def from_record(cls, record: Mapping[str, Any]) -> TradeSignal:
@@ -1432,13 +1443,13 @@ class SignalLog:
         """
         return [TradeSignal.from_record(r) for r in self.read_records()]
 
-    def append(self, signals: Iterable[TradeSignal]) -> int:
-        """Append signals (atomic rewrite).
+    def append(self, signals: Iterable[TradeSignal], *, engine_spec: str | None = None) -> int:
+        """Append signals (atomic rewrite); ``engine_spec`` stamps the records (default: this engine's version).
 
         Raises:
             OSError: the log or its lock cannot be written - the caller still alerts and logs the signal.
         """
-        new = [s.to_record() for s in signals]
+        new = [s.to_record(engine_spec) for s in signals]
         if not new:
             return 0
         self.path.parent.mkdir(parents=True, exist_ok=True)

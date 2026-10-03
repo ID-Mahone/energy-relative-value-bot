@@ -79,6 +79,17 @@ means the market anticipated the discharge → no signal (`event-engine-v2.1-202
 Live at the freeze: Gate +718 MWh/h, Wilhelmshaven +0 → stagnant, so the rule now fires on practically every eligible
 discharge - trial N = 8 effectively tests "observed NWE cargo discharge → TTF drift" (`DOCUMENTATION.md` §4u).
 
+**Module 6 - global LNG macro pivot engine (2026-10-03, alert / paper mode, not wired live, no return contact):**
+`src/macro/` adds great-circle / ETA math with a hub registry (Sabine Pass, Gate, Tokyo Bay, Cape of Good Hope, Panama)
+and `LngTrajectoryAnalyzer`, a bounded 48 h memory per MMSI that detects a laden carrier's mid-voyage pivot from an Asia
+route to NW Europe (≥ 75 % of the last 12 h on a Europe course after ≥ 75 % Asia course, ETA mismatch +6 h - a 4 h storm
+detour never qualifies) and floating storage (SOG < 11 kn for > 24 h, ≥ 200 nm from any port, TTF curve in contango);
+`src/signals/macro_engine.py` maps them to two-leg spreads of the module-5 `TradeSignal` - `SELL TTF_PROMPT, BUY
+JKM_PROMPT` and `SELL TTF_PROMPT, BUY TTF_NEXT_MONTH` - with the STI / kill-switch gates, its own log
+(`data/macro_signals_log.json`) and a causal replay simulator. Frozen `macro-pivot-v1-2026-10-03` /
+`macro-engine-v1-2026-10-03`; it needs satellite AIS and a TTF M1/M+1 source before it can run live, and any study on
+it is a new trial (N ≥ 9) (`DOCUMENTATION.md` §4v).
+
 **Command center (display only):** the Streamlit dashboard has four terminal tabs - a pydeck 3D map of the 12 LNG
 terminal geofences with AIS carriers (COG/SOG vectors), LNG draught analytics with an injection calculator (the detector's
 rule), a REMIT incident ticker (unplanned outages DE/FR/NL/BE/Nordics, exposure-mapper badges, Δ_Latenz vs. ENTSO-E) and
@@ -130,12 +141,14 @@ src/
 ├── research/                  # hourly walk-forward trials, DSR calculator + trial registry
 ├── signals/                   # daily z-score engine (D3) + module 5 event engine (REMIT / AIS / storage → TradeSignal,
 │                              # AIS discrepancy scan: AIS record log × ENTSOG nominations, v2.1 baseline delta)
+├── macro/                     # module 6: great-circle / ETA math + hub registry, LNG mid-voyage pivot & floating
+│                              # storage detector (bounded rolling memory per MMSI); signals/macro_engine.py → spreads
 ├── notifications/             # Telegram / webhook alerts; module 5 alert matrix (Markdown cards, Slack / Teams)
 ├── dashboard/components/      # command-center tabs: maritime GIS (pydeck), draught analytics, REMIT ticker, storage,
 │                              # live signal feed (module 5)
 └── legacy_fundamentals/       # quarantined legacy modules (never imported; see docs/FUNDAMENTAL_AUDIT.md)
 docs/                          # research paper, audit and generated study reports
-tests/                         # 1537 tests (synthetic data; study modules mutation-checked)
+tests/                         # 1633 tests (synthetic data; study modules mutation-checked)
 ```
 
 ## Quickstart
