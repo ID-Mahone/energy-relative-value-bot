@@ -99,3 +99,11 @@ data/.macro_signals_log.json.*.tmp
 # ENTSOG send-out nominations (src.data.entsog_client): raw answers used by the AIS discrepancy scan. NOT reproducible:
 # the API serves only the current (re)nomination - the snapshots are the vintage of what was known at decision time.
 data/fundamental/entsog/
+
+# Module 6 synthetic S-AIS backtest (src.data.synthetic_ais_generator, scripts.run_macro_backtest, §4w): data set
+# (≈ 375 MB), ground-truth manifest, replay cache and report - fully reproducible from code + seed, never a trial record.
+data/synthetic_s_ais_*.jsonl.gz
+data/synthetic_s_ais_*.manifest.json
+data/synthetic_s_ais_*.replay.json
+data/synthetic_macro_backtest_report.json
+data/.synthetic_*

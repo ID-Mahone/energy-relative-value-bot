@@ -1,0 +1,88 @@
+2026-10-03 16:07:06,804 INFO macro_backtest: 🛰️  Erzeuge synthetische S-AIS-Historie: 50 Carrier × 182 Tage, 600 s Meldetakt (great_circle) …
+2026-10-03 16:07:10,217 INFO src.data.synthetic_ais_generator: … Tag 30/182 geschrieben (222000 Meldungen)
+2026-10-03 16:07:12,913 INFO src.data.synthetic_ais_generator: … Tag 60/182 geschrieben (444000 Meldungen)
+2026-10-03 16:07:15,589 INFO src.data.synthetic_ais_generator: … Tag 90/182 geschrieben (666000 Meldungen)
+2026-10-03 16:07:18,320 INFO src.data.synthetic_ais_generator: … Tag 120/182 geschrieben (888000 Meldungen)
+2026-10-03 16:07:21,127 INFO src.data.synthetic_ais_generator: … Tag 150/182 geschrieben (1110000 Meldungen)
+2026-10-03 16:07:23,884 INFO src.data.synthetic_ais_generator: … Tag 180/182 geschrieben (1332000 Meldungen)
+2026-10-03 16:07:24,142 INFO src.data.synthetic_ais_generator: ✅ /tmp/claude-0/s/gc600.jsonl.gz: 1310400 Positionen + 36400 Stammdaten, 10 Anomalien, 17.3 s
+2026-10-03 16:07:24,151 INFO macro_backtest: 📈 Synthetischer Markt synthetic-gas-market-v1-2026-10-03: 1450 Bars, 145 TTF-Settlements, erzwungene Drift -8.0 % / 72 h nach 5 Pivots (Ground Truth)
+2026-10-03 16:07:24,152 INFO macro_backtest: ▶️  Replay: 1346800 Records chronologisch durch LngTrajectoryAnalyzer (macro-pivot-v1-2026-10-03) + MacroSignalEngine (macro-engine-v1-2026-10-03), 2 Worker …
+2026-10-03 16:09:11,768 INFO src.analytics.macro_replay: Replay: 1346800 Records, 10 Events, 10 Spreads in 107.6 s (2 Worker, 79.9 µs/Record)
+2026-10-03 16:09:11,770 INFO macro_backtest:   Detektor-Statistik: {'accepted': 1310400, 'thinned': 0, 'statics': 36400, 'out_of_order': 0, 'future': 0, 'rejected': 0, 'no_position': 0, 'not_in_fleet': 0, 'evicted_stale': 0, 'evicted_capacity': 0, 'pivots': 5, 'floating': 5}
+2026-10-03 16:09:11,770 INFO macro_backtest: ── Detektion vs. Ground Truth ─────────────────────────────────────────────
+2026-10-03 16:09:11,770 INFO macro_backtest:   ✅ pivot-01  MMSI 999100033  Ereignis 2026-03-17 16:54  → erkannt 2026-03-18 02:21  (Latenz   9.5 h)
+2026-10-03 16:09:11,770 INFO macro_backtest:   ✅ slow-01   MMSI 999100017  Ereignis 2026-04-08 07:16  → erkannt 2026-04-09 08:21  (Latenz  25.1 h)
+2026-10-03 16:09:11,770 INFO macro_backtest:   ✅ pivot-02  MMSI 999100028  Ereignis 2026-04-15 17:32  → erkannt 2026-04-16 03:01  (Latenz   9.5 h)
+2026-10-03 16:09:11,770 INFO macro_backtest:   ✅ slow-02   MMSI 999100034  Ereignis 2026-05-10 20:45  → erkannt 2026-05-11 21:51  (Latenz  25.1 h)
+2026-10-03 16:09:11,770 INFO macro_backtest:   ✅ pivot-03  MMSI 999100032  Ereignis 2026-05-18 15:36  → erkannt 2026-05-19 01:01  (Latenz   9.4 h)
+2026-10-03 16:09:11,770 INFO macro_backtest:   ✅ slow-03   MMSI 999100003  Ereignis 2026-06-12 19:11  → erkannt 2026-06-13 20:21  (Latenz  25.2 h)
+2026-10-03 16:09:11,770 INFO macro_backtest:   ✅ pivot-04  MMSI 999100035  Ereignis 2026-06-17 20:45  → erkannt 2026-06-18 06:11  (Latenz   9.4 h)
+2026-10-03 16:09:11,770 INFO macro_backtest:   ✅ slow-04   MMSI 999100030  Ereignis 2026-07-14 20:39  → erkannt 2026-07-15 21:41  (Latenz  25.0 h)
+2026-10-03 16:09:11,770 INFO macro_backtest:   ✅ pivot-05  MMSI 999100050  Ereignis 2026-07-21 13:14  → erkannt 2026-07-21 22:41  (Latenz   9.5 h)
+2026-10-03 16:09:11,770 INFO macro_backtest:   ✅ slow-05   MMSI 999100044  Ereignis 2026-08-16 00:05  → erkannt 2026-08-17 01:11  (Latenz  25.1 h)
+2026-10-03 16:09:11,771 INFO macro_backtest:   Pivot          Recall 100% | Latenz Median 9.5 h (min 9.4, max 9.5)
+2026-10-03 16:09:11,771 INFO macro_backtest:   Slow Steaming  Recall 100% | Latenz Median 25.1 h (min 25.0, max 25.2)
+2026-10-03 16:09:11,771 INFO macro_backtest:   False Positives: 0
+2026-10-03 16:09:11,780 INFO macro_backtest: ── Backtest (Haltedauer 72 h, Kosten ×1) ───────────────────────────────────
+2026-10-03 16:09:11,780 INFO macro_backtest:   Trades 10 (übersprungen: {'risk_gated': 0, 'capacity': 0, 'no_price_after_signal': 0}) | Netto +15.90 % | Hit-Rate 70 % | Max DD -2.47 %
+2026-10-03 16:09:11,780 INFO macro_backtest:   Sharpe ann. +3.31 (T = 145 Handelstage, Schiefe +3.42, Kurtosis 20.1)
+2026-10-03 16:09:11,780 INFO macro_backtest:   DSR 91.8 % (N = 9, SR0 ann. +2.01, z +1.39) | PSR(0) 100.0 % | MinTRL(0) 32 Tage  ❌ DSR < 95 %
+2026-10-03 16:09:11,780 INFO macro_backtest:     MACRO_FLOATING_STORAGE    5 Trades | Hit  40 % | Ø +22 bps | Σ +1.11 % | Sharpe +0.73
+2026-10-03 16:09:11,780 INFO macro_backtest:     MACRO_PIVOT               5 Trades | Hit 100 % | Ø +296 bps | Σ +14.79 % | Sharpe +3.19
+2026-10-03 16:09:11,792 INFO macro_backtest: ── Placebo (keine erzwungene Reaktion, gleiche Signale) ────────────────────
+2026-10-03 16:09:11,792 INFO macro_backtest:   Trades 10 (übersprungen: {'risk_gated': 0, 'capacity': 0, 'no_price_after_signal': 0}) | Netto -0.08 % | Hit-Rate 50 % | Max DD -4.48 %
+2026-10-03 16:09:11,792 INFO macro_backtest:   Sharpe ann. -0.02 (T = 145 Handelstage, Schiefe +2.16, Kurtosis 24.9)
+2026-10-03 16:09:11,792 INFO macro_backtest:   DSR 6.2 % (N = 9, SR0 ann. +2.01, z -1.53) | PSR(0) 49.4 % | MinTRL(0) n/a Tage  ❌ DSR < 95 %
+2026-10-03 16:09:11,792 INFO macro_backtest:     MACRO_FLOATING_STORAGE    5 Trades | Hit  40 % | Ø +22 bps | Σ +1.10 % | Sharpe +0.72
+2026-10-03 16:09:11,792 INFO macro_backtest:     MACRO_PIVOT               5 Trades | Hit  60 % | Ø -24 bps | Σ -1.18 % | Sharpe -0.32
+2026-10-03 16:09:11,807 INFO macro_backtest: ── Kosten-Stress ───────────────────────────────────────────────────────────
+2026-10-03 16:09:11,807 INFO macro_backtest:   Kosten ×1: Netto +15.90 % | Sharpe +3.31 | DSR 91.8 %
+2026-10-03 16:09:11,807 INFO macro_backtest:   Kosten ×2: Netto +15.30 % | Sharpe +3.20 | DSR 89.3 %
+2026-10-03 16:09:11,807 INFO macro_backtest:   Kosten ×4: Netto +14.10 % | Sharpe +2.97 | DSR 83.2 %
+2026-10-03 16:09:11,807 INFO macro_backtest: ⏱️  Pipeline 125.0 s (Replay 107.6 s)
+2026-10-03 16:09:11,809 INFO macro_backtest: 📝 Report: /tmp/claude-0/s/gc600_report.json (synthetisch - kein Trial, Trial-Log unberührt)
+2026-10-03 16:09:13,151 INFO macro_backtest: 🛰️  Erzeuge synthetische S-AIS-Historie: 50 Carrier × 182 Tage, 600 s Meldetakt (ocean) …
+2026-10-03 16:09:16,559 INFO src.data.synthetic_ais_generator: … Tag 30/182 geschrieben (222000 Meldungen)
+2026-10-03 16:09:19,347 INFO src.data.synthetic_ais_generator: … Tag 60/182 geschrieben (444000 Meldungen)
+2026-10-03 16:09:22,104 INFO src.data.synthetic_ais_generator: … Tag 90/182 geschrieben (666000 Meldungen)
+2026-10-03 16:09:24,899 INFO src.data.synthetic_ais_generator: … Tag 120/182 geschrieben (888000 Meldungen)
+2026-10-03 16:09:27,653 INFO src.data.synthetic_ais_generator: … Tag 150/182 geschrieben (1110000 Meldungen)
+2026-10-03 16:09:30,394 INFO src.data.synthetic_ais_generator: … Tag 180/182 geschrieben (1332000 Meldungen)
+2026-10-03 16:09:30,652 INFO src.data.synthetic_ais_generator: ✅ /tmp/claude-0/s/ocean600.jsonl.gz: 1310400 Positionen + 36400 Stammdaten, 10 Anomalien, 17.5 s
+2026-10-03 16:09:30,661 INFO macro_backtest: 📈 Synthetischer Markt synthetic-gas-market-v1-2026-10-03: 1450 Bars, 145 TTF-Settlements, erzwungene Drift -8.0 % / 72 h nach 5 Pivots (Ground Truth)
+2026-10-03 16:09:30,662 INFO macro_backtest: ▶️  Replay: 1346800 Records chronologisch durch LngTrajectoryAnalyzer (macro-pivot-v1-2026-10-03) + MacroSignalEngine (macro-engine-v1-2026-10-03), 2 Worker …
+2026-10-03 16:11:15,467 INFO src.analytics.macro_replay: Replay: 1346800 Records, 10 Events, 10 Spreads in 104.8 s (2 Worker, 77.8 µs/Record)
+2026-10-03 16:11:15,468 INFO macro_backtest:   Detektor-Statistik: {'accepted': 1310400, 'thinned': 0, 'statics': 36400, 'out_of_order': 0, 'future': 0, 'rejected': 0, 'no_position': 0, 'not_in_fleet': 0, 'evicted_stale': 0, 'evicted_capacity': 0, 'pivots': 5, 'floating': 5}
+2026-10-03 16:11:15,468 INFO macro_backtest: ── Detektion vs. Ground Truth ─────────────────────────────────────────────
+2026-10-03 16:11:15,468 INFO macro_backtest:   ✅ pivot-01  MMSI 999100033  Ereignis 2026-03-17 19:03  → erkannt 2026-03-18 04:21  (Latenz   9.3 h)
+2026-10-03 16:11:15,469 INFO macro_backtest:   ✅ slow-01   MMSI 999100017  Ereignis 2026-04-08 15:12  → erkannt 2026-04-09 16:11  (Latenz  25.0 h)
+2026-10-03 16:11:15,469 INFO macro_backtest:   ✅ pivot-02  MMSI 999100028  Ereignis 2026-04-16 01:15  → erkannt 2026-04-16 10:31  (Latenz   9.3 h)
+2026-10-03 16:11:15,469 INFO macro_backtest:   ✅ slow-02   MMSI 999100034  Ereignis 2026-05-11 10:44  → erkannt 2026-05-12 11:51  (Latenz  25.1 h)
+2026-10-03 16:11:15,469 INFO macro_backtest:   ✅ pivot-03  MMSI 999100013  Ereignis 2026-05-18 14:56  → erkannt 2026-05-19 00:11  (Latenz   9.3 h)
+2026-10-03 16:11:15,469 INFO macro_backtest:   ✅ slow-03   MMSI 999100003  Ereignis 2026-06-13 15:18  → erkannt 2026-06-14 16:21  (Latenz  25.0 h)
+2026-10-03 16:11:15,469 INFO macro_backtest:   ✅ pivot-04  MMSI 999100035  Ereignis 2026-06-18 16:35  → erkannt 2026-06-19 01:51  (Latenz   9.3 h)
+2026-10-03 16:11:15,469 INFO macro_backtest:   ✅ slow-04   MMSI 999100030  Ereignis 2026-07-15 22:43  → erkannt 2026-07-16 23:51  (Latenz  25.1 h)
+2026-10-03 16:11:15,469 INFO macro_backtest:   ✅ pivot-05  MMSI 999100007  Ereignis 2026-07-19 18:08  → erkannt 2026-07-20 03:31  (Latenz   9.4 h)
+2026-10-03 16:11:15,469 INFO macro_backtest:   ✅ slow-05   MMSI 999100031  Ereignis 2026-08-15 11:26  → erkannt 2026-08-16 12:31  (Latenz  25.1 h)
+2026-10-03 16:11:15,469 INFO macro_backtest:   Pivot          Recall 100% | Latenz Median 9.3 h (min 9.3, max 9.4)
+2026-10-03 16:11:15,469 INFO macro_backtest:   Slow Steaming  Recall 100% | Latenz Median 25.1 h (min 25.0, max 25.1)
+2026-10-03 16:11:15,469 INFO macro_backtest:   False Positives: 0
+2026-10-03 16:11:15,479 INFO macro_backtest: ── Backtest (Haltedauer 72 h, Kosten ×1) ───────────────────────────────────
+2026-10-03 16:11:15,479 INFO macro_backtest:   Trades 10 (übersprungen: {'risk_gated': 0, 'capacity': 0, 'no_price_after_signal': 0}) | Netto +21.79 % | Hit-Rate 70 % | Max DD -1.25 %
+2026-10-03 16:11:15,479 INFO macro_backtest:   Sharpe ann. +3.66 (T = 145 Handelstage, Schiefe +4.90, Kurtosis 34.2)
+2026-10-03 16:11:15,479 INFO macro_backtest:   DSR 98.7 % (N = 9, SR0 ann. +2.01, z +2.23) | PSR(0) 100.0 % | MinTRL(0) 17 Tage  ✅ DSR ≥ 95 %
+2026-10-03 16:11:15,479 INFO macro_backtest:     MACRO_FLOATING_STORAGE    5 Trades | Hit  40 % | Ø +44 bps | Σ +2.18 % | Sharpe +1.49
+2026-10-03 16:11:15,479 INFO macro_backtest:     MACRO_PIVOT               5 Trades | Hit 100 % | Ø +392 bps | Σ +19.61 % | Sharpe +3.38
+2026-10-03 16:11:15,490 INFO macro_backtest: ── Placebo (keine erzwungene Reaktion, gleiche Signale) ────────────────────
+2026-10-03 16:11:15,490 INFO macro_backtest:   Trades 10 (übersprungen: {'risk_gated': 0, 'capacity': 0, 'no_price_after_signal': 0}) | Netto +5.48 % | Hit-Rate 50 % | Max DD -2.76 %
+2026-10-03 16:11:15,490 INFO macro_backtest:   Sharpe ann. +1.31 (T = 145 Handelstage, Schiefe +5.39, Kurtosis 51.3)
+2026-10-03 16:11:15,490 INFO macro_backtest:   DSR 25.5 % (N = 9, SR0 ann. +2.01, z -0.66) | PSR(0) 89.3 % | MinTRL(0) 254 Tage  ❌ DSR < 95 %
+2026-10-03 16:11:15,490 INFO macro_backtest:     MACRO_FLOATING_STORAGE    5 Trades | Hit  40 % | Ø +43 bps | Σ +2.17 % | Sharpe +1.49
+2026-10-03 16:11:15,490 INFO macro_backtest:     MACRO_PIVOT               5 Trades | Hit  60 % | Ø +66 bps | Σ +3.30 % | Sharpe +0.84
+2026-10-03 16:11:15,506 INFO macro_backtest: ── Kosten-Stress ───────────────────────────────────────────────────────────
+2026-10-03 16:11:15,506 INFO macro_backtest:   Kosten ×1: Netto +21.79 % | Sharpe +3.66 | DSR 98.7 %
+2026-10-03 16:11:15,506 INFO macro_backtest:   Kosten ×2: Netto +21.19 % | Sharpe +3.57 | DSR 98.1 %
+2026-10-03 16:11:15,506 INFO macro_backtest:   Kosten ×4: Netto +19.99 % | Sharpe +3.38 | DSR 96.1 %
+2026-10-03 16:11:15,506 INFO macro_backtest: ⏱️  Pipeline 122.4 s (Replay 104.8 s)
+2026-10-03 16:11:15,508 INFO macro_backtest: 📝 Report: /tmp/claude-0/s/ocean600_report.json (synthetisch - kein Trial, Trial-Log unberührt)

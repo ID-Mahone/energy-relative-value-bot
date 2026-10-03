@@ -90,6 +90,18 @@ JKM_PROMPT` and `SELL TTF_PROMPT, BUY TTF_NEXT_MONTH` - with the STI / kill-swit
 `macro-engine-v1-2026-10-03`; it needs satellite AIS and a TTF M1/M+1 source before it can run live, and any study on
 it is a new trial (N ≥ 9) (`DOCUMENTATION.md` §4v).
 
+**Module 6 - synthetic S-AIS backtest & DSR pipeline (2026-10-03, synthetic only, not a trial):**
+`src/data/synthetic_ais_generator.py` generates 6 months of 1-minute S-AIS for 50 LNG carriers US Gulf ⇄ Tokyo via the
+Cape (13.1 M records, weather detours ≤ 10°, 5 injected mid-voyage pivots, 5 slow-steaming runs 18 → 9 kn for 48 h,
+ground truth in a manifest); `scripts/run_macro_backtest.py` streams it chronologically through the frozen detector /
+engine (vessel-sharded, proven identical to `simulate`), scores detections against the ground truth and evaluates the
+spreads on a synthetic TTF / JKM market (TTF forced −8 % over 72 h after each pivot) with `src/analytics/dsr_evaluator.py`
+(Sharpe, max DD, hit rate, DSR via `dsr_calculator`, placebo, cost stress, power curve). Result: 10 / 10 anomalies found
+(pivot latency ≈ 9.3 h, floating ≈ 25 h), Sharpe 3.3 yet **DSR 91 % < 95 %** at N = 9 (kurtosis 20); power: P(DSR ≥ 95 %)
+= 34 % at −8 % per pivot - a 6-month forward test with ≈ 5 events is under-powered. The run found a **detector defect**:
+with 1-min reports a single ≥ 11 kn report overwritten in its 10-min bucket re-arms floating storage → a duplicate spread
+(pinned as strict `xfail`; fix = new detector version) (`DOCUMENTATION.md` §4w).
+
 **Command center (display only):** the Streamlit dashboard has four terminal tabs - a pydeck 3D map of the 12 LNG
 terminal geofences with AIS carriers (COG/SOG vectors), LNG draught analytics with an injection calculator (the detector's
 rule), a REMIT incident ticker (unplanned outages DE/FR/NL/BE/Nordics, exposure-mapper badges, Δ_Latenz vs. ENTSO-E) and
@@ -143,12 +155,15 @@ src/
 │                              # AIS discrepancy scan: AIS record log × ENTSOG nominations, v2.1 baseline delta)
 ├── macro/                     # module 6: great-circle / ETA math + hub registry, LNG mid-voyage pivot & floating
 │                              # storage detector (bounded rolling memory per MMSI); signals/macro_engine.py → spreads
+├── analytics/                 # module 6 backtest layer: streaming / sharded replay + ground-truth matching, synthetic
+│                              # TTF / JKM market and DSR evaluator (synthetic S-AIS generator in data/)
 ├── notifications/             # Telegram / webhook alerts; module 5 alert matrix (Markdown cards, Slack / Teams)
 ├── dashboard/components/      # command-center tabs: maritime GIS (pydeck), draught analytics, REMIT ticker, storage,
 │                              # live signal feed (module 5)
 └── legacy_fundamentals/       # quarantined legacy modules (never imported; see docs/FUNDAMENTAL_AUDIT.md)
+scripts/                       # operator scripts (python3 -m scripts.run_macro_backtest - synthetic module-6 backtest)
 docs/                          # research paper, audit and generated study reports
-tests/                         # 1633 tests (synthetic data; study modules mutation-checked)
+tests/                         # 1701 tests (synthetic data; study modules mutation-checked; 1 strict xfail = §4w defect)
 ```
 
 ## Quickstart
@@ -162,6 +177,7 @@ docker compose --profile remit --profile signals up -d bot-signal-engine     # m
 docker compose --profile ais --profile signals up -d bot-signal-ais          # module 5 AIS × ENTSOG discrepancy scan (paper)
 docker compose --profile research run --rm bot-research python3 -m pytest -q
 docker compose --profile research run --rm bot-research python3 -m src.analysis.ml_alpha_engine   # example study
+docker compose --profile research run --rm bot-research python3 -m scripts.run_macro_backtest     # synthetic module-6 backtest
 ```
 
 After every `git pull` on the server: `docker compose restart bot-dashboard bot-scheduler` (see `DOCUMENTATION.md` §6);

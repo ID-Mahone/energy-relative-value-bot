@@ -139,6 +139,12 @@ src/
 │                                  # Asia → NW Europe + floating storage / slow steaming events, frozen SPEC (§4v)
 ├── signals/macro_engine.py        # MODULE 6: events → spread TradeSignals (SELL TTF / BUY JKM, SELL TTF M1 / BUY M+1),
 │                                  # STI + kill-switch gates, macro signal log, causal replay simulator, CLI (§4v)
+├── data/synthetic_ais_generator.py# MODULE 6 TEST DATA (synthetic, §4w): 50 LNG carriers US Gulf ⇄ Tokyo via Cape, 1-min S-AIS,
+│                                  # weather detours ≤ 10°, 5 injected pivots + 5 slow-steaming runs, ground-truth manifest
+├── analytics/dsr_evaluator.py     # §4w: synthetic TTF / JKM market (forced TTF drift after ground-truth pivots), spread P&L,
+│                                  # Sharpe / max DD / hit rate, DSR + PSR + MinTRL via research/dsr_calculator, power curve
+├── analytics/macro_replay.py      # §4w: streaming replay of an AIS file (= macro_engine.simulate), vessel-sharded workers,
+│                                  # detections vs. injected ground truth (recall, latency, false positives)
 ├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
 ├── backtest/inner_walk_forward.py # Phase D4: annual refit, validation 2017-2019, gates G4-G6
 ├── backtest/holdout_trial.py      # #13: registered holdout trial path A1 (EUR anchor) - pre-flight, --confirm-trial, single use
@@ -152,6 +158,8 @@ src/
 └── legacy_fundamentals/           # QUARANTINE: 12 fundamental modules restored verbatim from main/stash (ENTSO-E load/
                                    # generation, veto oracle + EIC map, Open-Meteo archive, gas/CO2, stress index, T+1 DA);
                                    # provenance-checked, never imported by live/research code - audit: docs/FUNDAMENTAL_AUDIT.md
+scripts/run_macro_backtest.py      # §4w: synthetic module-6 backtest - generate → replay → detection report → DSR evaluator,
+                                   # placebo, cost stress, power curve (prints / JSON report only; no trial registration)
 app.py                             # Dashboard / command center: live ledger, terminal tabs (§4s), signal feed (§4t), trial
                                    # registry, CSS analytics
 .streamlit/config.toml             # dark terminal theme (palette of src/dashboard/components/common.py)
@@ -2957,6 +2965,104 @@ Open items:
 4. Dashboard: the ⚡ Live Signal Feed reads `data/signals_log.json` only - a macro tab is a separate change.
 5. Coastline distance (e.g. Natural Earth 1:10 m) instead of the port proxy, and other basins (Pacific after Panama, Middle
    East / Australia → Europe) = new hub-registry / detector versions.
+6. Floating-storage re-arming defect found by the synthetic run (§4w, finding 1) - fix only as a new detector version.
+
+### 4w. Module 6 - synthetic S-AIS history & DSR backtest pipeline (branch `feature/macro-pivot-engine`)
+**Status (2026-10-03): synthetic plumbing / detection / power test - no market data, not a registered trial.**
+`data/dsr_trial_log.json`, `data/signals_log.json` and `data/macro_signals_log.json` are never touched (AST guard in
+`tests/test_analytics.py`); N of the DSR is an argument (default 9 = the hurdle of the registered module-6 forward test).
+The detector and engine of §4v are used unchanged - `verify_spec()` stays clean, both hashes are re-asserted.
+
+```bash
+python3 -m src.data.synthetic_ais_generator           # 50 carriers × 182 d × 60 s → data/synthetic_s_ais_6m.jsonl.gz (+ manifest)
+python3 -m scripts.run_macro_backtest                 # generate / reuse → replay → detection report → DSR evaluator → report JSON
+python3 -m scripts.run_macro_backtest --routing ocean --step-s 600 --data /tmp/ocean.jsonl.gz --power-paths 0   # stress
+python3 -m pytest -q tests/test_analytics.py
+```
+
+| Layer | Definition |
+|---|---|
+| Generator `synthetic-s-ais-v1-2026-10-03` (`src/data/synthetic_ais_generator.py`) | 50 carriers of the registry's deep-sea classes (laden / ballast draught from the registry notes, not from the detector's thresholds); cycle Sabine Pass → Cape → Tokyo Bay laden, back in ballast, 36 h port calls, 18 kn, 2 h ramps; great-circle legs of `ROUTE_ASIA_VIA_CAPE` (`--routing ocean`: Yucatán / Jamaica / St Lucia / Cabo São Roque / Ushant / Dover sea lanes); weather detours Poisson 0.5 / day, 3-10° off track for 1-3 h and back; noise SOG σ 0.2 kn, COG σ 0.8°, heading σ 1.5°; one type-1 report per 60 s event time, type 5 every 6 h, receipt = event + 60 s; 5 pivots (hard 30-min turn to Gate after 72 h, AIS destination updated 24 h later) and 5 slow-steaming runs (18 → 9 kn, 1 h ramps, 48 h hold, whole run ≥ 250 nm from every port reference **and** a 30-point coastline proxy), placed on quantile-spread laden departures; closed-form state per minute, streamed in day chunks; `AisRecord.to_record()` lines in replay order, gzip without name / mtime (byte-identical per spec), atomic writes; manifest with spec hash, data SHA-256 and ground truth |
+| Market `synthetic-gas-market-v1-2026-10-03` (`src/analytics/dsr_evaluator.py`) | hourly bars 07-16 UTC on weekdays; correlated log random walks TTF M1 / JKM (σ 55 % p.a., ρ 0.75), TTF M+1 = M1 · e^c with OU log calendar spread (mean +3 %, half-life 10 d, sd 2.5 %); **forced reaction**: after the ground-truth event time of every pivot the whole TTF curve (not JKM) drifts −8 % linearly over 72 h and stays; floating storage gets none (negative control); daily 16:00 settlement published 16:30 UTC = the detector's `CalendarSpreadQuote` stream |
+| Replay (`src/analytics/macro_replay.py`) | the loop of `macro_engine.simulate` over a stream already in replay order (order checked, `ReplayOrderError`), sharded by `mmsi % workers` - identical to the single replay unless an eviction could differ (fail-closed `ShardEquivalenceError`); single = sharded = `simulate` pinned in the tests; cached by data / detector / engine / curve hash + STI (`data/synthetic_s_ais_6m.replay.json`) |
+| Evaluator `macro-dsr-evaluator-v1-2026-10-03` | legs grouped by `event_ref`; gated spreads not traded; entry at the first bar strictly after the signal, exit at the first bar ≥ entry + 72 h; 50 % of capital per leg; costs per side TTF / TTF M+1 1.5 bps, JKM 7.5 bps; ≤ 3 concurrent spreads; daily mark-to-market (Σ daily = Σ net trades); Sharpe √252, max drawdown (additive), hit rate = trades with net > 0 |
+| DSR | `src.research.dsr_calculator` (single source of truth) on the daily returns: unbiased skewness, Pearson kurtosis (`scipy.stats`), σ(SR) = √((1 − γ3·SR + (γ4 − 1)/4·SR²)/(T − 1)), SR0 from N and V[SR_n] = 1/(T − 1), DSR = Φ((SR − SR0)/σ); plus PSR(0) and MinTRL(0); pinned on the Bailey & López de Prado (2014) worked example (DSR 0.9004) and an independent re-implementation |
+| Diagnostics | detection vs. ground truth (same MMSI and kind, ≤ 168 h after the event; unmatched = false positive); placebo (drift 0, same signals - the calendar curve is asserted identical); cost stress ×2 / ×4; power curve: 200 resampled price paths per drift 0 / −2 / −4 / −8 / −12 %, fixed signals, P(DSR ≥ 95 %) at N = 9 |
+
+Results (2026-10-03; Python 3.12, numpy 2.5.3, pandas 3.0.6, 2 workers):
+
+| Run | Records | Replay | Pivots found / latency | Slow steaming found / latency | False pos. | Trades | Sharpe | Max DD | Hit | DSR (N = 9) | Placebo DSR |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| great circle, 60 s (default) | 13 140 400 | 1 069 s (81 µs / record / worker) | 5 / 5, 9.2-9.3 h | 5 / 5, 24.9-25.0 h | **1** | 11 | +3.29 | −2.5 % | 64 % | **91.4 % ❌** | 6.1 % |
+| great circle, 600 s | 1 346 800 | 108 s | 5 / 5, 9.4-9.5 h | 5 / 5, 25.0-25.2 h | 0 | 10 | +3.31 | −2.5 % | 70 % | 91.8 % ❌ | 6.2 % |
+| ocean sea lanes, 600 s | 1 346 800 | 105 s | 5 / 5, 9.3-9.4 h | 5 / 5, 25.0-25.1 h | 0 | 10 | +3.66 | −1.3 % | 70 % | 98.7 % ✅ | 26 % |
+
+Default run by trigger: pivot 5 trades, hit 100 %, Ø +296 bps (of capital), Sharpe 3.19 - the injected reaction minus the
+≈ 9.3 h detection latency (13 % of the 72 h drift is gone before entry); floating storage 6 trades (5 + 1 duplicate), hit
+33 %, Ø +17 bps, Sharpe 0.67 - the negative control is noise, as constructed; placebo pivot Ø −24 bps. Daily returns:
+skewness +3.4, kurtosis 20.1 (T = 145 trading days, mostly flat) - the non-normality term widens σ(SR) and the DSR misses
+95 % although PSR(0) is ≈ 100 %. Cost stress ×2 / ×4: DSR 88.8 / 82.2 %. Power (great circle, 200 paths):
+
+| Forced TTF drift per pivot (72 h) | 0 % | −2 % | −4 % | −8 % | −12 % |
+|---|---|---|---|---|---|
+| P(DSR ≥ 95 %), N = 9 | 0.0 % | 1.5 % | 5.5 % | 34.0 % | 81.5 % |
+| median DSR / median Sharpe | 6.0 % / −0.05 | 22.4 % / +1.04 | 50.2 % / +2.02 | 90.5 % / +3.28 | 98.9 % / +3.92 |
+
+Findings:
+1. **Detector defect (macro-pivot-v1): floating storage is re-armed by a report the memory no longer holds.** With
+   reports denser than the 10-min bucket (the §4q recorder keeps one per 60 s), a single report ≥ 11 kn sets
+   `floating_signalled = False`, the next report of the same bucket overwrites it, and the stored history shows an
+   unbroken slow run. Observed on slow-04 (MMSI 999100030): 21:54:29 UTC 11.1 kn, 21:55:29 10.9 kn during the ramp-up
+   49 h after onset → a second event; because the 48 h horizon had already cut the run's start, its onset (= `event_ref`)
+   differs and the engine's dedupe emits a **second spread** (the 11th trade). Inside the horizon the engine dedupes the
+   spread, but the analyzer still counts two events. Not fixed - the specification is frozen; a v2 must re-arm only from
+   a stored fast fix (e.g. evaluate re-arming in `_detect_floating` on the thinned history) and key the episode
+   independently of the truncated onset. Pinned as a strict `xfail` (`test_known_defect_…`) plus a passing 10-min control.
+2. **Detection works where the synthetic world matches the detector's geometry**: 20 / 20 anomalies, no false positive
+   from weather detours ≤ 10°, ballast legs, port calls or the sea-lane variant (courses ≤ ≈ 30° off the Cape bearing).
+   This is the expected result, not evidence for real tracks (limitations below).
+3. **Latency is structural**: pivot ≈ 9.3 h (75 % of the 12 h window on a Europe course), floating storage ≈ 25 h
+   (> 24 h run). Against a 72 h reaction the pivot signal keeps ≈ 87 % of the move; any real reaction faster than ≈ 9 h
+   is invisible to this design.
+4. **A 6-month forward test is under-powered.** ≈ 5 pivots in 6 months pass DSR at N = 9 in 34 % of price paths even with
+   a −8 % TTF move per pivot (≈ 2.8 EUR/MWh, far above anything plausible for single cargoes), and 81 % at −12 %. The
+   same signals give DSR 91.4 % on one path and 98.7 % on another - a single run is a coin flip. The registered trial
+   needs either far more events (all basins, all diversions, a longer horizon) or must be judged on the event study
+   (spread before vs. after detection), not on the Sharpe of a 5-trade book.
+5. The placebo and the floating leg stay null (DSR 6 %, Sharpe ≈ 0) - the evaluator does not manufacture an edge.
+
+Deviations from the mission text (decided before the run):
+1. The replay streams the file instead of `macro_engine.simulate(list)`: 13 M records do not fit in memory sorted; the
+   streaming loop is the same code path and is proven identical (tests). Workers shard by vessel (exact, fail-closed).
+2. Slow-steaming runs are placed with a coastline proxy: the great-circle leg crosses the Brazilian bulge, and the port
+   list alone would have put a "floating storage" run over inland Brazil. Pivots stay at "after 3 days", which on the
+   great circle is the coast of Haiti (no land mask; the detector has none either).
+3. The forced TTF drift acts on the whole curve (M1 and M+1) and not on JKM, so the pivot spread carries the injected
+   effect and the calendar spread does not (negative control).
+4. N = 9 is an input, nothing is registered: a synthetic run is not a hypothesis test on market data and must not inflate
+   the N of the real forward test.
+5. `src/analytics/` (as specified) sits next to the research package `src/analysis/`; the DSR arithmetic is delegated
+   to `src/research/dsr_calculator.py` / `performance.py`, not re-implemented.
+
+Limitations: the synthetic world is the detector's own geometry (great circles, bearings to the registry waypoints, declared
+ETA and draught always present, no AIS gaps, no STS / anchorage / bunkering, no Suez / Panama alternatives, no spoofing) -
+recall and false-positive rates are upper / lower bounds. Prices are random walks with one injected channel; JKM in
+EUR/MWh-equivalent without FX; overnight and weekend gaps are single bar steps; costs are assumptions (TTF 1.5 bps, JKM
+7.5 bps per side). The power curve keeps the AIS signals fixed and resamples prices only.
+
+Tests: `tests/test_analytics.py` (68: DSR = Bailey & López de Prado 2014 worked example (0.9004), independent
+re-implementation, PSR closed form, skew / kurtosis direction, monotone in N, N = 1 → PSR, V[SR_n] scaling, MinTRL
+crossing, invalid input, flat series, PSR calibration under H0 (2 000 null series ≈ 5 %), selection-bias correction
+(best of 10 null strategies: PSR passes > 25 %, DSR < 10 %); market grid, determinism, forced drift on TTF only and
+linear over 72 h, settlements = curve; evaluator P&L / costs / mark-to-market by hand, strict-after entry, gates and
+capacity, hit rate and drawdown, refused spreads and price frames, cost multiplier; generator: vectorised direct problem
+= scalar, arc length on the legs, exact distance integral, byte determinism and recorder format, replay order and
+counts, eligible fleet (no FSRU), pivot turn and crew update, slow run 9 kn ≥ 250 nm offshore, weather ≤ 10°, hash
+fail-closed, spec validation; replay: single = sharded = `simulate`, out-of-order refused, silence → sharding refused,
+detection matching; pipeline end to end incl. cache reuse / invalidation and gated STI; CLI; AST guards (no prices, no
+trial log, no env, no broad except; DSR delegated; generator independent of the detector); module-6 freezes intact; the
+10-min control and the strict `xfail` of finding 1). Full suite 1 700 passed + 1 xfailed (Python 3.12, pandas 3.0.6,
+numpy 2.5.3); `mypy --strict --follow-imports=silent` clean on the four new modules and the test file.
 
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
@@ -3045,6 +3151,10 @@ Open items:
   coastline; laden / ballast follows the crew-entered draught and class priors (± 0.3 m); the fleet universe is an input
   (AIS type 80-89 does not separate LNG from oil tankers); Suez re-routing reads as a pivot until Gibraltar; no TTF
   M1 / M+1 or JKM price source - the curve condition is an input and the JKM leg cannot be evaluated yet.
+- Synthetic module-6 backtest (§4w): the S-AIS world is generated under the detector's own geometry (great circles,
+  registry waypoints, crew data always present, no gaps / STS / anchorage / spoofing) - its 100 % recall and 0-1 false
+  positives bound real performance from above / below; prices are random walks with one injected channel (TTF −8 % over
+  72 h after each pivot), so its Sharpe measures plumbing, not alpha; nothing is registered in the trial log.
 - OU half-life is measured in bars; since script v3 the holding cap converts it to wall-clock hours
   (H = 2.5 · t½_bars · mean h/bar). Trials #2/#3 used the bars value as hours (cap ≈ 0.7–1.4 t½).
 

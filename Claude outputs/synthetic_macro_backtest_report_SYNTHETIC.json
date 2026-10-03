@@ -1,0 +1,744 @@
+{
+  "note": "SYNTHETIC backtest - plumbing / detection / power test of module 6; not a registered trial, the persistent DSR trial log is untouched.",
+  "generated_utc": "2026-10-03T14:19:26.707017+00:00",
+  "dataset": {
+    "spec_sha256": "7002297c214105aba3ddc4ded0fb0af50bfac2098fb6b6c5bb76c9700c584ac8",
+    "data_sha256": "fb2fb1b992d2f109d7e7350408cc5a96909e21a3fdc3cae7ed76d66fc799c599",
+    "positions": 13104000,
+    "statics": 36400
+  },
+  "detector": "macro-pivot-v1-2026-10-03",
+  "engine": "macro-engine-v1-2026-10-03",
+  "market": {
+    "version": "synthetic-gas-market-v1-2026-10-03",
+    "seed": 20261003,
+    "ttf_start_eur_mwh": 35.0,
+    "jkm_start_eur_mwh": 38.0,
+    "annual_vol": 0.55,
+    "jkm_ttf_correlation": 0.75,
+    "calendar_mean": 0.03,
+    "calendar_sd": 0.025,
+    "calendar_half_life_days": 10.0,
+    "pivot_drift_total": -0.08,
+    "pivot_drift_hours": 72.0,
+    "first_bar_hour_utc": 7,
+    "settlement_hour_utc": 16,
+    "publication_delay_min": 30
+  },
+  "n_trials": 9,
+  "sti": 0.02,
+  "replay": {
+    "records": 13140400,
+    "seconds": 1068.5560264740002,
+    "workers": 2,
+    "stats": {
+      "accepted": 13104000,
+      "thinned": 11793550,
+      "statics": 36400,
+      "out_of_order": 0,
+      "future": 0,
+      "rejected": 0,
+      "no_position": 0,
+      "not_in_fleet": 0,
+      "evicted_stale": 0,
+      "evicted_capacity": 0,
+      "pivots": 5,
+      "floating": 6
+    }
+  },
+  "detection": {
+    "recall": {
+      "mid_voyage_pivot": 1.0,
+      "slow_steaming": 1.0
+    },
+    "latency_h": {
+      "mid_voyage_pivot": [
+        9.274722222222222,
+        9.297777777777778,
+        9.232777777777779,
+        9.250555555555556,
+        9.272222222222222
+      ],
+      "slow_steaming": [
+        24.895833333333332,
+        24.910555555555554,
+        24.974722222222223,
+        24.857777777777777,
+        24.924444444444443
+      ]
+    },
+    "false_positives": [
+      {
+        "kind": "slow_steaming",
+        "mmsi": 999100030,
+        "detected_at_utc": "2026-07-16T21:55:29+00:00",
+        "event_ref": "floating:999100030@20260714T215929Z",
+        "onset_utc": "2026-07-14T21:59:29+00:00"
+      }
+    ],
+    "outcomes": [
+      {
+        "anomaly": {
+          "anomaly_id": "pivot-01",
+          "kind": "mid_voyage_pivot",
+          "mmsi": 999100033,
+          "voyage": 1,
+          "departure_utc": "2026-03-14T16:54:03+00:00",
+          "start_utc": "2026-03-17T16:54:03+00:00",
+          "end_utc": "2026-03-17T17:24:03+00:00",
+          "latitude": 19.399036,
+          "longitude": -73.349674,
+          "details": {
+            "course_before_deg": 123.027,
+            "course_after_deg": 40.726,
+            "hours_at_sea": 72.0,
+            "destination_update_h": 24.0
+          }
+        },
+        "latency_h": 9.274722222222222,
+        "detection": {
+          "kind": "mid_voyage_pivot",
+          "mmsi": 999100033,
+          "detected_at_utc": "2026-03-18T02:10:32+00:00",
+          "event_ref": "pivot:999100033@20260318T021032Z",
+          "onset_utc": null
+        }
+      },
+      {
+        "anomaly": {
+          "anomaly_id": "slow-01",
+          "kind": "slow_steaming",
+          "mmsi": 999100017,
+          "voyage": 1,
+          "departure_utc": "2026-03-29T04:16:31+00:00",
+          "start_utc": "2026-04-08T07:16:31+00:00",
+          "end_utc": "2026-04-10T09:16:31+00:00",
+          "latitude": -11.138917,
+          "longitude": -31.547185,
+          "details": {
+            "sog_before_kn": 18.0,
+            "sog_during_kn": 9.0,
+            "hold_h": 48.0,
+            "hours_at_sea": 243.0,
+            "min_port_distance_nm": 628.452,
+            "min_offshore_distance_nm": 262.273
+          }
+        },
+        "latency_h": 24.895833333333332,
+        "detection": {
+          "kind": "slow_steaming",
+          "mmsi": 999100017,
+          "detected_at_utc": "2026-04-09T08:10:16+00:00",
+          "event_ref": "floating:999100017@20260408T080916Z",
+          "onset_utc": "2026-04-08T08:09:16+00:00"
+        }
+      },
+      {
+        "anomaly": {
+          "anomaly_id": "pivot-02",
+          "kind": "mid_voyage_pivot",
+          "mmsi": 999100028,
+          "voyage": 1,
+          "departure_utc": "2026-04-12T17:32:35+00:00",
+          "start_utc": "2026-04-15T17:32:35+00:00",
+          "end_utc": "2026-04-15T18:02:35+00:00",
+          "latitude": 19.399036,
+          "longitude": -73.349674,
+          "details": {
+            "course_before_deg": 123.027,
+            "course_after_deg": 40.726,
+            "hours_at_sea": 72.0,
+            "destination_update_h": 24.0
+          }
+        },
+        "latency_h": 9.297777777777778,
+        "detection": {
+          "kind": "mid_voyage_pivot",
+          "mmsi": 999100028,
+          "detected_at_utc": "2026-04-16T02:50:27+00:00",
+          "event_ref": "pivot:999100028@20260416T025027Z",
+          "onset_utc": null
+        }
+      },
+      {
+        "anomaly": {
+          "anomaly_id": "slow-02",
+          "kind": "slow_steaming",
+          "mmsi": 999100034,
+          "voyage": 1,
+          "departure_utc": "2026-04-29T17:45:55+00:00",
+          "start_utc": "2026-05-10T20:45:55+00:00",
+          "end_utc": "2026-05-12T22:45:55+00:00",
+          "latitude": -15.331734,
+          "longitude": -25.538677,
+          "details": {
+            "sog_before_kn": 18.0,
+            "sog_during_kn": 9.0,
+            "hold_h": 48.0,
+            "hours_at_sea": 267.0,
+            "min_port_distance_nm": 1056.688,
+            "min_offshore_distance_nm": 687.057
+          }
+        },
+        "latency_h": 24.910555555555554,
+        "detection": {
+          "kind": "slow_steaming",
+          "mmsi": 999100034,
+          "detected_at_utc": "2026-05-11T21:40:33+00:00",
+          "event_ref": "floating:999100034@20260510T213933Z",
+          "onset_utc": "2026-05-10T21:39:33+00:00"
+        }
+      },
+      {
+        "anomaly": {
+          "anomaly_id": "pivot-03",
+          "kind": "mid_voyage_pivot",
+          "mmsi": 999100032,
+          "voyage": 1,
+          "departure_utc": "2026-05-15T15:36:33+00:00",
+          "start_utc": "2026-05-18T15:36:33+00:00",
+          "end_utc": "2026-05-18T16:06:33+00:00",
+          "latitude": 19.399036,
+          "longitude": -73.349674,
+          "details": {
+            "course_before_deg": 123.027,
+            "course_after_deg": 40.726,
+            "hours_at_sea": 72.0,
+            "destination_update_h": 24.0
+          }
+        },
+        "latency_h": 9.232777777777779,
+        "detection": {
+          "kind": "mid_voyage_pivot",
+          "mmsi": 999100032,
+          "detected_at_utc": "2026-05-19T00:50:31+00:00",
+          "event_ref": "pivot:999100032@20260519T005031Z",
+          "onset_utc": null
+        }
+      },
+      {
+        "anomaly": {
+          "anomaly_id": "slow-03",
+          "kind": "slow_steaming",
+          "mmsi": 999100003,
+          "voyage": 2,
+          "departure_utc": "2026-05-31T16:11:33+00:00",
+          "start_utc": "2026-06-12T19:11:33+00:00",
+          "end_utc": "2026-06-14T21:11:33+00:00",
+          "latitude": -19.357526,
+          "longitude": -19.289181,
+          "details": {
+            "sog_before_kn": 18.0,
+            "sog_during_kn": 9.0,
+            "hold_h": 48.0,
+            "hours_at_sea": 291.0,
+            "min_port_distance_nm": 1351.098,
+            "min_offshore_distance_nm": 581.412
+          }
+        },
+        "latency_h": 24.974722222222223,
+        "detection": {
+          "kind": "slow_steaming",
+          "mmsi": 999100003,
+          "detected_at_utc": "2026-06-13T20:10:02+00:00",
+          "event_ref": "floating:999100003@20260612T200902Z",
+          "onset_utc": "2026-06-12T20:09:02+00:00"
+        }
+      },
+      {
+        "anomaly": {
+          "anomaly_id": "pivot-04",
+          "kind": "mid_voyage_pivot",
+          "mmsi": 999100035,
+          "voyage": 2,
+          "departure_utc": "2026-06-14T20:45:32+00:00",
+          "start_utc": "2026-06-17T20:45:32+00:00",
+          "end_utc": "2026-06-17T21:15:32+00:00",
+          "latitude": 19.399036,
+          "longitude": -73.349674,
+          "details": {
+            "course_before_deg": 123.027,
+            "course_after_deg": 40.726,
+            "hours_at_sea": 72.0,
+            "destination_update_h": 24.0
+          }
+        },
+        "latency_h": 9.250555555555556,
+        "detection": {
+          "kind": "mid_voyage_pivot",
+          "mmsi": 999100035,
+          "detected_at_utc": "2026-06-18T06:00:34+00:00",
+          "event_ref": "pivot:999100035@20260618T060034Z",
+          "onset_utc": null
+        }
+      },
+      {
+        "anomaly": {
+          "anomaly_id": "slow-04",
+          "kind": "slow_steaming",
+          "mmsi": 999100030,
+          "voyage": 2,
+          "departure_utc": "2026-07-01T17:39:01+00:00",
+          "start_utc": "2026-07-14T20:39:01+00:00",
+          "end_utc": "2026-07-16T22:39:01+00:00",
+          "latitude": -23.159747,
+          "longitude": -12.732503,
+          "details": {
+            "sog_before_kn": 18.0,
+            "sog_during_kn": 9.0,
+            "hold_h": 48.0,
+            "hours_at_sea": 315.0,
+            "min_port_distance_nm": 1317.668,
+            "min_offshore_distance_nm": 571.581
+          }
+        },
+        "latency_h": 24.857777777777777,
+        "detection": {
+          "kind": "slow_steaming",
+          "mmsi": 999100030,
+          "detected_at_utc": "2026-07-15T21:30:29+00:00",
+          "event_ref": "floating:999100030@20260714T212929Z",
+          "onset_utc": "2026-07-14T21:29:29+00:00"
+        }
+      },
+      {
+        "anomaly": {
+          "anomaly_id": "pivot-05",
+          "kind": "mid_voyage_pivot",
+          "mmsi": 999100050,
+          "voyage": 2,
+          "departure_utc": "2026-07-18T13:14:29+00:00",
+          "start_utc": "2026-07-21T13:14:29+00:00",
+          "end_utc": "2026-07-21T13:44:29+00:00",
+          "latitude": 19.399036,
+          "longitude": -73.349674,
+          "details": {
+            "course_before_deg": 123.027,
+            "course_after_deg": 40.726,
+            "hours_at_sea": 72.0,
+            "destination_update_h": 24.0
+          }
+        },
+        "latency_h": 9.272222222222222,
+        "detection": {
+          "kind": "mid_voyage_pivot",
+          "mmsi": 999100050,
+          "detected_at_utc": "2026-07-21T22:30:49+00:00",
+          "event_ref": "pivot:999100050@20260721T223049Z",
+          "onset_utc": null
+        }
+      },
+      {
+        "anomaly": {
+          "anomaly_id": "slow-05",
+          "kind": "slow_steaming",
+          "mmsi": 999100044,
+          "voyage": 3,
+          "departure_utc": "2026-08-01T21:05:15+00:00",
+          "start_utc": "2026-08-16T00:05:15+00:00",
+          "end_utc": "2026-08-18T02:05:15+00:00",
+          "latitude": -26.675452,
+          "longitude": -5.807894,
+          "details": {
+            "sog_before_kn": 18.0,
+            "sog_during_kn": 9.0,
+            "hold_h": 48.0,
+            "hours_at_sea": 339.0,
+            "min_port_distance_nm": 885.668,
+            "min_offshore_distance_nm": 643.981
+          }
+        },
+        "latency_h": 24.924444444444443,
+        "detection": {
+          "kind": "slow_steaming",
+          "mmsi": 999100044,
+          "detected_at_utc": "2026-08-17T01:00:43+00:00",
+          "event_ref": "floating:999100044@20260816T005943Z",
+          "onset_utc": "2026-08-16T00:59:43+00:00"
+        }
+      }
+    ]
+  },
+  "backtest": {
+    "trades": 11,
+    "skipped": {
+      "risk_gated": 0,
+      "capacity": 0,
+      "no_price_after_signal": 0
+    },
+    "sharpe_annualized": 3.2855796695712156,
+    "max_drawdown": -0.024670367581893088,
+    "hit_rate": 0.6363636363636364,
+    "total_net_return": 0.15804038108764992,
+    "dsr": {
+      "n_observations": 145,
+      "sharpe_annualized": 3.2855796695712156,
+      "sharpe_per_period": 0.20697206472321922,
+      "skewness": 3.42365151480226,
+      "kurtosis": 20.085087214417104,
+      "n_trials": 9,
+      "trial_sr_variance": 0.006944444444444444,
+      "expected_max_sharpe_annualized": 2.0118004459451857,
+      "sharpe_std_per_period": 0.05867689456239783,
+      "z_score": 1.3674982193543017,
+      "dsr": 0.9142654024912806,
+      "psr_zero": 0.9997901038515943,
+      "min_track_record_obs": 32.31322390472279,
+      "degenerate": false
+    },
+    "by_trigger": {
+      "MACRO_FLOATING_STORAGE": {
+        "trades": 6,
+        "hit_rate": 0.3333333333333333,
+        "mean_net_bps": 16.916249266486346,
+        "total_net_return": 0.010149749559891808,
+        "sharpe_annualized": 0.6670458065295457
+      },
+      "MACRO_PIVOT": {
+        "trades": 5,
+        "hit_rate": 1.0,
+        "mean_net_bps": 295.7812630555162,
+        "total_net_return": 0.1478906315277581,
+        "sharpe_annualized": 3.192282076114854
+      }
+    }
+  },
+  "placebo": {
+    "trades": 11,
+    "skipped": {
+      "risk_gated": 0,
+      "capacity": 0,
+      "no_price_after_signal": 0
+    },
+    "sharpe_annualized": -0.04464292315891511,
+    "max_drawdown": -0.04475272758456558,
+    "hit_rate": 0.45454545454545453,
+    "total_net_return": -0.001756369814119559,
+    "dsr": {
+      "n_observations": 145,
+      "sharpe_annualized": -0.04464292315891511,
+      "sharpe_per_period": -0.0028122398208917957,
+      "skewness": 2.161585934350757,
+      "kurtosis": 24.94160637372092,
+      "n_trials": 9,
+      "trial_sr_variance": 0.006944444444444444,
+      "expected_max_sharpe_annualized": 2.0118004459451857,
+      "sharpe_std_per_period": 0.08358820336191988,
+      "z_score": -1.5497851431486547,
+      "dsr": 0.0605965470518845,
+      "psr_zero": 0.48658052566888677,
+      "min_track_record_obs": Infinity,
+      "degenerate": false
+    },
+    "by_trigger": {
+      "MACRO_FLOATING_STORAGE": {
+        "trades": 6,
+        "hit_rate": 0.3333333333333333,
+        "mean_net_bps": 16.740866420443016,
+        "total_net_return": 0.01004451985226581,
+        "sharpe_annualized": 0.6606238699737815
+      },
+      "MACRO_PIVOT": {
+        "trades": 5,
+        "hit_rate": 0.6,
+        "mean_net_bps": -23.601779332770736,
+        "total_net_return": -0.011800889666385369,
+        "sharpe_annualized": -0.31737729996000463
+      }
+    }
+  },
+  "cost_stress": {
+    "x1": {
+      "trades": 11,
+      "skipped": {
+        "risk_gated": 0,
+        "capacity": 0,
+        "no_price_after_signal": 0
+      },
+      "sharpe_annualized": 3.2855796695712156,
+      "max_drawdown": -0.024670367581893088,
+      "hit_rate": 0.6363636363636364,
+      "total_net_return": 0.15804038108764992,
+      "dsr": {
+        "n_observations": 145,
+        "sharpe_annualized": 3.2855796695712156,
+        "sharpe_per_period": 0.20697206472321922,
+        "skewness": 3.42365151480226,
+        "kurtosis": 20.085087214417104,
+        "n_trials": 9,
+        "trial_sr_variance": 0.006944444444444444,
+        "expected_max_sharpe_annualized": 2.0118004459451857,
+        "sharpe_std_per_period": 0.05867689456239783,
+        "z_score": 1.3674982193543017,
+        "dsr": 0.9142654024912806,
+        "psr_zero": 0.9997901038515943,
+        "min_track_record_obs": 32.31322390472279,
+        "degenerate": false
+      },
+      "by_trigger": {
+        "MACRO_FLOATING_STORAGE": {
+          "trades": 6,
+          "hit_rate": 0.3333333333333333,
+          "mean_net_bps": 16.916249266486346,
+          "total_net_return": 0.010149749559891808,
+          "sharpe_annualized": 0.6670458065295457
+        },
+        "MACRO_PIVOT": {
+          "trades": 5,
+          "hit_rate": 1.0,
+          "mean_net_bps": 295.7812630555162,
+          "total_net_return": 0.1478906315277581,
+          "sharpe_annualized": 3.192282076114854
+        }
+      }
+    },
+    "x2": {
+      "trades": 11,
+      "skipped": {
+        "risk_gated": 0,
+        "capacity": 0,
+        "no_price_after_signal": 0
+      },
+      "sharpe_annualized": 3.171352337439871,
+      "max_drawdown": -0.02583259486724236,
+      "hit_rate": 0.6363636363636364,
+      "total_net_return": 0.15174038108764992,
+      "dsr": {
+        "n_observations": 145,
+        "sharpe_annualized": 3.171352337439871,
+        "sharpe_per_period": 0.19977641915784028,
+        "skewness": 3.3383840178920314,
+        "kurtosis": 19.764734336880743,
+        "n_trials": 9,
+        "trial_sr_variance": 0.006944444444444444,
+        "expected_max_sharpe_annualized": 2.0118004459451857,
+        "sharpe_std_per_period": 0.06010971620796542,
+        "z_score": 1.2151929483949333,
+        "dsr": 0.8878537453556459,
+        "psr_zero": 0.9995555700035654,
+        "min_track_record_obs": 36.27101128706376,
+        "degenerate": false
+      },
+      "by_trigger": {
+        "MACRO_FLOATING_STORAGE": {
+          "trades": 6,
+          "hit_rate": 0.3333333333333333,
+          "mean_net_bps": 13.91624926648635,
+          "total_net_return": 0.00834974955989181,
+          "sharpe_annualized": 0.5455267715904226
+        },
+        "MACRO_PIVOT": {
+          "trades": 5,
+          "hit_rate": 1.0,
+          "mean_net_bps": 286.7812630555162,
+          "total_net_return": 0.1433906315277581,
+          "sharpe_annualized": 3.1175352644096836
+        }
+      }
+    },
+    "x4": {
+      "trades": 11,
+      "skipped": {
+        "risk_gated": 0,
+        "capacity": 0,
+        "no_price_after_signal": 0
+      },
+      "sharpe_annualized": 2.9344674007006413,
+      "max_drawdown": -0.028232594867242375,
+      "hit_rate": 0.6363636363636364,
+      "total_net_return": 0.13914038108764992,
+      "dsr": {
+        "n_observations": 145,
+        "sharpe_annualized": 2.9344674007006413,
+        "sharpe_per_period": 0.18485407077809576,
+        "skewness": 3.148816253611514,
+        "kurtosis": 19.08751891658798,
+        "n_trials": 9,
+        "trial_sr_variance": 0.006944444444444444,
+        "expected_max_sharpe_annualized": 2.0118004459451857,
+        "sharpe_std_per_period": 0.06305012192076921,
+        "z_score": 0.9218468278179437,
+        "dsr": 0.8216957612067411,
+        "psr_zero": 0.9983153018649081,
+        "min_track_record_obs": 46.32427118639735,
+        "degenerate": false
+      },
+      "by_trigger": {
+        "MACRO_FLOATING_STORAGE": {
+          "trades": 6,
+          "hit_rate": 0.3333333333333333,
+          "mean_net_bps": 7.916249266486352,
+          "total_net_return": 0.004749749559891811,
+          "sharpe_annualized": 0.3061026276957464
+        },
+        "MACRO_PIVOT": {
+          "trades": 5,
+          "hit_rate": 1.0,
+          "mean_net_bps": 268.7812630555162,
+          "total_net_return": 0.13439063152775813,
+          "sharpe_annualized": 2.9605099423001824
+        }
+      }
+    }
+  },
+  "power": [
+    {
+      "pivot_drift_total": 0.0,
+      "paths": 200,
+      "pass_rate": 0.0,
+      "median_dsr": 0.06011050877927141,
+      "median_sharpe": -0.04787288873008568
+    },
+    {
+      "pivot_drift_total": -0.02,
+      "paths": 200,
+      "pass_rate": 0.015,
+      "median_dsr": 0.22387776061990497,
+      "median_sharpe": 1.0376861539984814
+    },
+    {
+      "pivot_drift_total": -0.04,
+      "paths": 200,
+      "pass_rate": 0.055,
+      "median_dsr": 0.5021019965527398,
+      "median_sharpe": 2.0175427425939705
+    },
+    {
+      "pivot_drift_total": -0.08,
+      "paths": 200,
+      "pass_rate": 0.34,
+      "median_dsr": 0.9047393053441662,
+      "median_sharpe": 3.280074214361349
+    },
+    {
+      "pivot_drift_total": -0.12,
+      "paths": 200,
+      "pass_rate": 0.815,
+      "median_dsr": 0.9885467706755879,
+      "median_sharpe": 3.9165042923401105
+    }
+  ],
+  "trades": [
+    {
+      "ref": "pivot:999100033@20260318T021032Z",
+      "trigger": "MACRO_PIVOT",
+      "signal": "2026-03-18T02:10:32+00:00",
+      "entry": "2026-03-18T07:00:00+00:00",
+      "exit": "2026-03-23T07:00:00+00:00",
+      "truncated": false,
+      "gross": 0.015615238227829342,
+      "cost": 0.0009,
+      "net": 0.014715238227829342
+    },
+    {
+      "ref": "floating:999100017@20260408T080916Z",
+      "trigger": "MACRO_FLOATING_STORAGE",
+      "signal": "2026-04-09T08:10:16+00:00",
+      "entry": "2026-04-09T09:00:00+00:00",
+      "exit": "2026-04-13T07:00:00+00:00",
+      "truncated": false,
+      "gross": -0.006985061506024681,
+      "cost": 0.0003,
+      "net": -0.007285061506024681
+    },
+    {
+      "ref": "pivot:999100028@20260416T025027Z",
+      "trigger": "MACRO_PIVOT",
+      "signal": "2026-04-16T02:50:27+00:00",
+      "entry": "2026-04-16T07:00:00+00:00",
+      "exit": "2026-04-20T07:00:00+00:00",
+      "truncated": false,
+      "gross": 0.04329796418300125,
+      "cost": 0.0009,
+      "net": 0.04239796418300125
+    },
+    {
+      "ref": "floating:999100034@20260510T213933Z",
+      "trigger": "MACRO_FLOATING_STORAGE",
+      "signal": "2026-05-11T21:40:33+00:00",
+      "entry": "2026-05-12T07:00:00+00:00",
+      "exit": "2026-05-15T07:00:00+00:00",
+      "truncated": false,
+      "gross": 0.009046375002645046,
+      "cost": 0.0003,
+      "net": 0.008746375002645046
+    },
+    {
+      "ref": "pivot:999100032@20260519T005031Z",
+      "trigger": "MACRO_PIVOT",
+      "signal": "2026-05-19T00:50:31+00:00",
+      "entry": "2026-05-19T07:00:00+00:00",
+      "exit": "2026-05-22T07:00:00+00:00",
+      "truncated": false,
+      "gross": 0.05202296806168816,
+      "cost": 0.0009,
+      "net": 0.05112296806168816
+    },
+    {
+      "ref": "floating:999100003@20260612T200902Z",
+      "trigger": "MACRO_FLOATING_STORAGE",
+      "signal": "2026-06-13T20:10:02+00:00",
+      "entry": "2026-06-15T07:00:00+00:00",
+      "exit": "2026-06-18T07:00:00+00:00",
+      "truncated": false,
+      "gross": -0.009195186262139332,
+      "cost": 0.0003,
+      "net": -0.009495186262139332
+    },
+    {
+      "ref": "pivot:999100035@20260618T060034Z",
+      "trigger": "MACRO_PIVOT",
+      "signal": "2026-06-18T06:00:34+00:00",
+      "entry": "2026-06-18T07:00:00+00:00",
+      "exit": "2026-06-22T07:00:00+00:00",
+      "truncated": false,
+      "gross": 0.004953852473621345,
+      "cost": 0.0009,
+      "net": 0.004053852473621345
+    },
+    {
+      "ref": "floating:999100030@20260714T212929Z",
+      "trigger": "MACRO_FLOATING_STORAGE",
+      "signal": "2026-07-15T21:30:29+00:00",
+      "entry": "2026-07-16T07:00:00+00:00",
+      "exit": "2026-07-20T07:00:00+00:00",
+      "truncated": false,
+      "gross": -0.0005185451433322719,
+      "cost": 0.0003,
+      "net": -0.0008185451433322718
+    },
+    {
+      "ref": "floating:999100030@20260714T215929Z",
+      "trigger": "MACRO_FLOATING_STORAGE",
+      "signal": "2026-07-16T21:55:29+00:00",
+      "entry": "2026-07-17T07:00:00+00:00",
+      "exit": "2026-07-20T07:00:00+00:00",
+      "truncated": false,
+      "gross": -0.0006163577294280853,
+      "cost": 0.0003,
+      "net": -0.0009163577294280852
+    },
+    {
+      "ref": "pivot:999100050@20260721T223049Z",
+      "trigger": "MACRO_PIVOT",
+      "signal": "2026-07-21T22:30:49+00:00",
+      "entry": "2026-07-22T07:00:00+00:00",
+      "exit": "2026-07-27T07:00:00+00:00",
+      "truncated": false,
+      "gross": 0.03650060858161802,
+      "cost": 0.0009,
+      "net": 0.03560060858161802
+    },
+    {
+      "ref": "floating:999100044@20260816T005943Z",
+      "trigger": "MACRO_FLOATING_STORAGE",
+      "signal": "2026-08-17T01:00:43+00:00",
+      "entry": "2026-08-17T07:00:00+00:00",
+      "exit": "2026-08-20T07:00:00+00:00",
+      "truncated": false,
+      "gross": 0.020218525198171133,
+      "cost": 0.0003,
+      "net": 0.01991852519817113
+    }
+  ]
+}
