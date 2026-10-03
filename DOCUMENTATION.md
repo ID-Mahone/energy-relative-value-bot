@@ -136,13 +136,15 @@ src/
 ├── macro/trajectory_math.py       # MODULE 6 (alert / paper): haversine / bearing / dead reckoning (math + NumPy), hub /
 │                                  # route / port registry (US_GULF, NW_EUROPE, EAST_ASIA, Cape, Panama), ETA mismatch (§4v)
 ├── macro/pivot_detector.py        # MODULE 6: LngTrajectoryAnalyzer - bounded 48 h memory per MMSI, mid-voyage pivot
-│                                  # Asia → NW Europe + floating storage / slow steaming events, frozen SPEC (§4v)
+│                                  # Asia → NW Europe + floating storage / slow steaming events, frozen SPEC (§4v);
+│                                  # v2.2: first report per 10-min bucket, persistent slow-run episodes (§4x)
 ├── signals/macro_engine.py        # MODULE 6: events → spread TradeSignals (SELL TTF / BUY JKM, SELL TTF M1 / BUY M+1),
 │                                  # STI + kill-switch gates, macro signal log, causal replay simulator, CLI (§4v)
 ├── data/synthetic_ais_generator.py# MODULE 6 TEST DATA (synthetic, §4w): 50 LNG carriers US Gulf ⇄ Tokyo via Cape, 1-min S-AIS,
 │                                  # weather detours ≤ 10°, 5 injected pivots + 5 slow-steaming runs, ground-truth manifest
 ├── analytics/dsr_evaluator.py     # §4w: synthetic TTF / JKM market (forced TTF drift after ground-truth pivots), spread P&L,
-│                                  # Sharpe / max DD / hit rate, DSR + PSR + MinTRL via research/dsr_calculator, power curve
+│                                  # Sharpe / max DD / hit rate, DSR + PSR + MinTRL via research/dsr_calculator, power curve;
+│                                  # §4x: event study (CAR T−24…T+72 h, t / BMP / Patell / bootstrap / sign-flip, Šidák)
 ├── analytics/macro_replay.py      # §4w: streaming replay of an AIS file (= macro_engine.simulate), vessel-sharded workers,
 │                                  # detections vs. injected ground truth (recall, latency, false positives)
 ├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
@@ -159,7 +161,8 @@ src/
                                    # generation, veto oracle + EIC map, Open-Meteo archive, gas/CO2, stress index, T+1 DA);
                                    # provenance-checked, never imported by live/research code - audit: docs/FUNDAMENTAL_AUDIT.md
 scripts/run_macro_backtest.py      # §4w: synthetic module-6 backtest - generate → replay → detection report → DSR evaluator,
-                                   # placebo, cost stress, power curve (prints / JSON report only; no trial registration)
+                                   # placebo, cost stress, power curve, Event-Study Significance Report (§4x) (prints /
+                                   # JSON report only; no trial registration)
 app.py                             # Dashboard / command center: live ledger, terminal tabs (§4s), signal feed (§4t), trial
                                    # registry, CSS analytics
 .streamlit/config.toml             # dark terminal theme (palette of src/dashboard/components/common.py)
@@ -2861,7 +2864,9 @@ contango (floating storage) becomes a macro spread signal. Detector `macro-pivot
 `b58817c7…16e98a`) and engine `macro-engine-v1-2026-10-03` (`726d36a8…b6b5d7`, bound to the detector hash) are pinned in
 code and in `tests/test_macro_pivot.py`; both refuse to start if a dependency moved. **No order, no price contact,
 `data/dsr_trial_log.json` untouched** (AST guard). Evaluating the macro signal log against JKM / TTF prices is a new
-trial (**N ≥ 9**) that must be registered before any such look.
+trial (**N ≥ 9**) that must be registered before any such look. **Superseded by v2.2 (§4x):** detector
+`macro-pivot-v2.2-2026-10-03` / engine `macro-engine-v2.2-2026-10-03` - memory sampled on the 10-min bucket (first
+report), persistent slow-steaming episodes; every rule below is unchanged.
 
 ```bash
 python3 -m src.signals.macro_engine --verify-spec        # exit 5 if engine, detector, hub or terminal registry moved
@@ -3018,6 +3023,7 @@ Findings:
    spread, but the analyzer still counts two events. Not fixed - the specification is frozen; a v2 must re-arm only from
    a stored fast fix (e.g. evaluate re-arming in `_detect_floating` on the thinned history) and key the episode
    independently of the truncated onset. Pinned as a strict `xfail` (`test_known_defect_…`) plus a passing 10-min control.
+   **→ Fixed in v2.2 (§4x)**; the `xfail` is now a passing regression test.
 2. **Detection works where the synthetic world matches the detector's geometry**: 20 / 20 anomalies, no false positive
    from weather detours ≤ 10°, ballast legs, port calls or the sea-lane variant (courses ≤ ≈ 30° off the Cape bearing).
    This is the expected result, not evidence for real tracks (limitations below).
@@ -3063,6 +3069,106 @@ detection matching; pipeline end to end incl. cache reuse / invalidation and gat
 trial log, no env, no broad except; DSR delegated; generator independent of the detector); module-6 freezes intact; the
 10-min control and the strict `xfail` of finding 1). Full suite 1 700 passed + 1 xfailed (Python 3.12, pandas 3.0.6,
 numpy 2.5.3); `mypy --strict --follow-imports=silent` clean on the four new modules and the test file.
+
+### 4x. Module 6 v2.2 - cadence-invariant detector memory & event-study significance test (branch `feature/macro-pivot-engine`)
+**Status (2026-10-03): synthetic only, not a registered trial - `data/dsr_trial_log.json`, `data/signals_log.json`,
+`data/macro_signals_log.json` untouched (AST guards).** Detector `macro-pivot-v2.2-2026-10-03` (SHA-256 `0b2446b4…f3e54c`)
+and engine `macro-engine-v2.2-2026-10-03` (`c59f9476…e81168f` - mapping, gates and confidence unchanged, rebound to the
+new detector hash) replace v1 (`5bdb0b17…`, `726d36a8…`); no v1 signal log existed. Frozen again before any contact with
+real prices; hub and LNG terminal registries unchanged.
+
+```bash
+python3 -m scripts.run_macro_backtest                       # … DSR block, then the closing Event-Study Significance Report
+python3 -m scripts.run_macro_backtest --alpha 0.05 --n-trials 9   # family-wise α, Šidák over N (α* = 0.568 %)
+python3 -m pytest -q tests/test_macro_pivot.py tests/test_analytics.py
+```
+
+**Part 1 - fix of §4w finding 1 (state leak at 60-s cadence).**
+
+| Change | Definition |
+|---|---|
+| Time buckets | grid of `memory_bucket_s` = 600 s (`bucket_index` = ⌊POSIX s / 600⌋); per vessel only the **first** position received in a bucket is committed; later ones are thinned - counted, nothing else (no memory slot, no run / re-arm state, no evaluation, no `last_decision`). Decisions once per bucket at the committed report's receipt. A 60-s live stream is processed exactly like its 10-min view (`thin_positions`); a 10-min backtest stream on the grid *is* that view. First, not latest / mean: known when the bucket opens (causal, no extra latency). New hashed field `memory_bucket_sampling = "first_report_per_bucket"` |
+| Episode state | persistent per-vessel state machine on committed SOG reports: ≥ 11 kn closes the run and re-arms; the first < 11 kn report after it opens a run whose onset is stored and never moved by the 48 h trim (`event_ref` stable; `onset_truncated` = start not observed, i.e. no fast report ≤ 6 h before it) |
+| Gaps | a gap > 6 h between two SOG reports restarts the onset (truncated) but **never re-arms** - an unknown stretch cannot open a second episode (`AnalyzerStats.slow_run_restarts`) |
+| Out-of-order | positions older than the last committed one no longer refresh `last_seen` / LRU |
+
+Before / after on identical 60-s generator data (20 carriers × 100 d, 2 888 000 records, 3 pivots + 4 slow runs):
+
+| | v1 | v2.2 |
+|---|---|---|
+| events / spreads | 10 / 10 | 7 / 7 |
+| false positives | **3** - duplicate floating spreads (MMSI 999100018, 999100012, 999100020; same run, onset +20 min after the 48 h trim) | 0 |
+| DSR (N = 9) | 57.6 % | 84.4 % |
+| replay (4 workers) | 59.5 s (20.6 µs / record) | 16.2 s (5.6 µs / record, 90 % thinned) |
+
+Härtetest (`tests/test_macro_pivot.py`): 54 h at 9 kn reported every 60 s with one 11.6 kn report per hour at hh:04 →
+v1 30 events / 6 spreads, v2.2 1 / 1, bit-identical to the 10-min view. Intended behaviour changes: a run that started
+> 48 h before its detection keeps its true onset; a slow run broken by a gap > 6 h fires 24 h after the gap (v1 waited
+until the gap left memory - 78 h instead of 61.5 h in the test); decisions on 60-s data come at the bucket opening
+(≤ 10 min later than v1's per-report evaluation, identical on 10-min data).
+
+**Part 2 - event study (`EventStudyEvaluator`, `macro-event-study-v1-2026-10-03`, `src/analytics/dsr_evaluator.py`).**
+
+| Layer | Definition |
+|---|---|
+| Windows | T0 = signal timestamp (every spread, gated ones included - the gate is a risk overlay); CAR of `TTF_PROMPT` log returns on the bar grid over (T0 − 24 h, T0 + 72 h], as-of prices; CAR path on an hourly event-time grid; CAR_pre = (T0 − 24 h, T0] (leakage / latency), CAR_post = (T0, T0 + 72 h] (H0: E = 0); fail-closed skips (no price before the window, incomplete window, < 50 estimation returns) counted |
+| Normal model | **zero mean** (σ̂ = RMS of the last 100 bar returns ending ≤ T0 − 24 h outside every event window; Var(CAR) = σ̂²·n). Option `constant_mean` (MacKinlay 1997; Var = σ̂²·n·(1 + n/L)). Zero mean chosen on synthetic null calibration (600 paths: t 5.7 % / Patell 4.7 % at nominal 5 %; constant mean 6.0 % / 5.7 %, an estimated mean adds ≈ 30 % variance and correlates neighbouring CARs via shared estimation data) - a futures contract's expected return over hours is ≈ 0 |
+| Dependence | events of one trigger with overlapping windows (\|ΔT0\| < 96 h) = one cluster = one observation (mean CAR, mean variance) |
+| Tests (two-sided) | **primary** Student t on cluster CARs (df = N − 1); robustness: BMP standardised t (event-induced variance), bootstrap percentile interval (10 000, null-centred p), Fisher sign-flip (exact N ≤ 16, floor 2 / 2^N); report only: Patell Z (σ borrowed from the estimation windows) |
+| Multiple testing | every test at the Šidák level α* = 1 − (1 − α)^(1/N), α = 5 %, N = `--n-trials` (same N as the DSR): α* = 0.568 % at N = 9 |
+| Verdict | SIGNIFICANT ⇔ primary p ≤ α*, sign = side of the trigger's TTF leg (SELL → CAR < 0), BMP ≤ α*, bootstrap interval at 1 − α* excludes 0, sign-flip ≤ α*; FRAGILE = primary only; WRONG_SIGN; NOT_SIGNIFICANT; INSUFFICIENT_EVENTS (< 3 clusters) |
+| Power | `event_study_power_curve` - the same resampled price paths and signals as the DSR `power_curve` |
+
+Results (great circle, 600-s cadence - processed like the 60-s set under v2.2; 1 346 800 records, replay 24 s, 4 workers;
+detection 10 / 10, latency pivot 9.4-9.5 h / floating 25.0-25.2 h, 0 false positives; DSR 91.8 % at N = 9):
+
+| Trigger (this price path) | N | CAR_pre | CAR_post | t p | BMP p | Patell p | sign-flip p (floor) | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| MACRO_PIVOT | 5 | +1.99 % | −3.65 % | 13.0 % | 14.2 % | 17.1 % | 18.8 % (6.25 %) | NOT_SIGNIFICANT |
+| MACRO_FLOATING_STORAGE (negative control) | 5 | +0.04 % | +0.65 % | 69.7 % | 70.2 % | 78.9 % | 68.8 % (6.25 %) | NOT_SIGNIFICANT |
+| MACRO_PIVOT placebo (no injected drift) | 5 | | +3.05 % | 9.1 % | | | | NOT_SIGNIFICANT |
+
+Power, MACRO_PIVOT, 200 price paths, N = 9 (α* = 0.568 %):
+
+| Forced TTF drift per pivot (72 h) | 0 % | −2 % | −4 % | −8 % | −12 % |
+|---|---|---|---|---|---|
+| P(SIGNIFICANT) | 0 % | 0 % | 0 % | 0 % | 0 % |
+| P(primary t ≤ α*, right sign) | 0 % | 0 % | 2.5 % | 7.0 % | 19.0 % |
+| P(Patell ≤ α*, right sign) - report only | 0 % | 1.5 % | 6.5 % | 40.5 % | 88.0 % |
+| P(DSR ≥ 95 %) - same paths | 0 % | 1.5 % | 5.5 % | 38.5 % | 83.0 % |
+
+Events needed (idealised: pivots 12 days apart, signal 9.3 h after, drift −8 %, N = 9, 200 paths): P(SIGNIFICANT) /
+P(t) / P(Patell) = 0 / 15.5 / 71.5 % at 5 events, 39 / 60.5 / 90 % at 9, 75.5 / 82 / 98 % at 12, 94.5 / 95.5 / 99.5 % at 16.
+
+Findings:
+1. **The event study is not more powerful than the DSR at 5 events - with the t-test it is less.** At N = 9 trials the
+   cross-sectional t has df = 4 and needs \|t\| ≈ 6. The DSR's evidence sits in ≈ 75 active daily returns
+   (SR·√T = √T_active · μ/σ - flat days cancel), i.e. it borrows σ from the time series; the Patell statistic does the
+   same for the event study and matches the DSR (40.5 / 88 % vs 38.5 / 83 %). What the event study adds is not power but
+   the right question per trigger, the leakage window (CAR_pre) and calibrated, interpretable tests.
+2. **SIGNIFICANT is unreachable below 9 events by construction**: the sign-flip floor 2 / 2^N exceeds α* for N ≤ 8
+   (6.25 % at N = 5). FRAGILE is the ceiling of a 5-event forward test.
+3. **Decision before the real forward test (not taken here):** freeze (a) the t-test as specified - needs ≈ 12 pivots
+   for 80 % power at −8 % - or (b) Patell as primary (power at 5-9 events, but it assumes no event-induced variance;
+   real pivots cluster in volatile markets, so BMP must stay a gate). Either way the event count (all basins / longer
+   horizon) is the binding constraint, not the statistic.
+4. On the default path the pivot leg's CAR_post (−3.65 %) is pulled up by noise (placebo +3.05 %; difference −6.7 % = the
+   injected effect net of latency) - single-path verdicts are coin flips, the power table is the result.
+
+Deviations from the mission text: (1) the zero-mean normal model (calibration above) instead of an unspecified one, the
+constant mean kept as an option; (2) overlapping windows are clustered; (3) Šidák with the DSR's N added so the event
+study does not reopen the multiple-testing door the DSR closed; (4) Patell reported (not gated) because the power
+comparison showed the t-test's df loss; (5) the DSR block is kept (comparison), the event-study report closes the run.
+
+Tests: `tests/test_macro_pivot.py` 107 (+11: Härtetest 60-s spikes, 60-s = 10-min view for pivot / floating / storm /
+re-armed run, jittered pings with random spikes, missing SOG and position = `thin_positions`, thinned reports touch no
+state, onset kept beyond 48 h, gap restarts without re-arming, `thin_positions` by hand, spec field); `tests/test_analytics.py`
+97 (+29: Šidák and sign-flip floor, t = `scipy.stats.ttest_1samp`, BMP and Patell by hand, exact sign-flip by hand and
+Monte Carlo, bootstrap, CAR / estimation / variance by hand for both normal models, fail-closed skips and clustering,
+verdict table, injected drift → SIGNIFICANT, placebo → NOT_SIGNIFICANT, BUY hypothesis → WRONG_SIGN, N = 9 → FRAGILE,
+null calibration (400 paths: t and Patell within [2.5, 8] %), power curve, spec validation, pipeline / CLI report; the
+§4w strict `xfail` is now a passing regression test). Full suite 1 740 passed (Python 3.12.14, pandas 3.0.6,
+numpy 2.5.3); `mypy --strict --follow-imports=silent` clean on the four modules and both test files.
 
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.

@@ -1,0 +1,63 @@
+macro_backtest: ♻️  Datensatz /tmp/claude_1032/s600.jsonl.gz wiederverwendet (Spec 9dbf2bc422eb…, 1310400 Positionen, 36400 Stammdaten)
+macro_backtest: 📈 Synthetischer Markt synthetic-gas-market-v1-2026-10-03: 1450 Bars, 145 TTF-Settlements, erzwungene Drift -8.0 % / 72 h nach 5 Pivots (Ground Truth)
+macro_backtest: ♻️  Replay aus Cache s600.replay.json (1346800 Records, ursprünglich 24 s)
+macro_backtest:   Detektor-Statistik: {'accepted': 1310400, 'thinned': 0, 'statics': 36400, 'out_of_order': 0, 'future': 0, 'rejected': 0, 'no_position': 0, 'not_in_fleet': 0, 'evicted_stale': 0, 'evicted_capacity': 0, 'pivots': 5, 'floating': 5, 'slow_run_restarts': 0}
+macro_backtest: ── Detektion vs. Ground Truth ─────────────────────────────────────────────
+macro_backtest:   ✅ pivot-01  MMSI 999100033  Ereignis 2026-03-17 16:54  → erkannt 2026-03-18 02:21  (Latenz   9.5 h)
+macro_backtest:   ✅ slow-01   MMSI 999100017  Ereignis 2026-04-08 07:16  → erkannt 2026-04-09 08:21  (Latenz  25.1 h)
+macro_backtest:   ✅ pivot-02  MMSI 999100028  Ereignis 2026-04-15 17:32  → erkannt 2026-04-16 03:01  (Latenz   9.5 h)
+macro_backtest:   ✅ slow-02   MMSI 999100034  Ereignis 2026-05-10 20:45  → erkannt 2026-05-11 21:51  (Latenz  25.1 h)
+macro_backtest:   ✅ pivot-03  MMSI 999100032  Ereignis 2026-05-18 15:36  → erkannt 2026-05-19 01:01  (Latenz   9.4 h)
+macro_backtest:   ✅ slow-03   MMSI 999100003  Ereignis 2026-06-12 19:11  → erkannt 2026-06-13 20:21  (Latenz  25.2 h)
+macro_backtest:   ✅ pivot-04  MMSI 999100035  Ereignis 2026-06-17 20:45  → erkannt 2026-06-18 06:11  (Latenz   9.4 h)
+macro_backtest:   ✅ slow-04   MMSI 999100030  Ereignis 2026-07-14 20:39  → erkannt 2026-07-15 21:41  (Latenz  25.0 h)
+macro_backtest:   ✅ pivot-05  MMSI 999100050  Ereignis 2026-07-21 13:14  → erkannt 2026-07-21 22:41  (Latenz   9.5 h)
+macro_backtest:   ✅ slow-05   MMSI 999100044  Ereignis 2026-08-16 00:05  → erkannt 2026-08-17 01:11  (Latenz  25.1 h)
+macro_backtest:   Pivot          Recall 100% | Latenz Median 9.5 h (min 9.4, max 9.5)
+macro_backtest:   Slow Steaming  Recall 100% | Latenz Median 25.1 h (min 25.0, max 25.2)
+macro_backtest:   False Positives: 0
+macro_backtest: ── Backtest (Haltedauer 72 h, Kosten ×1) ───────────────────────────────────
+macro_backtest:   Trades 10 (übersprungen: {'risk_gated': 0, 'capacity': 0, 'no_price_after_signal': 0}) | Netto +15.90 % | Hit-Rate 70 % | Max DD -2.47 %
+macro_backtest:   Sharpe ann. +3.31 (T = 145 Handelstage, Schiefe +3.42, Kurtosis 20.1)
+macro_backtest:   DSR 91.8 % (N = 9, SR0 ann. +2.01, z +1.39) | PSR(0) 100.0 % | MinTRL(0) 32 Tage  ❌ DSR < 95 %
+macro_backtest:     MACRO_FLOATING_STORAGE    5 Trades | Hit  40 % | Ø +22 bps | Σ +1.11 % | Sharpe +0.73
+macro_backtest:     MACRO_PIVOT               5 Trades | Hit 100 % | Ø +296 bps | Σ +14.79 % | Sharpe +3.19
+macro_backtest: ── Placebo (keine erzwungene Reaktion, gleiche Signale) ────────────────────
+macro_backtest:   Trades 10 (übersprungen: {'risk_gated': 0, 'capacity': 0, 'no_price_after_signal': 0}) | Netto -0.08 % | Hit-Rate 50 % | Max DD -4.48 %
+macro_backtest:   Sharpe ann. -0.02 (T = 145 Handelstage, Schiefe +2.16, Kurtosis 24.9)
+macro_backtest:   DSR 6.2 % (N = 9, SR0 ann. +2.01, z -1.53) | PSR(0) 49.4 % | MinTRL(0) n/a Tage  ❌ DSR < 95 %
+macro_backtest:     MACRO_FLOATING_STORAGE    5 Trades | Hit  40 % | Ø +22 bps | Σ +1.10 % | Sharpe +0.72
+macro_backtest:     MACRO_PIVOT               5 Trades | Hit  60 % | Ø -24 bps | Σ -1.18 % | Sharpe -0.32
+macro_backtest: ── Kosten-Stress ───────────────────────────────────────────────────────────
+macro_backtest:   Kosten ×1: Netto +15.90 % | Sharpe +3.31 | DSR 91.8 %
+macro_backtest:   Kosten ×2: Netto +15.30 % | Sharpe +3.20 | DSR 89.3 %
+macro_backtest:   Kosten ×4: Netto +14.10 % | Sharpe +2.97 | DSR 83.2 %
+macro_backtest: ── Power-Kurve (feste Signale, neu gezogene Preispfade, N = 9) ───────────────
+macro_backtest:   erzwungene TTF-Drift  +0.0 % / 72 h → P(DSR ≥ 95 %) =   0.0 % | Median-DSR   6.1 % | Median-Sharpe -0.04  (200 Pfade)
+macro_backtest:   erzwungene TTF-Drift  -2.0 % / 72 h → P(DSR ≥ 95 %) =   1.5 % | Median-DSR  21.5 % | Median-Sharpe +1.02  (200 Pfade)
+macro_backtest:   erzwungene TTF-Drift  -4.0 % / 72 h → P(DSR ≥ 95 %) =   5.5 % | Median-DSR  52.1 % | Median-Sharpe +2.07  (200 Pfade)
+macro_backtest:   erzwungene TTF-Drift  -8.0 % / 72 h → P(DSR ≥ 95 %) =  38.5 % | Median-DSR  92.2 % | Median-Sharpe +3.30  (200 Pfade)
+macro_backtest:   erzwungene TTF-Drift -12.0 % / 72 h → P(DSR ≥ 95 %) =  83.0 % | Median-DSR  99.2 % | Median-Sharpe +3.96  (200 Pfade)
+macro_backtest: ⏱️  Pipeline 8.1 s (Replay 24.1 s, aus Cache)
+macro_backtest: ══ Event-Study Significance Report (macro-event-study-v1-2026-10-03) ════════════════════════════════════════
+macro_backtest:   T0 = Signalzeit | Fenster T−24 h … T+72 h | CAR = Σ abnormale Log-Renditen TTF_PROMPT (Normalrendite-Modell zero_mean, σ aus 100 Schätz-Renditen vor T−24 h, Ereignisfenster maskiert; überlappende Fenster = 1 Beobachtung)
+macro_backtest:   H0: E[CAR(T0, T+72 h]] = 0, zweiseitig | α = 5.0 % → Šidák über N = 9 Trials: α* = 0.568 % | Sign-Flip braucht ≥ 9 Beobachtungen | übersprungen: {'risk_gated': 0, 'no_price_before_window': 0, 'window_incomplete': 0, 'insufficient_estimation': 0}
+macro_backtest:   ── MACRO_FLOATING_STORAGE - Hypothese CAR < 0 (SELL-Leg): 5 Ereignisse, 5 Cluster (gated 0)
+macro_backtest:      Ø CAR-Pfad: -24 h +0.00 % | -12 h -0.63 % | +0 h +0.04 % | +12 h +0.11 % | +24 h +1.65 % | +48 h +2.17 % | +72 h +0.70 %
+macro_backtest:      nach T0 CAR̄ +0.65 % (Median +1.08 %, sd 3.49 %, 60 % > 0) | t +0.42 p 69.690 % | BMP t +0.41 p 70.233 % | Patell z +0.27 p 78.906 % | Bootstrap-KI(1 − α*) [-3.04, +4.01] % | Sign-Flip p 68.750 % (Untergrenze 6.250 %)
+macro_backtest:      vor T0  CAR̄ +0.04 % (Median +0.00 %, sd 2.12 %, 40 % > 0) | t +0.05 p 96.587 % | BMP t +0.08 p 94.257 % | Patell z +0.07 p 94.801 % | Bootstrap-KI(1 − α*) [-2.67, +1.89] % | Sign-Flip p 100.000 % (Untergrenze 6.250 %)
+macro_backtest:      Urteil: ❌ NOT_SIGNIFICANT (Robustheit: BMP ❌ Bootstrap-KI ❌ Sign-Flip ❌ - mit 5 Beobachtungen kann der verteilungsfreie Test nie unter 6.25 % fallen)
+macro_backtest:   ── MACRO_PIVOT - Hypothese CAR < 0 (SELL-Leg): 5 Ereignisse, 5 Cluster (gated 0)
+macro_backtest:      Ø CAR-Pfad: -24 h +0.00 % | -12 h +1.42 % | +0 h +1.99 % | +12 h -1.62 % | +24 h -2.77 % | +48 h -1.87 % | +72 h -1.66 %
+macro_backtest:      nach T0 CAR̄ -3.65 % (Median -3.09 %, sd 4.29 %, 20 % > 0) | t -1.90 p 12.980 % | BMP t -1.82 p 14.221 % | Patell z -1.37 p 17.135 % | Bootstrap-KI(1 − α*) [-7.80, +1.44] % | Sign-Flip p 18.750 % (Untergrenze 6.250 %)
+macro_backtest:      vor T0  CAR̄ +1.99 % (Median +2.64 %, sd 2.16 %, 80 % > 0) | t +2.07 p 10.779 % | BMP t +2.10 p 10.346 % | Patell z +1.27 p 20.463 % | Bootstrap-KI(1 − α*) [-0.80, +3.37] % | Sign-Flip p 12.500 % (Untergrenze 6.250 %)
+macro_backtest:      Urteil: ❌ NOT_SIGNIFICANT (Robustheit: BMP ❌ Bootstrap-KI ❌ Sign-Flip ❌ - mit 5 Beobachtungen kann der verteilungsfreie Test nie unter 6.25 % fallen)
+macro_backtest:   Placebo (keine erzwungene Reaktion) MACRO_FLOATING_STORAGE: CAR̄ +0.65 % | p 69.690 % → ❌ NOT_SIGNIFICANT
+macro_backtest:   Placebo (keine erzwungene Reaktion) MACRO_PIVOT: CAR̄ +3.05 % | p 9.094 % → ❌ NOT_SIGNIFICANT
+macro_backtest:   Power MACRO_PIVOT (gleiche Preispfade wie die DSR-Power-Kurve, N = 9):
+macro_backtest:     Drift  +0.0 % / 72 h → P(SIGNIFICANT)   0.0 % | P(t-Test bei α*)   0.0 % | P(Patell bei α*)   0.0 % | Median p 54.01 % | Median CAR̄ +0.31 % | zum Vergleich P(DSR ≥ 95 %) 0.0 %  (200 Pfade)
+macro_backtest:     Drift  -2.0 % / 72 h → P(SIGNIFICANT)   0.0 % | P(t-Test bei α*)   0.0 % | P(Patell bei α*)   1.5 % | Median p 44.97 % | Median CAR̄ -1.37 % | zum Vergleich P(DSR ≥ 95 %) 1.5 %  (200 Pfade)
+macro_backtest:     Drift  -4.0 % / 72 h → P(SIGNIFICANT)   0.0 % | P(t-Test bei α*)   2.5 % | P(Patell bei α*)   6.5 % | Median p 26.36 % | Median CAR̄ -3.05 % | zum Vergleich P(DSR ≥ 95 %) 5.5 %  (200 Pfade)
+macro_backtest:     Drift  -8.0 % / 72 h → P(SIGNIFICANT)   0.0 % | P(t-Test bei α*)   7.0 % | P(Patell bei α*)  40.5 % | Median p 5.76 % | Median CAR̄ -6.40 % | zum Vergleich P(DSR ≥ 95 %) 38.5 %  (200 Pfade)
+macro_backtest:     Drift -12.0 % / 72 h → P(SIGNIFICANT)   0.0 % | P(t-Test bei α*)  19.0 % | P(Patell bei α*)  88.0 % | Median p 1.70 % | Median CAR̄ -9.75 % | zum Vergleich P(DSR ≥ 95 %) 83.0 %  (200 Pfade)
+macro_backtest: 📝 Report: /tmp/claude_1032/s600_report.json (synthetisch - kein Trial, Trial-Log unberührt)

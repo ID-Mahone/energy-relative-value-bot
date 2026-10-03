@@ -86,8 +86,8 @@ route to NW Europe (≥ 75 % of the last 12 h on a Europe course after ≥ 75 % 
 detour never qualifies) and floating storage (SOG < 11 kn for > 24 h, ≥ 200 nm from any port, TTF curve in contango);
 `src/signals/macro_engine.py` maps them to two-leg spreads of the module-5 `TradeSignal` - `SELL TTF_PROMPT, BUY
 JKM_PROMPT` and `SELL TTF_PROMPT, BUY TTF_NEXT_MONTH` - with the STI / kill-switch gates, its own log
-(`data/macro_signals_log.json`) and a causal replay simulator. Frozen `macro-pivot-v1-2026-10-03` /
-`macro-engine-v1-2026-10-03`; it needs satellite AIS and a TTF M1/M+1 source before it can run live, and any study on
+(`data/macro_signals_log.json`) and a causal replay simulator. Frozen `macro-pivot-v2.2-2026-10-03` /
+`macro-engine-v2.2-2026-10-03` (v2.2: cadence-invariant 10-min bucket memory, §4x); it needs satellite AIS and a TTF M1/M+1 source before it can run live, and any study on
 it is a new trial (N ≥ 9) (`DOCUMENTATION.md` §4v).
 
 **Module 6 - synthetic S-AIS backtest & DSR pipeline (2026-10-03, synthetic only, not a trial):**
@@ -98,9 +98,17 @@ engine (vessel-sharded, proven identical to `simulate`), scores detections again
 spreads on a synthetic TTF / JKM market (TTF forced −8 % over 72 h after each pivot) with `src/analytics/dsr_evaluator.py`
 (Sharpe, max DD, hit rate, DSR via `dsr_calculator`, placebo, cost stress, power curve). Result: 10 / 10 anomalies found
 (pivot latency ≈ 9.3 h, floating ≈ 25 h), Sharpe 3.3 yet **DSR 91 % < 95 %** at N = 9 (kurtosis 20); power: P(DSR ≥ 95 %)
-= 34 % at −8 % per pivot - a 6-month forward test with ≈ 5 events is under-powered. The run found a **detector defect**:
-with 1-min reports a single ≥ 11 kn report overwritten in its 10-min bucket re-arms floating storage → a duplicate spread
-(pinned as strict `xfail`; fix = new detector version) (`DOCUMENTATION.md` §4w).
+= 34 % at −8 % per pivot - a 6-month forward test with ≈ 5 events is under-powered. The run found a **detector defect**
+(1-min reports re-armed floating storage through an overwritten 10-min bucket → duplicate spreads), fixed in **v2.2**:
+only the first report per bucket is committed, so 60-s live data decide bit-identically to the 10-min view (v1 on the
+same 60-s data: 3 duplicate spreads; v2.2: 0) (`DOCUMENTATION.md` §4w, §4x).
+
+**Module 6 v2.2 - event study (synthetic only):** the backtest closes with an **Event-Study Significance Report** -
+CAR of TTF_PROMPT from T−24 h to T+72 h around every signal, per trigger, H0: CAR after T0 = 0 (Student t, BMP,
+bootstrap, exact sign-flip, Patell reported), Šidák-adjusted over the DSR's N (α* = 0.57 % at N = 9). Finding: with 5
+pivots it is *not* more powerful than the DSR (P(t ≤ α*) 7 % vs P(DSR ≥ 95 %) 38.5 % at −8 %; Patell 40.5 %), and the
+sign-flip floor 2/2^N makes SIGNIFICANT unreachable below 9 events - the event count is the binding constraint
+(≈ 12 pivots for 80 % power) (`DOCUMENTATION.md` §4x).
 
 **Command center (display only):** the Streamlit dashboard has four terminal tabs - a pydeck 3D map of the 12 LNG
 terminal geofences with AIS carriers (COG/SOG vectors), LNG draught analytics with an injection calculator (the detector's
@@ -163,7 +171,7 @@ src/
 └── legacy_fundamentals/       # quarantined legacy modules (never imported; see docs/FUNDAMENTAL_AUDIT.md)
 scripts/                       # operator scripts (python3 -m scripts.run_macro_backtest - synthetic module-6 backtest)
 docs/                          # research paper, audit and generated study reports
-tests/                         # 1701 tests (synthetic data; study modules mutation-checked; 1 strict xfail = §4w defect)
+tests/                         # 1740 tests (synthetic data; study modules mutation-checked)
 ```
 
 ## Quickstart

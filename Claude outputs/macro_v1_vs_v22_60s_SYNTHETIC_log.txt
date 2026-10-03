@@ -1,0 +1,30 @@
+# Identical 60-s generator data (20 carriers x 100 d, 2 888 000 records): v1 (git HEAD 1ecaec1) vs v2.2
+
+## v1
+macro_backtest: ▶️  Replay: 2888000 Records chronologisch durch LngTrajectoryAnalyzer (macro-pivot-v1-2026-10-03) + MacroSignalEngine (macro-engine-v1-2026-10-03), 4 Worker …
+src.analytics.macro_replay: Replay: 2888000 Records, 10 Events, 10 Spreads in 59.5 s (4 Worker, 20.6 µs/Record)
+macro_backtest:   Pivot          Recall 100% | Latenz Median 9.2 h (min 9.2, max 9.3)
+macro_backtest:   Slow Steaming  Recall 100% | Latenz Median 24.9 h (min 24.8, max 25.0)
+macro_backtest:   False Positives: 3
+macro_backtest:   Trades 10 (übersprungen: {'risk_gated': 0, 'capacity': 0, 'no_price_after_signal': 0}) | Netto +8.24 % | Hit-Rate 60 % | Max DD -1.71 %
+macro_backtest:   DSR 57.6 % (N = 9, SR0 ann. +2.60, z +0.19) | PSR(0) 98.7 % | MinTRL(0) 48 Tage  ❌ DSR < 95 %
+macro_backtest:   Trades 10 (übersprungen: {'risk_gated': 0, 'capacity': 0, 'no_price_after_signal': 0}) | Netto -0.92 % | Hit-Rate 50 % | Max DD -4.30 %
+macro_backtest:   DSR 4.4 % (N = 9, SR0 ann. +2.60, z -1.70) | PSR(0) 40.7 % | MinTRL(0) n/a Tage  ❌ DSR < 95 %
+macro_backtest:   Kosten ×1: Netto +8.24 % | Sharpe +2.85 | DSR 57.6 %
+macro_backtest:   Kosten ×2: Netto +7.76 % | Sharpe +2.72 | DSR 53.5 %
+macro_backtest:   Kosten ×4: Netto +6.80 % | Sharpe +2.44 | DSR 45.3 %
+
+## v2.2
+macro_backtest: ▶️  Replay: 2888000 Records chronologisch durch LngTrajectoryAnalyzer (macro-pivot-v2.2-2026-10-03) + MacroSignalEngine (macro-engine-v2.2-2026-10-03), 4 Worker …
+src.analytics.macro_replay: Replay: 2888000 Records, 7 Events, 7 Spreads in 16.2 s (4 Worker, 5.6 µs/Record)
+macro_backtest:   Detektor-Statistik: {'accepted': 2880000, 'thinned': 2591980, 'statics': 8000, 'out_of_order': 0, 'future': 0, 'rejected': 0, 'no_position': 0, 'not_in_fleet': 0, 'evicted_stale': 0, 'evicted_capacity': 0, 'pivots': 3, 'floating': 4, 'slow_run_restarts': 0}
+macro_backtest:   Pivot          Recall 100% | Latenz Median 9.4 h (min 9.4, max 9.4)
+macro_backtest:   Slow Steaming  Recall 100% | Latenz Median 25.0 h (min 25.0, max 25.1)
+macro_backtest:   False Positives: 0
+macro_backtest:   Trades 7 (übersprungen: {'risk_gated': 0, 'capacity': 0, 'no_price_after_signal': 0}) | Netto +8.54 % | Hit-Rate 71 % | Max DD -1.00 %
+macro_backtest:   DSR 84.4 % (N = 9, SR0 ann. +2.60, z +1.01) | PSR(0) 100.0 % | MinTRL(0) 21 Tage  ❌ DSR < 95 %
+macro_backtest:   Trades 7 (übersprungen: {'risk_gated': 0, 'capacity': 0, 'no_price_after_signal': 0}) | Netto -0.62 % | Hit-Rate 57 % | Max DD -2.74 %
+macro_backtest:   DSR 4.1 % (N = 9, SR0 ann. +2.60, z -1.74) | PSR(0) 40.7 % | MinTRL(0) n/a Tage  ❌ DSR < 95 %
+macro_backtest:   Kosten ×1: Netto +8.54 % | Sharpe +3.71 | DSR 84.4 %
+macro_backtest:   Kosten ×2: Netto +8.15 % | Sharpe +3.60 | DSR 81.4 %
+macro_backtest:   Kosten ×4: Netto +7.37 % | Sharpe +3.35 | DSR 74.0 %

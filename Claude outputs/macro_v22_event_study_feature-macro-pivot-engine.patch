@@ -1,0 +1,2040 @@
+diff --git a/DOCUMENTATION.md b/DOCUMENTATION.md
+index a864474..e549606 100644
+--- a/DOCUMENTATION.md
++++ b/DOCUMENTATION.md
+@@ -136,13 +136,15 @@ src/
+ ├── macro/trajectory_math.py       # MODULE 6 (alert / paper): haversine / bearing / dead reckoning (math + NumPy), hub /
+ │                                  # route / port registry (US_GULF, NW_EUROPE, EAST_ASIA, Cape, Panama), ETA mismatch (§4v)
+ ├── macro/pivot_detector.py        # MODULE 6: LngTrajectoryAnalyzer - bounded 48 h memory per MMSI, mid-voyage pivot
+-│                                  # Asia → NW Europe + floating storage / slow steaming events, frozen SPEC (§4v)
++│                                  # Asia → NW Europe + floating storage / slow steaming events, frozen SPEC (§4v);
++│                                  # v2.2: first report per 10-min bucket, persistent slow-run episodes (§4x)
+ ├── signals/macro_engine.py        # MODULE 6: events → spread TradeSignals (SELL TTF / BUY JKM, SELL TTF M1 / BUY M+1),
+ │                                  # STI + kill-switch gates, macro signal log, causal replay simulator, CLI (§4v)
+ ├── data/synthetic_ais_generator.py# MODULE 6 TEST DATA (synthetic, §4w): 50 LNG carriers US Gulf ⇄ Tokyo via Cape, 1-min S-AIS,
+ │                                  # weather detours ≤ 10°, 5 injected pivots + 5 slow-steaming runs, ground-truth manifest
+ ├── analytics/dsr_evaluator.py     # §4w: synthetic TTF / JKM market (forced TTF drift after ground-truth pivots), spread P&L,
+-│                                  # Sharpe / max DD / hit rate, DSR + PSR + MinTRL via research/dsr_calculator, power curve
++│                                  # Sharpe / max DD / hit rate, DSR + PSR + MinTRL via research/dsr_calculator, power curve;
++│                                  # §4x: event study (CAR T−24…T+72 h, t / BMP / Patell / bootstrap / sign-flip, Šidák)
+ ├── analytics/macro_replay.py      # §4w: streaming replay of an AIS file (= macro_engine.simulate), vessel-sharded workers,
+ │                                  # detections vs. injected ground truth (recall, latency, false positives)
+ ├── portfolio/portfolio_engine.py  # Phase D4: max 3 pairs, |Z| priority, ≤ 2 pairs/ticker, equity/cash/exposure/DD (base 20 000 EUR)
+@@ -159,7 +161,8 @@ src/
+                                    # generation, veto oracle + EIC map, Open-Meteo archive, gas/CO2, stress index, T+1 DA);
+                                    # provenance-checked, never imported by live/research code - audit: docs/FUNDAMENTAL_AUDIT.md
+ scripts/run_macro_backtest.py      # §4w: synthetic module-6 backtest - generate → replay → detection report → DSR evaluator,
+-                                   # placebo, cost stress, power curve (prints / JSON report only; no trial registration)
++                                   # placebo, cost stress, power curve, Event-Study Significance Report (§4x) (prints /
++                                   # JSON report only; no trial registration)
+ app.py                             # Dashboard / command center: live ledger, terminal tabs (§4s), signal feed (§4t), trial
+                                    # registry, CSS analytics
+ .streamlit/config.toml             # dark terminal theme (palette of src/dashboard/components/common.py)
+@@ -2861,7 +2864,9 @@ contango (floating storage) becomes a macro spread signal. Detector `macro-pivot
+ `b58817c7…16e98a`) and engine `macro-engine-v1-2026-10-03` (`726d36a8…b6b5d7`, bound to the detector hash) are pinned in
+ code and in `tests/test_macro_pivot.py`; both refuse to start if a dependency moved. **No order, no price contact,
+ `data/dsr_trial_log.json` untouched** (AST guard). Evaluating the macro signal log against JKM / TTF prices is a new
+-trial (**N ≥ 9**) that must be registered before any such look.
++trial (**N ≥ 9**) that must be registered before any such look. **Superseded by v2.2 (§4x):** detector
++`macro-pivot-v2.2-2026-10-03` / engine `macro-engine-v2.2-2026-10-03` - memory sampled on the 10-min bucket (first
++report), persistent slow-steaming episodes; every rule below is unchanged.
+ 
+ ```bash
+ python3 -m src.signals.macro_engine --verify-spec        # exit 5 if engine, detector, hub or terminal registry moved
+@@ -3018,6 +3023,7 @@ Findings:
+    spread, but the analyzer still counts two events. Not fixed - the specification is frozen; a v2 must re-arm only from
+    a stored fast fix (e.g. evaluate re-arming in `_detect_floating` on the thinned history) and key the episode
+    independently of the truncated onset. Pinned as a strict `xfail` (`test_known_defect_…`) plus a passing 10-min control.
++   **→ Fixed in v2.2 (§4x)**; the `xfail` is now a passing regression test.
+ 2. **Detection works where the synthetic world matches the detector's geometry**: 20 / 20 anomalies, no false positive
+    from weather detours ≤ 10°, ballast legs, port calls or the sea-lane variant (courses ≤ ≈ 30° off the Cape bearing).
+    This is the expected result, not evidence for real tracks (limitations below).
+@@ -3064,6 +3070,106 @@ trial log, no env, no broad except; DSR delegated; generator independent of the
+ 10-min control and the strict `xfail` of finding 1). Full suite 1 700 passed + 1 xfailed (Python 3.12, pandas 3.0.6,
+ numpy 2.5.3); `mypy --strict --follow-imports=silent` clean on the four new modules and the test file.
+ 
++### 4x. Module 6 v2.2 - cadence-invariant detector memory & event-study significance test (branch `feature/macro-pivot-engine`)
++**Status (2026-10-03): synthetic only, not a registered trial - `data/dsr_trial_log.json`, `data/signals_log.json`,
++`data/macro_signals_log.json` untouched (AST guards).** Detector `macro-pivot-v2.2-2026-10-03` (SHA-256 `0b2446b4…f3e54c`)
++and engine `macro-engine-v2.2-2026-10-03` (`c59f9476…e81168f` - mapping, gates and confidence unchanged, rebound to the
++new detector hash) replace v1 (`5bdb0b17…`, `726d36a8…`); no v1 signal log existed. Frozen again before any contact with
++real prices; hub and LNG terminal registries unchanged.
++
++```bash
++python3 -m scripts.run_macro_backtest                       # … DSR block, then the closing Event-Study Significance Report
++python3 -m scripts.run_macro_backtest --alpha 0.05 --n-trials 9   # family-wise α, Šidák over N (α* = 0.568 %)
++python3 -m pytest -q tests/test_macro_pivot.py tests/test_analytics.py
++```
++
++**Part 1 - fix of §4w finding 1 (state leak at 60-s cadence).**
++
++| Change | Definition |
++|---|---|
++| Time buckets | grid of `memory_bucket_s` = 600 s (`bucket_index` = ⌊POSIX s / 600⌋); per vessel only the **first** position received in a bucket is committed; later ones are thinned - counted, nothing else (no memory slot, no run / re-arm state, no evaluation, no `last_decision`). Decisions once per bucket at the committed report's receipt. A 60-s live stream is processed exactly like its 10-min view (`thin_positions`); a 10-min backtest stream on the grid *is* that view. First, not latest / mean: known when the bucket opens (causal, no extra latency). New hashed field `memory_bucket_sampling = "first_report_per_bucket"` |
++| Episode state | persistent per-vessel state machine on committed SOG reports: ≥ 11 kn closes the run and re-arms; the first < 11 kn report after it opens a run whose onset is stored and never moved by the 48 h trim (`event_ref` stable; `onset_truncated` = start not observed, i.e. no fast report ≤ 6 h before it) |
++| Gaps | a gap > 6 h between two SOG reports restarts the onset (truncated) but **never re-arms** - an unknown stretch cannot open a second episode (`AnalyzerStats.slow_run_restarts`) |
++| Out-of-order | positions older than the last committed one no longer refresh `last_seen` / LRU |
++
++Before / after on identical 60-s generator data (20 carriers × 100 d, 2 888 000 records, 3 pivots + 4 slow runs):
++
++| | v1 | v2.2 |
++|---|---|---|
++| events / spreads | 10 / 10 | 7 / 7 |
++| false positives | **3** - duplicate floating spreads (MMSI 999100018, 999100012, 999100020; same run, onset +20 min after the 48 h trim) | 0 |
++| DSR (N = 9) | 57.6 % | 84.4 % |
++| replay (4 workers) | 59.5 s (20.6 µs / record) | 16.2 s (5.6 µs / record, 90 % thinned) |
++
++Härtetest (`tests/test_macro_pivot.py`): 54 h at 9 kn reported every 60 s with one 11.6 kn report per hour at hh:04 →
++v1 30 events / 6 spreads, v2.2 1 / 1, bit-identical to the 10-min view. Intended behaviour changes: a run that started
++> 48 h before its detection keeps its true onset; a slow run broken by a gap > 6 h fires 24 h after the gap (v1 waited
++until the gap left memory - 78 h instead of 61.5 h in the test); decisions on 60-s data come at the bucket opening
++(≤ 10 min later than v1's per-report evaluation, identical on 10-min data).
++
++**Part 2 - event study (`EventStudyEvaluator`, `macro-event-study-v1-2026-10-03`, `src/analytics/dsr_evaluator.py`).**
++
++| Layer | Definition |
++|---|---|
++| Windows | T0 = signal timestamp (every spread, gated ones included - the gate is a risk overlay); CAR of `TTF_PROMPT` log returns on the bar grid over (T0 − 24 h, T0 + 72 h], as-of prices; CAR path on an hourly event-time grid; CAR_pre = (T0 − 24 h, T0] (leakage / latency), CAR_post = (T0, T0 + 72 h] (H0: E = 0); fail-closed skips (no price before the window, incomplete window, < 50 estimation returns) counted |
++| Normal model | **zero mean** (σ̂ = RMS of the last 100 bar returns ending ≤ T0 − 24 h outside every event window; Var(CAR) = σ̂²·n). Option `constant_mean` (MacKinlay 1997; Var = σ̂²·n·(1 + n/L)). Zero mean chosen on synthetic null calibration (600 paths: t 5.7 % / Patell 4.7 % at nominal 5 %; constant mean 6.0 % / 5.7 %, an estimated mean adds ≈ 30 % variance and correlates neighbouring CARs via shared estimation data) - a futures contract's expected return over hours is ≈ 0 |
++| Dependence | events of one trigger with overlapping windows (\|ΔT0\| < 96 h) = one cluster = one observation (mean CAR, mean variance) |
++| Tests (two-sided) | **primary** Student t on cluster CARs (df = N − 1); robustness: BMP standardised t (event-induced variance), bootstrap percentile interval (10 000, null-centred p), Fisher sign-flip (exact N ≤ 16, floor 2 / 2^N); report only: Patell Z (σ borrowed from the estimation windows) |
++| Multiple testing | every test at the Šidák level α* = 1 − (1 − α)^(1/N), α = 5 %, N = `--n-trials` (same N as the DSR): α* = 0.568 % at N = 9 |
++| Verdict | SIGNIFICANT ⇔ primary p ≤ α*, sign = side of the trigger's TTF leg (SELL → CAR < 0), BMP ≤ α*, bootstrap interval at 1 − α* excludes 0, sign-flip ≤ α*; FRAGILE = primary only; WRONG_SIGN; NOT_SIGNIFICANT; INSUFFICIENT_EVENTS (< 3 clusters) |
++| Power | `event_study_power_curve` - the same resampled price paths and signals as the DSR `power_curve` |
++
++Results (great circle, 600-s cadence - processed like the 60-s set under v2.2; 1 346 800 records, replay 24 s, 4 workers;
++detection 10 / 10, latency pivot 9.4-9.5 h / floating 25.0-25.2 h, 0 false positives; DSR 91.8 % at N = 9):
++
++| Trigger (this price path) | N | CAR_pre | CAR_post | t p | BMP p | Patell p | sign-flip p (floor) | Verdict |
++|---|---|---|---|---|---|---|---|---|
++| MACRO_PIVOT | 5 | +1.99 % | −3.65 % | 13.0 % | 14.2 % | 17.1 % | 18.8 % (6.25 %) | NOT_SIGNIFICANT |
++| MACRO_FLOATING_STORAGE (negative control) | 5 | +0.04 % | +0.65 % | 69.7 % | 70.2 % | 78.9 % | 68.8 % (6.25 %) | NOT_SIGNIFICANT |
++| MACRO_PIVOT placebo (no injected drift) | 5 | | +3.05 % | 9.1 % | | | | NOT_SIGNIFICANT |
++
++Power, MACRO_PIVOT, 200 price paths, N = 9 (α* = 0.568 %):
++
++| Forced TTF drift per pivot (72 h) | 0 % | −2 % | −4 % | −8 % | −12 % |
++|---|---|---|---|---|---|
++| P(SIGNIFICANT) | 0 % | 0 % | 0 % | 0 % | 0 % |
++| P(primary t ≤ α*, right sign) | 0 % | 0 % | 2.5 % | 7.0 % | 19.0 % |
++| P(Patell ≤ α*, right sign) - report only | 0 % | 1.5 % | 6.5 % | 40.5 % | 88.0 % |
++| P(DSR ≥ 95 %) - same paths | 0 % | 1.5 % | 5.5 % | 38.5 % | 83.0 % |
++
++Events needed (idealised: pivots 12 days apart, signal 9.3 h after, drift −8 %, N = 9, 200 paths): P(SIGNIFICANT) /
++P(t) / P(Patell) = 0 / 15.5 / 71.5 % at 5 events, 39 / 60.5 / 90 % at 9, 75.5 / 82 / 98 % at 12, 94.5 / 95.5 / 99.5 % at 16.
++
++Findings:
++1. **The event study is not more powerful than the DSR at 5 events - with the t-test it is less.** At N = 9 trials the
++   cross-sectional t has df = 4 and needs \|t\| ≈ 6. The DSR's evidence sits in ≈ 75 active daily returns
++   (SR·√T = √T_active · μ/σ - flat days cancel), i.e. it borrows σ from the time series; the Patell statistic does the
++   same for the event study and matches the DSR (40.5 / 88 % vs 38.5 / 83 %). What the event study adds is not power but
++   the right question per trigger, the leakage window (CAR_pre) and calibrated, interpretable tests.
++2. **SIGNIFICANT is unreachable below 9 events by construction**: the sign-flip floor 2 / 2^N exceeds α* for N ≤ 8
++   (6.25 % at N = 5). FRAGILE is the ceiling of a 5-event forward test.
++3. **Decision before the real forward test (not taken here):** freeze (a) the t-test as specified - needs ≈ 12 pivots
++   for 80 % power at −8 % - or (b) Patell as primary (power at 5-9 events, but it assumes no event-induced variance;
++   real pivots cluster in volatile markets, so BMP must stay a gate). Either way the event count (all basins / longer
++   horizon) is the binding constraint, not the statistic.
++4. On the default path the pivot leg's CAR_post (−3.65 %) is pulled up by noise (placebo +3.05 %; difference −6.7 % = the
++   injected effect net of latency) - single-path verdicts are coin flips, the power table is the result.
++
++Deviations from the mission text: (1) the zero-mean normal model (calibration above) instead of an unspecified one, the
++constant mean kept as an option; (2) overlapping windows are clustered; (3) Šidák with the DSR's N added so the event
++study does not reopen the multiple-testing door the DSR closed; (4) Patell reported (not gated) because the power
++comparison showed the t-test's df loss; (5) the DSR block is kept (comparison), the event-study report closes the run.
++
++Tests: `tests/test_macro_pivot.py` 107 (+11: Härtetest 60-s spikes, 60-s = 10-min view for pivot / floating / storm /
++re-armed run, jittered pings with random spikes, missing SOG and position = `thin_positions`, thinned reports touch no
++state, onset kept beyond 48 h, gap restarts without re-arming, `thin_positions` by hand, spec field); `tests/test_analytics.py`
++97 (+29: Šidák and sign-flip floor, t = `scipy.stats.ttest_1samp`, BMP and Patell by hand, exact sign-flip by hand and
++Monte Carlo, bootstrap, CAR / estimation / variance by hand for both normal models, fail-closed skips and clustering,
++verdict table, injected drift → SIGNIFICANT, placebo → NOT_SIGNIFICANT, BUY hypothesis → WRONG_SIGN, N = 9 → FRAGILE,
++null calibration (400 paths: t and Patell within [2.5, 8] %), power curve, spec validation, pipeline / CLI report; the
++§4w strict `xfail` is now a passing regression test). Full suite 1 740 passed (Python 3.12.14, pandas 3.0.6,
++numpy 2.5.3); `mypy --strict --follow-imports=silent` clean on the four modules and both test files.
++
+ ## 5. Known Research Limitations
+ - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.
+   Trials #1/#2 ran on the unaligned grid: every VER.VI pair mixed prices ~55 min apart and its
+diff --git a/README.md b/README.md
+index 7c609b4..42a132d 100644
+--- a/README.md
++++ b/README.md
+@@ -86,8 +86,8 @@ route to NW Europe (≥ 75 % of the last 12 h on a Europe course after ≥ 75 %
+ detour never qualifies) and floating storage (SOG < 11 kn for > 24 h, ≥ 200 nm from any port, TTF curve in contango);
+ `src/signals/macro_engine.py` maps them to two-leg spreads of the module-5 `TradeSignal` - `SELL TTF_PROMPT, BUY
+ JKM_PROMPT` and `SELL TTF_PROMPT, BUY TTF_NEXT_MONTH` - with the STI / kill-switch gates, its own log
+-(`data/macro_signals_log.json`) and a causal replay simulator. Frozen `macro-pivot-v1-2026-10-03` /
+-`macro-engine-v1-2026-10-03`; it needs satellite AIS and a TTF M1/M+1 source before it can run live, and any study on
++(`data/macro_signals_log.json`) and a causal replay simulator. Frozen `macro-pivot-v2.2-2026-10-03` /
++`macro-engine-v2.2-2026-10-03` (v2.2: cadence-invariant 10-min bucket memory, §4x); it needs satellite AIS and a TTF M1/M+1 source before it can run live, and any study on
+ it is a new trial (N ≥ 9) (`DOCUMENTATION.md` §4v).
+ 
+ **Module 6 - synthetic S-AIS backtest & DSR pipeline (2026-10-03, synthetic only, not a trial):**
+@@ -98,9 +98,17 @@ engine (vessel-sharded, proven identical to `simulate`), scores detections again
+ spreads on a synthetic TTF / JKM market (TTF forced −8 % over 72 h after each pivot) with `src/analytics/dsr_evaluator.py`
+ (Sharpe, max DD, hit rate, DSR via `dsr_calculator`, placebo, cost stress, power curve). Result: 10 / 10 anomalies found
+ (pivot latency ≈ 9.3 h, floating ≈ 25 h), Sharpe 3.3 yet **DSR 91 % < 95 %** at N = 9 (kurtosis 20); power: P(DSR ≥ 95 %)
+-= 34 % at −8 % per pivot - a 6-month forward test with ≈ 5 events is under-powered. The run found a **detector defect**:
+-with 1-min reports a single ≥ 11 kn report overwritten in its 10-min bucket re-arms floating storage → a duplicate spread
+-(pinned as strict `xfail`; fix = new detector version) (`DOCUMENTATION.md` §4w).
++= 34 % at −8 % per pivot - a 6-month forward test with ≈ 5 events is under-powered. The run found a **detector defect**
++(1-min reports re-armed floating storage through an overwritten 10-min bucket → duplicate spreads), fixed in **v2.2**:
++only the first report per bucket is committed, so 60-s live data decide bit-identically to the 10-min view (v1 on the
++same 60-s data: 3 duplicate spreads; v2.2: 0) (`DOCUMENTATION.md` §4w, §4x).
++
++**Module 6 v2.2 - event study (synthetic only):** the backtest closes with an **Event-Study Significance Report** -
++CAR of TTF_PROMPT from T−24 h to T+72 h around every signal, per trigger, H0: CAR after T0 = 0 (Student t, BMP,
++bootstrap, exact sign-flip, Patell reported), Šidák-adjusted over the DSR's N (α* = 0.57 % at N = 9). Finding: with 5
++pivots it is *not* more powerful than the DSR (P(t ≤ α*) 7 % vs P(DSR ≥ 95 %) 38.5 % at −8 %; Patell 40.5 %), and the
++sign-flip floor 2/2^N makes SIGNIFICANT unreachable below 9 events - the event count is the binding constraint
++(≈ 12 pivots for 80 % power) (`DOCUMENTATION.md` §4x).
+ 
+ **Command center (display only):** the Streamlit dashboard has four terminal tabs - a pydeck 3D map of the 12 LNG
+ terminal geofences with AIS carriers (COG/SOG vectors), LNG draught analytics with an injection calculator (the detector's
+@@ -163,7 +171,7 @@ src/
+ └── legacy_fundamentals/       # quarantined legacy modules (never imported; see docs/FUNDAMENTAL_AUDIT.md)
+ scripts/                       # operator scripts (python3 -m scripts.run_macro_backtest - synthetic module-6 backtest)
+ docs/                          # research paper, audit and generated study reports
+-tests/                         # 1701 tests (synthetic data; study modules mutation-checked; 1 strict xfail = §4w defect)
++tests/                         # 1740 tests (synthetic data; study modules mutation-checked)
+ ```
+ 
+ ## Quickstart
+diff --git a/scripts/run_macro_backtest.py b/scripts/run_macro_backtest.py
+index 1c3ba4c..fb1c3e4 100644
+--- a/scripts/run_macro_backtest.py
++++ b/scripts/run_macro_backtest.py
+@@ -1,6 +1,6 @@
+ """Module 6 - synthetic end-to-end backtest of the macro pivot engine: S-AIS generator → causal replay → DSR evaluator.
+ 
+-Branch ``feature/macro-pivot-engine`` (DOCUMENTATION.md §4w). **Synthetic data, not a registered trial** - nothing is
++Branch ``feature/macro-pivot-engine`` (DOCUMENTATION.md §4w; detector v2.2 and event study §4x). **Synthetic data, not a registered trial** - nothing is
+ written to ``data/dsr_trial_log.json``, ``data/signals_log.json`` or ``data/macro_signals_log.json``; N for the DSR is
+ an argument (default 9 = the hurdle the registered module-6 forward test will face).
+ 
+@@ -12,13 +12,19 @@ Steps
+        workers, identical to a single replay; cached by data / spec / curve hash);
+     4. detection report: recall, latency and false positives against the injected anomalies;
+     5. ``BacktestEvaluator``: Sharpe, max drawdown, hit rate, DSR - overall and per trigger; placebo (no injected
+-       reaction), cost stress (×2, ×4) and a power curve over resampled price paths.
++       reaction), cost stress (×2, ×4) and a power curve over resampled price paths;
++    6. ``EventStudyEvaluator``: CAR of TTF_PROMPT from T0 − 24 h to T0 + 72 h around every signal, per trigger,
++       H0: CAR after T0 = 0 - Student t (primary), BMP, bootstrap interval and sign-flip test at the Šidák level for N
++       trials; placebo and an event-study power curve on the same price paths as the DSR power curve. The run closes
++       with the **Event-Study Significance Report** - the significance test of record for rare shock events.
+ 
+ What the numbers mean: the pivot P&L is injected by construction (the TTF curve is forced down after every pivot), so a
+ high Sharpe here only shows that the plumbing transports an edge that exists; the informative outputs are the detection
+ latency (how much of a 72 h reaction the signal still catches), the placebo (the evaluator must find nothing where
+ nothing was injected), the floating-storage leg (no injected reaction → negative control) and the power curve (how
+-large a real effect must be for ~5 events in 6 months to pass DSR at N trials).
++large a real effect must be for ~5 events in 6 months to pass DSR at N trials). The event study asks the same question
++on the event windows only (no flat days, no dilution by the other trigger); its sign-flip floor 2 / 2^N shows how many
++events a distribution-free test needs before it can reject at all.
+ 
+ Usage::
+ 
+@@ -48,13 +54,25 @@ import numpy as np
+ import pandas as pd
+ 
+ from src.analytics.dsr_evaluator import (
++    VERDICT_FRAGILE,
++    VERDICT_INSUFFICIENT,
++    VERDICT_NOT_SIGNIFICANT,
++    VERDICT_SIGNIFICANT,
++    VERDICT_WRONG_SIGN,
+     BacktestEvaluator,
+     BacktestReport,
++    CarTest,
+     EvaluatorInputError,
+     EvaluatorSpec,
++    EventStudyEvaluator,
++    EventStudyPowerPoint,
++    EventStudyReport,
++    EventStudySpec,
+     MarketSimSpec,
+     PowerPoint,
+     SyntheticMarket,
++    TriggerEventStudy,
++    event_study_power_curve,
+     power_curve,
+     simulate_gas_market,
+ )
+@@ -83,7 +101,7 @@ from src.data.synthetic_ais_generator import (
+ )
+ from src.macro.pivot_detector import SPEC as DETECTOR_SPEC
+ from src.macro.pivot_detector import MacroInputError, MacroSpecError
+-from src.signals.event_engine import SignalInputError, SignalLogError, TradeSignal
++from src.signals.event_engine import TRIGGER_MACRO_PIVOT, SignalInputError, SignalLogError, TradeSignal
+ from src.signals.macro_engine import MACRO_SPEC, MacroEngineError, verify_spec
+ 
+ logger = logging.getLogger("macro_backtest")
+@@ -96,6 +114,9 @@ POWER_DRIFTS: Final[tuple[float, ...]] = (0.0, -0.02, -0.04, -0.08, -0.12)
+ COST_MULTIPLIERS: Final[tuple[float, ...]] = (1.0, 2.0, 4.0)
+ MARKET_PAD_BEFORE: Final[pd.Timedelta] = pd.Timedelta(days=7)
+ MARKET_PAD_AFTER: Final[pd.Timedelta] = pd.Timedelta(days=14)
++EVENT_PATH_HOURS: Final[tuple[float, ...]] = (-24.0, -12.0, 0.0, 12.0, 24.0, 48.0, 72.0)
++VERDICT_ICONS: Final[dict[str, str]] = {VERDICT_SIGNIFICANT: "✅", VERDICT_FRAGILE: "⚠️", VERDICT_WRONG_SIGN: "❌",
++                                        VERDICT_NOT_SIGNIFICANT: "❌", VERDICT_INSUFFICIENT: "⏸️"}
+ EXIT_OK: Final[int] = 0
+ EXIT_INPUT: Final[int] = 2
+ EXIT_SPEC: Final[int] = 5
+@@ -286,6 +307,69 @@ def log_power(points: Sequence[PowerPoint], n_trials: int) -> None:
+                     _fmt(p.median_sharpe), p.paths)
+ 
+ 
++def _pct(value: float | None, spec: str = "+.2f") -> str:
++    return _fmt(None if value is None else 100.0 * value, spec)
++
++
++def _car_line(test: CarTest) -> str:
++    return (f"CAR̄ {_pct(test.mean_car)} % (Median {_pct(test.median_car)} %, sd {_pct(test.sd_car, '.2f')} %, "
++            f"{100 * test.positive_share:.0f} % > 0) | t {_fmt(test.t_stat)} p {_pct(test.p_value, '.3f')} % | "
++            f"BMP t {_fmt(test.bmp_t)} p {_pct(test.bmp_p, '.3f')} % | Patell z {_fmt(test.patell_z)} p "
++            f"{_pct(test.patell_p, '.3f')} % | Bootstrap-KI(1 − α*) "
++            f"[{_pct(test.bootstrap_ci[0])}, {_pct(test.bootstrap_ci[1])}] % | Sign-Flip p "
++            f"{_pct(test.sign_flip_p, '.3f')} % (Untergrenze {_pct(test.sign_flip_floor, '.3f')} %)")
++
++
++def _verdict_line(study: TriggerEventStudy, alpha_adjusted: float) -> str:
++    names = {"bmp": "BMP", "bootstrap_ci_excludes_zero": "Bootstrap-KI", "sign_flip": "Sign-Flip"}
++    checks = " ".join(f"{names[k]} {'✅' if ok else '❌'}" for k, ok in study.checks.items())
++    note = ""
++    if study.post is not None and study.post.sign_flip_floor > alpha_adjusted:
++        note = (f" - mit {study.post.n_observations} Beobachtungen kann der verteilungsfreie Test nie unter "
++                f"{_pct(study.post.sign_flip_floor, '.2f')} % fallen")
++    return f"{VERDICT_ICONS.get(study.verdict, '')} {study.verdict}" + (f" (Robustheit: {checks}{note})" if checks else "")
++
++
++def log_event_study(report: EventStudyReport, placebo: EventStudyReport, power: Sequence[EventStudyPowerPoint],
++                    dsr_power: Sequence[PowerPoint]) -> None:
++    """The closing Event-Study Significance Report."""
++    spec = report.spec
++    logger.info("══ Event-Study Significance Report (%s) %s", spec.version, "═" * 40)
++    logger.info("  T0 = Signalzeit | Fenster T−%.0f h … T+%.0f h | CAR = Σ abnormale Log-Renditen %s "
++                "(Normalrendite-Modell %s, σ aus %d Schätz-Renditen vor T−%.0f h, Ereignisfenster maskiert; überlappende "
++                "Fenster = 1 Beobachtung)", spec.pre_window_h, spec.post_window_h, spec.instrument, spec.normal_model,
++                spec.estimation_bars, spec.pre_window_h)
++    logger.info("  H0: E[CAR(T0, T+%.0f h]] = 0, zweiseitig | α = %.1f %% → Šidák über N = %d Trials: α* = %.3f %% | "
++                "Sign-Flip braucht ≥ %d Beobachtungen | übersprungen: %s", spec.post_window_h, 100 * spec.alpha,
++                report.n_trials, 100 * report.alpha_adjusted, report.min_events_distribution_free, dict(report.skipped))
++    if not report.by_trigger:
++        logger.info("  Keine auswertbaren Ereignisse.")
++    for trigger, study in report.by_trigger.items():
++        direction = {-1: "CAR < 0 (SELL-Leg)", 1: "CAR > 0 (BUY-Leg)"}.get(study.expected_sign, "ohne Richtung")
++        logger.info("  ── %s - Hypothese %s: %d Ereignisse, %d Cluster (gated %d)", trigger, direction,
++                    len(study.events), study.clusters, study.gated_events)
++        hours = list(study.event_hours)
++        logger.info("     Ø CAR-Pfad: %s", " | ".join(f"{h:+.0f} h {_pct(study.mean_car_path[hours.index(h)])} %"
++                                                     for h in EVENT_PATH_HOURS if h in hours))
++        for label, test in (("nach T0", study.post), ("vor T0", study.pre)):
++            logger.info("     %-7s %s", label, "< 2 Beobachtungen" if test is None else _car_line(test))
++        logger.info("     Urteil: %s", _verdict_line(study, report.alpha_adjusted))
++    for trigger, study in placebo.by_trigger.items():
++        post = study.post
++        logger.info("  Placebo (keine erzwungene Reaktion) %s: CAR̄ %s %% | p %s %% → %s %s", trigger,
++                    _pct(None if post is None else post.mean_car), _pct(None if post is None else post.p_value, ".3f"),
++                    VERDICT_ICONS.get(study.verdict, ""), study.verdict)
++    if power:
++        logger.info("  Power %s (gleiche Preispfade wie die DSR-Power-Kurve, N = %d):", power[0].trigger, report.n_trials)
++        dsr = {p.pivot_drift_total: p.pass_rate for p in dsr_power}
++        for point in power:
++            logger.info("    Drift %+5.1f %% / 72 h → P(SIGNIFICANT) %5.1f %% | P(t-Test bei α*) %5.1f %% | P(Patell bei "
++                        "α*) %5.1f %% | Median p %s %% | Median CAR̄ %s %% | zum Vergleich P(DSR ≥ 95 %%) %s %%  (%d Pfade)",
++                        100 * point.pivot_drift_total, 100 * point.significant_rate, 100 * point.primary_rate,
++                        100 * point.patell_rate, _pct(point.median_p, ".2f"), _pct(point.median_mean_car),
++                        _pct(dsr.get(point.pivot_drift_total), ".1f"), point.paths)
++
++
+ # ---------------------------------------------------------------------------------------------------------------------
+ # Pipeline
+ # ---------------------------------------------------------------------------------------------------------------------
+@@ -298,12 +382,16 @@ class PipelineResult:
+     placebo: BacktestReport
+     cost_stress: dict[float, BacktestReport]
+     power: tuple[PowerPoint, ...]
++    event_study: EventStudyReport
++    event_study_placebo: EventStudyReport
++    event_study_power: tuple[EventStudyPowerPoint, ...]
+ 
+ 
+ def run_pipeline(*, data_path: Path, spec: SyntheticAisSpec, market_spec: MarketSimSpec,
+                  evaluator_spec: EvaluatorSpec, n_trials: int, sti: float | None, workers: int,
+-                 power_paths: int, regenerate: bool = False, use_cache: bool = True) -> PipelineResult:
+-    """Steps 1-5 of the module docstring (logs every stage)."""
++                 power_paths: int, regenerate: bool = False, use_cache: bool = True,
++                 event_study_spec: EventStudySpec = EventStudySpec()) -> PipelineResult:
++    """Steps 1-6 of the module docstring (logs every stage; the Event-Study Significance Report comes last)."""
+     began = time.perf_counter()
+     manifest = ensure_dataset(data_path, spec, regenerate=regenerate)
+     market = build_market(manifest, market_spec)
+@@ -337,9 +425,23 @@ def run_pipeline(*, data_path: Path, spec: SyntheticAisSpec, market_spec: Market
+                             market.pivot_times, drifts=POWER_DRIFTS, paths=power_paths, n_trials=n_trials,
+                             market=market_spec, spec=evaluator_spec)
+         log_power(power, n_trials)
++
++    def study(prices: pd.DataFrame) -> EventStudyReport:
++        return EventStudyEvaluator(prices, n_trials=n_trials, spec=event_study_spec).evaluate(replay.legs)
++
++    event_study = study(market.prices)
++    event_placebo = study(placebo_market.prices)
++    event_power: tuple[EventStudyPowerPoint, ...] = ()
++    if power_paths > 0:
++        event_power = event_study_power_curve(
++            replay.legs, manifest.spec.start - MARKET_PAD_BEFORE, manifest.spec.end + MARKET_PAD_AFTER,
++            market.pivot_times, drifts=POWER_DRIFTS, paths=power_paths, n_trials=n_trials, trigger=TRIGGER_MACRO_PIVOT,
++            market=market_spec, spec=event_study_spec)
+     logger.info("⏱️  Pipeline %.1f s (Replay %.1f s%s)", time.perf_counter() - began, replay.seconds,
+                 ", aus Cache" if replay.cached else "")
+-    return PipelineResult(manifest, replay, detection, main, placebo, stress, power)
++    log_event_study(event_study, event_placebo, event_power, power)
++    return PipelineResult(manifest, replay, detection, main, placebo, stress, power, event_study, event_placebo,
++                          event_power)
+ 
+ 
+ def report_payload(result: PipelineResult, *, market_spec: MarketSimSpec, n_trials: int,
+@@ -366,6 +468,8 @@ def report_payload(result: PipelineResult, *, market_spec: MarketSimSpec, n_tria
+         "backtest": result.main.summary(), "placebo": result.placebo.summary(),
+         "cost_stress": {f"x{m:g}": r.summary() for m, r in result.cost_stress.items()},
+         "power": [asdict(p) for p in result.power],
++        "event_study": {"main": result.event_study.summary(), "placebo": result.event_study_placebo.summary(),
++                        "power": [asdict(p) for p in result.event_study_power]},
+         "trades": [{"ref": t.ref, "trigger": t.trigger, "signal": t.signal_time.isoformat(),
+                     "entry": t.entry_time.isoformat(), "exit": t.exit_time.isoformat(), "truncated": t.truncated,
+                     "gross": t.gross_return, "cost": t.cost, "net": t.net_return} for t in result.main.trades],
+@@ -393,6 +497,8 @@ def main(argv: Sequence[str] | None = None) -> int:
+     parser.add_argument("--sti", type=float, default=DEFAULT_STI, help="constant STI fraction (gate input)")
+     parser.add_argument("--workers", type=int, default=min(os.cpu_count() or 1, 8))
+     parser.add_argument("--power-paths", type=int, default=200, help="price paths per drift (0 = skip)")
++    parser.add_argument("--alpha", type=float, default=EventStudySpec().alpha,
++                        help="family-wise level of the event study (Šidák-adjusted over --n-trials)")
+     parser.add_argument("--report", type=Path, default=DEFAULT_REPORT_PATH)
+     args = parser.parse_args(argv)
+     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+@@ -407,10 +513,11 @@ def main(argv: Sequence[str] | None = None) -> int:
+                                 routing=args.routing, n_pivots=args.pivots, n_slow_steaming=args.slow_steaming)
+         market_spec = MarketSimSpec(seed=args.market_seed, pivot_drift_total=args.pivot_drift)
+         evaluator_spec = EvaluatorSpec(holding_h=args.holding_h)
++        event_study_spec = EventStudySpec(alpha=args.alpha)
+         result = run_pipeline(data_path=args.data, spec=spec, market_spec=market_spec, evaluator_spec=evaluator_spec,
+                               n_trials=args.n_trials, sti=args.sti, workers=max(1, args.workers),
+                               power_paths=args.power_paths, regenerate=args.regenerate,
+-                              use_cache=not args.no_cache)
++                              use_cache=not args.no_cache, event_study_spec=event_study_spec)
+         _write_json(args.report, report_payload(result, market_spec=market_spec, n_trials=args.n_trials,
+                                                 sti=args.sti))
+     except (SyntheticAisError, EvaluatorInputError, ReplayOrderError, ShardEquivalenceError, AisLogError,
+diff --git a/src/analytics/dsr_evaluator.py b/src/analytics/dsr_evaluator.py
+index e0f3910..61150a8 100644
+--- a/src/analytics/dsr_evaluator.py
++++ b/src/analytics/dsr_evaluator.py
+@@ -1,8 +1,9 @@
+ """Module 6 - backtest evaluator for macro spread signals: synthetic TTF / JKM market, spread P&L, Sharpe, drawdown,
+-hit rate and the Deflated Sharpe Ratio (Bailey & López de Prado 2014).
++hit rate, the Deflated Sharpe Ratio (Bailey & López de Prado 2014) and the event study of the TTF price around every
++signal (CAR, t / BMP / bootstrap / sign-flip, Šidák-adjusted - the significance test of record for rare events).
+ 
+-Branch ``feature/macro-pivot-engine`` (DOCUMENTATION.md §4w). **Evaluation of synthetic data - not a registered
+-trial.** ``data/dsr_trial_log.json`` is never read or written (AST guard in ``tests/test_analytics.py``); the number of
++Branch ``feature/macro-pivot-engine`` (DOCUMENTATION.md §4w; event study §4x). **Evaluation of synthetic data - not a
++registered trial.** ``data/dsr_trial_log.json`` is never read or written (AST guard in ``tests/test_analytics.py``); the number of
+ trials N is an explicit input, so a synthetic dry run cannot inflate the N of the real forward test.
+ 
+ DSR mathematics (single source of truth: :mod:`src.research.dsr_calculator`, :mod:`src.research.performance`)
+@@ -37,11 +38,53 @@ fixed notional (50 % of capital), costs per side in bps of the leg notional (TTF
+ liquid), at most 3 concurrent spreads (higher confidence first at equal times). Daily mark-to-market at the last bar
+ of each trading day; Σ daily P&L = Σ net trade P&L. Hit rate = share of trades with net P&L > 0; max drawdown on the
+ additive equity path (:func:`src.research.performance.max_drawdown`).
++
++Event study (:class:`EventStudyEvaluator`) - why it replaces the Sharpe ratio as the significance test
++------------------------------------------------------------------------------------------------------
++A daily book with ~10 events in 6 months is mostly flat days and a few large ones (kurtosis ≈ 20): σ(SR) is dominated
++by that shape, the negative-control leg dilutes the pivot leg, and the test of "does the price move after the
++signal?" is spread over ~130 empty days. The event study asks that question per trigger, on the event windows only.
++
++For every spread signal (event time T0 = signal timestamp; gated spreads included by default - the gate is a risk
++overlay, not part of the hypothesis) and the instrument ``TTF_PROMPT``:
++    * as-of log prices on the bar grid, P(t) = last bar ≤ t; bar log returns r_k (an overnight / weekend gap is one
++      step);
++    * estimation window: the last 100 bar returns ending ≤ T0 − 24 h that lie outside every event window of the input
++      (≥ 50 required, else the event is skipped and counted);
++    * normal-return model, default **zero mean** (μ = 0, σ̂ = RMS of the estimation returns): a futures contract is a
++      zero-investment position whose expected return over hours is ≈ 0, and an estimated mean would add ≈ n / L ≈ 30 %
++      to Var(CAR) and correlate the CARs of neighbouring events through shared estimation data (measured on 600 null
++      paths: zero mean t 5.7 % / Patell 4.7 % at nominal 5 %; power at −8 %, 8 events, α* 0.57 %: Patell 83 % vs
++      68 % with the constant mean). Option ``normal_model="constant_mean"`` (MacKinlay 1997): μ̂ and σ̂ (ddof 1) of the
++      estimation returns;
++    * AR_k = r_k − μ; CAR(h) = Σ AR over the bars in (T0 − 24 h, T0 + h] on an hourly event-time grid h ∈ [−24, +72];
++      CAR_pre = CAR(0) (moved before the detection: leakage / latency), CAR_post = CAR(+72) − CAR(0) (the drift after
++      T0 - H0: E[CAR_post] = 0); Var(CAR over n returns) = σ̂² · n (zero mean) or σ̂² · n · (1 + n / L) (constant
++      mean), L = estimation returns used;
++    * events of one trigger whose windows overlap (|ΔT0| < 96 h) form one cluster = one observation (mean CAR, mean
++      variance - conservative under positive correlation); a window without price before T0 − 24 h or without the
++      full +72 h of prices is skipped (fail-closed, counted).
++Tests per trigger (pre-specified; two-sided; H0: E[CAR_post] = 0):
++    * primary: Student t on the cluster CARs (df = N − 1);
++    * robustness: BMP standardised t (Boehmer, Musumeci & Poulsen 1991 - robust to event-induced variance), bootstrap
++      percentile interval of the mean (10 000 resamples; null-centred p), Fisher sign-flip randomisation test (exact
++      for N ≤ 16 - its floor 2 / 2^N shows when N is too small to ever reject);
++    * report only: Patell (1976) Z - σ(CAR) borrowed from each event's estimation window instead of the N CARs, so no
++      small-sample df loss (with 5 events the cross-sectional t has df = 4); valid only without event-induced variance.
++    * multiple testing: every test is judged at the Šidák level α* = 1 − (1 − α)^(1/N), α = 5 %, N = the trials
++      argument (the same N as the DSR) - e.g. α* = 0.57 % at N = 9.
++Verdict: SIGNIFICANT ⇔ primary p ≤ α*, mean CAR in the hypothesised direction (the side of the trigger's TTF leg:
++SELL → CAR < 0) and all three robustness checks at α* (BMP p, bootstrap interval at 1 − α* excludes 0, sign-flip p);
++FRAGILE = primary only; WRONG_SIGN = significant against the hypothesis; NOT_SIGNIFICANT; INSUFFICIENT_EVENTS
++(< 3 clusters). CAR_pre is reported, not gated. :func:`event_study_power_curve` resamples the same price paths as
++:func:`power_curve`, so DSR and event study are compared like for like. Same caveat as above: the pivot reaction is
++injected by construction; the floating-storage leg is the negative control.
+ """
+ 
+ from __future__ import annotations
+ 
+ import math
++import zlib
+ from collections import OrderedDict
+ from collections.abc import Iterable, Mapping, Sequence
+ from dataclasses import asdict, dataclass, field, replace
+@@ -70,11 +113,22 @@ FloatArray = npt.NDArray[np.float64]
+ 
+ MARKET_SIM_VERSION: Final[str] = "synthetic-gas-market-v1-2026-10-03"
+ EVALUATOR_VERSION: Final[str] = "macro-dsr-evaluator-v1-2026-10-03"
++EVENT_STUDY_VERSION: Final[str] = "macro-event-study-v1-2026-10-03"
+ BARS_PER_DAY: Final[int] = 10
+ DEFAULT_CONFIDENCE: Final[float] = 0.95
+ SKIP_GATED: Final[str] = "risk_gated"
+ SKIP_CAPACITY: Final[str] = "capacity"
+ SKIP_NO_PRICE: Final[str] = "no_price_after_signal"
++SKIP_NO_HISTORY: Final[str] = "no_price_before_window"
++SKIP_WINDOW_INCOMPLETE: Final[str] = "window_incomplete"
++SKIP_ESTIMATION: Final[str] = "insufficient_estimation"
++NORMAL_ZERO_MEAN: Final[str] = "zero_mean"
++NORMAL_CONSTANT_MEAN: Final[str] = "constant_mean"
++VERDICT_SIGNIFICANT: Final[str] = "SIGNIFICANT"
++VERDICT_FRAGILE: Final[str] = "FRAGILE"
++VERDICT_WRONG_SIGN: Final[str] = "WRONG_SIGN"
++VERDICT_NOT_SIGNIFICANT: Final[str] = "NOT_SIGNIFICANT"
++VERDICT_INSUFFICIENT: Final[str] = "INSUFFICIENT_EVENTS"
+ _EPOCH: Final[pd.Timestamp] = pd.Timestamp("1970-01-01", tz="UTC")
+ 
+ 
+@@ -431,6 +485,22 @@ class BacktestReport:
+                 "by_trigger": {k: asdict(v) for k, v in self.by_trigger.items()}}
+ 
+ 
++def _checked_prices(prices: pd.DataFrame) -> pd.DataFrame:
++    """Bar prices in UTC: tz-aware ``DatetimeIndex``, strictly increasing, ≥ 2 bars, every value finite and > 0.
++
++    Raises:
++        EvaluatorInputError: any violation.
++    """
++    if not isinstance(prices.index, pd.DatetimeIndex) or prices.index.tz is None:
++        raise EvaluatorInputError("Preise brauchen einen tz-aware DatetimeIndex.")
++    if len(prices) < 2 or not prices.index.is_monotonic_increasing or prices.index.has_duplicates:
++        raise EvaluatorInputError("Preis-Index muss streng steigend sein und ≥ 2 Bars haben.")
++    values = prices.to_numpy(dtype=np.float64)
++    if not bool(np.all(np.isfinite(values))) or bool(np.any(values <= 0)):
++        raise EvaluatorInputError("Preise müssen endlich und > 0 sein.")
++    return prices.tz_convert("UTC") if str(prices.index.tz) != "UTC" else prices
++
++
+ class BacktestEvaluator:
+     """Spread signals × bar prices → trades, daily mark-to-market returns and the DSR metrics.
+ 
+@@ -446,16 +516,10 @@ class BacktestEvaluator:
+ 
+     def __init__(self, prices: pd.DataFrame, *, n_trials: int, spec: EvaluatorSpec = EvaluatorSpec(),
+                  trial_sr_variance: float | None = None) -> None:
+-        if not isinstance(prices.index, pd.DatetimeIndex) or prices.index.tz is None:
+-            raise EvaluatorInputError("Preise brauchen einen tz-aware DatetimeIndex.")
+-        if len(prices) < 2 or not prices.index.is_monotonic_increasing or prices.index.has_duplicates:
+-            raise EvaluatorInputError("Preis-Index muss streng steigend sein und ≥ 2 Bars haben.")
+-        values = prices.to_numpy(dtype=np.float64)
+-        if not bool(np.all(np.isfinite(values))) or bool(np.any(values <= 0)):
+-            raise EvaluatorInputError("Preise müssen endlich und > 0 sein.")
++        frame = _checked_prices(prices)
+         if n_trials < 1:
+             raise EvaluatorInputError(f"n_trials {n_trials} < 1.")
+-        self.prices = prices.tz_convert("UTC") if str(prices.index.tz) != "UTC" else prices
++        self.prices = frame
+         self.spec = spec
+         self.n_trials = n_trials
+         self.trial_sr_variance = trial_sr_variance
+@@ -559,6 +623,494 @@ class BacktestEvaluator:
+                             sharpe_annualized=annualized_sharpe(daily, self.spec.periods_per_year))
+ 
+ 
++# ---------------------------------------------------------------------------------------------------------------------
++# Event study (CAR of the TTF price around every signal)
++# ---------------------------------------------------------------------------------------------------------------------
++def sidak_alpha(alpha: float, n_trials: int) -> float:
++    """Per-test level that holds the family-wise error rate at ``alpha`` over N independent trials: 1 − (1 − α)^(1/N).
++
++    Raises:
++        EvaluatorInputError: α ∉ (0, 1) or N < 1.
++    """
++    if not 0.0 < alpha < 1.0:
++        raise EvaluatorInputError(f"alpha {alpha} ∉ (0, 1).")
++    if n_trials < 1:
++        raise EvaluatorInputError(f"n_trials {n_trials} < 1.")
++    return float(-math.expm1(math.log1p(-alpha) / n_trials))
++
++
++def min_events_for_sign_flip(alpha: float) -> int:
++    """Smallest N at which the exact two-sided sign-flip test can reach p ≤ ``alpha`` (its floor is 2 / 2^N).
++
++    Raises:
++        EvaluatorInputError: α ∉ (0, 1).
++    """
++    if not 0.0 < alpha < 1.0:
++        raise EvaluatorInputError(f"alpha {alpha} ∉ (0, 1).")
++    return max(1, math.ceil(math.log2(2.0 / alpha) - 1e-12))
++
++
++def _finite_sample(values: npt.ArrayLike, *, minimum: int) -> FloatArray:
++    sample: FloatArray = np.asarray(values, dtype=np.float64).ravel()
++    if sample.size < minimum or not bool(np.all(np.isfinite(sample))):
++        raise EvaluatorInputError(f"Stichprobe braucht ≥ {minimum} endliche Werte (n = {sample.size}).")
++    return sample
++
++
++def one_sample_t_test(values: npt.ArrayLike) -> tuple[float, float]:
++    """Student t statistic and two-sided p-value of H0: E[x] = 0 (df = N − 1).
++
++    A sample without dispersion gives t = ±∞, p = 0 (mean ≠ 0) or t = 0, p = 1 (all values zero).
++
++    Raises:
++        EvaluatorInputError: fewer than 2 values or a non-finite value.
++    """
++    sample = _finite_sample(values, minimum=2)
++    mean = float(np.mean(sample))
++    sd = float(np.std(sample, ddof=1))
++    if sd == 0.0:
++        return (0.0, 1.0) if mean == 0.0 else (math.copysign(math.inf, mean), 0.0)
++    t_stat = mean / (sd / math.sqrt(sample.size))
++    return t_stat, float(2.0 * st.t.sf(abs(t_stat), sample.size - 1))
++
++
++def bmp_test(cars: npt.ArrayLike, variances: npt.ArrayLike) -> tuple[float, float]:
++    """Boehmer, Musumeci & Poulsen (1991): the t-test on standardised CARs (CAR / σ(CAR) of the estimation window) -
++    robust to event-induced variance. Observations with σ = 0 are left out; (nan, nan) with fewer than 2 usable.
++
++    Raises:
++        EvaluatorInputError: arrays of different length or non-finite CARs.
++    """
++    car = np.asarray(cars, dtype=np.float64).ravel()
++    var = np.asarray(variances, dtype=np.float64).ravel()
++    if car.shape != var.shape or not bool(np.all(np.isfinite(car))):
++        raise EvaluatorInputError("BMP: CARs und Varianzen müssen gleich lang und endlich sein.")
++    usable = np.isfinite(var) & (var > 0.0)
++    if int(np.count_nonzero(usable)) < 2:
++        return math.nan, math.nan
++    return one_sample_t_test(car[usable] / np.sqrt(var[usable]))
++
++
++def patell_test(cars: npt.ArrayLike, variances: npt.ArrayLike, estimation_sizes: npt.ArrayLike) -> tuple[float, float]:
++    """Patell (1976): Z = Σ SCAR_i / √(Σ (L_i − 2) / (L_i − 4)), SCAR_i = CAR_i / σ(CAR_i) of the estimation window.
++
++    The variance comes from the L_i estimation returns of every event instead of the N CARs, so a small N keeps its
++    power - at the price of assuming no event-induced variance (the BMP test is the guard against that). Two-sided p
++    from N(0, 1); observations with σ = 0 or L ≤ 4 are left out; (nan, nan) without a usable one.
++
++    Raises:
++        EvaluatorInputError: arrays of different length or non-finite CARs.
++    """
++    car = np.asarray(cars, dtype=np.float64).ravel()
++    var = np.asarray(variances, dtype=np.float64).ravel()
++    size = np.asarray(estimation_sizes, dtype=np.float64).ravel()
++    if not car.shape == var.shape == size.shape or not bool(np.all(np.isfinite(car))):
++        raise EvaluatorInputError("Patell: CARs, Varianzen und Schätzlängen müssen gleich lang und endlich sein.")
++    usable = np.isfinite(var) & (var > 0.0) & (size > 4.0)
++    if not bool(np.any(usable)):
++        return math.nan, math.nan
++    z = float(np.sum(car[usable] / np.sqrt(var[usable])) / math.sqrt(float(np.sum((size[usable] - 2.0)
++                                                                                    / (size[usable] - 4.0)))))
++    return z, float(2.0 * st.norm.sf(abs(z)))
++
++
++def bootstrap_mean(values: npt.ArrayLike, *, rng: np.random.Generator, resamples: int = 10_000,
++                   levels: Sequence[float] = (0.95,)) -> tuple[tuple[tuple[float, float], ...], float]:
++    """Nonparametric bootstrap of the mean (events resampled with replacement).
++
++    Returns the percentile interval per confidence level and the two-sided p-value of H0: mean = 0 from the
++    null-centred bootstrap distribution, p = (1 + #{|m* − m̄| ≥ |m̄|}) / (B + 1). With few events the distribution is
++    coarse (N = 5: at most 126 distinct means) and the percentile interval under-covers - read it next to the
++    sign-flip floor.
++
++    Raises:
++        EvaluatorInputError: fewer than 2 values, ``resamples`` < 100 or a level outside (0, 1).
++    """
++    sample = _finite_sample(values, minimum=2)
++    if resamples < 100:
++        raise EvaluatorInputError(f"resamples {resamples} < 100.")
++    if any(not 0.0 < level < 1.0 for level in levels):
++        raise EvaluatorInputError(f"Konfidenzniveaus {tuple(levels)} müssen in (0, 1) liegen.")
++    means = sample[rng.integers(0, sample.size, size=(resamples, sample.size))].mean(axis=1)
++    centre = float(np.mean(sample))
++    intervals = tuple((float(np.quantile(means, (1.0 - level) / 2.0)), float(np.quantile(means, (1.0 + level) / 2.0)))
++                      for level in levels)
++    tolerance = 1e-12 * max(1.0, abs(centre))
++    exceed = int(np.count_nonzero(np.abs(means - centre) >= abs(centre) - tolerance))
++    return intervals, (1.0 + exceed) / (resamples + 1.0)
++
++
++def sign_flip_test(values: npt.ArrayLike, *, rng: np.random.Generator, exact_max_n: int = 16,
++                   resamples: int = 100_000) -> tuple[float, float]:
++    """Fisher's randomisation test of H0: the values are symmetric about 0 (two-sided, statistic |Σ x|).
++
++    Exact over all 2^N sign vectors for N ≤ ``exact_max_n``, otherwise Monte Carlo with ``resamples`` draws
++    (p = (1 + k) / (B + 1)). Returns (p, floor): the floor is the smallest p the test can attain at this N - 2 / 2^N -
++    so a sample that is too small to ever reject is visible as such.
++
++    Raises:
++        EvaluatorInputError: no value, a non-finite value, ``exact_max_n`` ∉ [1, 20] or ``resamples`` < 100.
++    """
++    sample = _finite_sample(values, minimum=1)
++    if not 1 <= exact_max_n <= 20 or resamples < 100:
++        raise EvaluatorInputError("exact_max_n ∈ [1, 20] und resamples ≥ 100 verlangt.")
++    n = sample.size
++    magnitude = np.abs(sample)
++    observed = abs(float(np.sum(sample)))
++    tolerance = 1e-12 * max(1.0, float(np.sum(magnitude)))
++    floor = 2.0 / 2.0 ** n
++    if n <= exact_max_n:
++        codes = np.arange(2 ** n, dtype=np.int64)
++        bits = (codes[:, None] >> np.arange(n, dtype=np.int64)[None, :]) & 1
++        sums = np.abs((2.0 * bits.astype(np.float64) - 1.0) @ magnitude)
++        return float(np.mean(sums >= observed - tolerance)), floor
++    signs = rng.choice(np.array([-1.0, 1.0]), size=(resamples, n))
++    exceed = int(np.count_nonzero(np.abs(signs @ magnitude) >= observed - tolerance))
++    return (1.0 + exceed) / (resamples + 1.0), max(floor, 1.0 / (resamples + 1.0))
++
++
++@dataclass(frozen=True, slots=True)
++class EventStudySpec:
++    """Event-study constants (module docstring) - echoed in every summary."""
++
++    version: str = EVENT_STUDY_VERSION
++    instrument: str = INSTRUMENT_TTF
++    pre_window_h: float = 24.0
++    post_window_h: float = 72.0
++    path_step_h: float = 1.0
++    normal_model: str = NORMAL_ZERO_MEAN
++    estimation_bars: int = 100
++    min_estimation_bars: int = 50
++    alpha: float = 0.05
++    min_events: int = 3
++    include_gated: bool = True
++    cluster_overlapping: bool = True
++    bootstrap_resamples: int = 10_000
++    sign_flip_exact_max_n: int = 16
++    sign_flip_resamples: int = 100_000
++    seed: int = 20_261_003
++
++    def __post_init__(self) -> None:
++        windows = (self.pre_window_h, self.post_window_h, self.path_step_h)
++        if not all(math.isfinite(h) and h > 0 for h in windows):
++            raise EvaluatorInputError("Fensterlängen und Raster müssen endlich und > 0 sein.")
++        for length in (self.pre_window_h, self.post_window_h):
++            steps = length / self.path_step_h
++            if abs(steps - round(steps)) > 1e-9:
++                raise EvaluatorInputError("pre_window_h und post_window_h müssen Vielfache von path_step_h sein.")
++        if self.normal_model not in (NORMAL_ZERO_MEAN, NORMAL_CONSTANT_MEAN):
++            raise EvaluatorInputError(f"normal_model {self.normal_model!r} unbekannt.")
++        if not 2 <= self.min_estimation_bars <= self.estimation_bars:
++            raise EvaluatorInputError("2 ≤ min_estimation_bars ≤ estimation_bars verlangt.")
++        if not 0.0 < self.alpha < 0.5:
++            raise EvaluatorInputError(f"alpha {self.alpha} ∉ (0, 0.5).")
++        if self.min_events < 2:
++            raise EvaluatorInputError("min_events ≥ 2 verlangt (t-Test mit df ≥ 1).")
++        if self.bootstrap_resamples < 100 or self.sign_flip_resamples < 100 or not 1 <= self.sign_flip_exact_max_n <= 20:
++            raise EvaluatorInputError("Resamples ≥ 100 und sign_flip_exact_max_n ∈ [1, 20] verlangt.")
++
++    @property
++    def event_hours(self) -> FloatArray:
++        """Event-time grid of the CAR path in hours, −pre … +post."""
++        steps = int(round((self.pre_window_h + self.post_window_h) / self.path_step_h))
++        grid: FloatArray = -self.pre_window_h + self.path_step_h * np.arange(steps + 1, dtype=np.float64)
++        return grid
++
++    @property
++    def zero_index(self) -> int:
++        """Position of T0 on the event-time grid."""
++        return int(round(self.pre_window_h / self.path_step_h))
++
++
++@dataclass(frozen=True, slots=True)
++class EventWindow:
++    """Abnormal returns of one event (log returns as fractions; ``car_path`` from T0 − pre on the event-time grid)."""
++
++    ref: str
++    trigger: str
++    event_time: pd.Timestamp
++    expected_sign: int                      # side of the trigger's leg on the instrument: −1 SELL, +1 BUY, 0 none
++    gated: bool
++    car_pre: float                          # (T0 − pre, T0]
++    car_post: float                         # (T0, T0 + post]
++    var_pre: float
++    var_post: float
++    n_pre: int                              # bar returns in the window
++    n_post: int
++    mu_bar: float
++    sigma_bar: float
++    n_estimation: int
++    car_path: tuple[float, ...]
++
++    @property
++    def scar_post(self) -> float:
++        """Standardised post-event CAR (nan without a bar in the window)."""
++        return self.car_post / math.sqrt(self.var_post) if self.var_post > 0 else math.nan
++
++
++@dataclass(frozen=True, slots=True)
++class CarTest:
++    """Tests of H0: E[CAR] = 0 for one trigger and window over the clustered observations."""
++
++    window: str
++    n_events: int
++    n_observations: int
++    mean_car: float
++    median_car: float
++    sd_car: float
++    positive_share: float
++    t_stat: float
++    p_value: float                          # two-sided Student t - the primary test
++    p_value_directional: float | None       # one-sided in the hypothesised direction (report only)
++    bmp_t: float
++    bmp_p: float
++    patell_z: float                         # report only (power without df loss; no event-induced variance assumed)
++    patell_p: float
++    bootstrap_ci: tuple[float, float]       # percentile interval at 1 − α*
++    bootstrap_ci_95: tuple[float, float]
++    bootstrap_p: float
++    sign_flip_p: float
++    sign_flip_floor: float
++
++
++def event_study_verdict(test: CarTest | None, *, expected_sign: int, alpha_adjusted: float,
++                        min_events: int) -> tuple[str, dict[str, bool]]:
++    """Verdict of the primary test plus the robustness checks (module docstring)."""
++    if test is None or test.n_observations < min_events:
++        return VERDICT_INSUFFICIENT, {}
++    low, high = test.bootstrap_ci
++    checks = {"bmp": bool(test.bmp_p <= alpha_adjusted), "bootstrap_ci_excludes_zero": bool(low > 0.0 or high < 0.0),
++              "sign_flip": bool(test.sign_flip_p <= alpha_adjusted)}
++    if not test.p_value <= alpha_adjusted:
++        return VERDICT_NOT_SIGNIFICANT, checks
++    if expected_sign != 0 and math.copysign(1.0, test.mean_car) != expected_sign:
++        return VERDICT_WRONG_SIGN, checks
++    return (VERDICT_SIGNIFICANT if all(checks.values()) else VERDICT_FRAGILE), checks
++
++
++@dataclass(frozen=True, slots=True)
++class TriggerEventStudy:
++    """Event study of one trigger."""
++
++    trigger: str
++    expected_sign: int
++    events: tuple[EventWindow, ...]
++    clusters: int
++    gated_events: int
++    post: CarTest | None
++    pre: CarTest | None
++    verdict: str
++    checks: Mapping[str, bool]
++    event_hours: tuple[float, ...]
++    mean_car_path: tuple[float, ...]
++
++    def summary(self) -> dict[str, object]:
++        return {"verdict": self.verdict, "checks": dict(self.checks), "expected_sign": self.expected_sign,
++                "events": len(self.events), "clusters": self.clusters, "gated_events": self.gated_events,
++                "post": None if self.post is None else asdict(self.post),
++                "pre": None if self.pre is None else asdict(self.pre),
++                "event_hours": list(self.event_hours), "mean_car_path": list(self.mean_car_path),
++                "windows": [{"ref": w.ref, "event_time": w.event_time.isoformat(), "gated": w.gated,
++                             "car_pre": w.car_pre, "car_post": w.car_post, "scar_post": w.scar_post,
++                             "n_post": w.n_post, "n_estimation": w.n_estimation} for w in self.events]}
++
++
++@dataclass(frozen=True, slots=True)
++class EventStudyReport:
++    """Everything one event study produced."""
++
++    spec: EventStudySpec
++    n_trials: int
++    alpha_adjusted: float
++    by_trigger: Mapping[str, TriggerEventStudy]
++    skipped: Mapping[str, int]
++
++    @property
++    def min_events_distribution_free(self) -> int:
++        """Events (clusters) the sign-flip test needs before it can reject at α* at all."""
++        return min_events_for_sign_flip(self.alpha_adjusted)
++
++    def summary(self) -> dict[str, object]:
++        """Flat JSON-friendly summary (for logs / reports)."""
++        return {"spec": asdict(self.spec), "n_trials": self.n_trials, "alpha_adjusted": self.alpha_adjusted,
++                "min_events_distribution_free": self.min_events_distribution_free, "skipped": dict(self.skipped),
++                "by_trigger": {k: v.summary() for k, v in self.by_trigger.items()}}
++
++
++class EventStudyEvaluator:
++    """Spread signals × bar prices → CAR of ``spec.instrument`` around every signal, tests and verdict per trigger.
++
++    Args:
++        prices: bar prices, same contract as :class:`BacktestEvaluator`; ``spec.instrument`` must be a column.
++        n_trials: N for the Šidák level of every test (no default - the caller states how many configurations touched
++            the data).
++        spec: event-study constants.
++
++    Raises:
++        EvaluatorInputError: invalid price frame, instrument without prices, N < 1.
++    """
++
++    def __init__(self, prices: pd.DataFrame, *, n_trials: int, spec: EventStudySpec = EventStudySpec()) -> None:
++        frame = _checked_prices(prices)
++        if spec.instrument not in frame.columns:
++            raise EvaluatorInputError(f"Keine Preise für {spec.instrument}.")
++        self.spec = spec
++        self.n_trials = n_trials
++        self.alpha_adjusted = sidak_alpha(spec.alpha, n_trials)
++        self._times = pd.DatetimeIndex(frame.index)
++        self._logp: FloatArray = np.log(frame[spec.instrument].to_numpy(dtype=np.float64))
++        self._returns: FloatArray = np.diff(self._logp)          # return j ends at bar j + 1
++
++    def evaluate(self, signals: Iterable[TradeSignal]) -> EventStudyReport:
++        """CARs, tests and verdict per trigger.
++
++        Raises:
++            EvaluatorInputError: inconsistent spread legs.
++        """
++        spreads = sorted(group_spreads(signals), key=lambda s: (s.timestamp, s.ref))
++        skipped = {SKIP_GATED: 0, SKIP_NO_HISTORY: 0, SKIP_WINDOW_INCOMPLETE: 0, SKIP_ESTIMATION: 0}
++        mask = self._event_mask([s.timestamp for s in spreads])
++        windows: list[EventWindow] = []
++        for spread in spreads:
++            if spread.gated and not self.spec.include_gated:
++                skipped[SKIP_GATED] += 1
++                continue
++            outcome = self._window(spread, mask)
++            if isinstance(outcome, str):
++                skipped[outcome] += 1
++                continue
++            windows.append(outcome)
++        by_trigger = {trigger: self._study(trigger, [w for w in windows if w.trigger == trigger])
++                      for trigger in sorted({w.trigger for w in windows})}
++        return EventStudyReport(self.spec, self.n_trials, self.alpha_adjusted, by_trigger, skipped)
++
++    # -- per event ---------------------------------------------------------------------------------------------------
++    def _event_mask(self, times: Sequence[pd.Timestamp]) -> npt.NDArray[np.bool_]:
++        """True for every bar return that ends inside an event window (T0 − pre, T0 + post] - kept out of estimation."""
++        pre, post = pd.Timedelta(hours=self.spec.pre_window_h), pd.Timedelta(hours=self.spec.post_window_h)
++        marks = np.zeros(len(self._times) + 1, dtype=np.int64)
++        for t0 in times:
++            lo = int(self._times.searchsorted(t0 - pre, side="right"))
++            hi = int(self._times.searchsorted(t0 + post, side="right"))
++            if hi > lo:
++                marks[lo] += 1
++                marks[hi] -= 1
++        inside: npt.NDArray[np.bool_] = np.cumsum(marks[:-1]) > 0
++        return inside[1:]
++
++    def _window(self, spread: Spread, mask: npt.NDArray[np.bool_]) -> EventWindow | str:
++        spec = self.spec
++        t0 = spread.timestamp
++        start = t0 - pd.Timedelta(hours=spec.pre_window_h)
++        end = t0 + pd.Timedelta(hours=spec.post_window_h)
++        first = int(self._times.searchsorted(start, side="right")) - 1          # as-of bar of the window start
++        if first < 0:
++            return SKIP_NO_HISTORY
++        if end > self._times[-1]:
++            return SKIP_WINDOW_INCOMPLETE
++        clean = np.flatnonzero(~mask[:first])                                   # returns ending at bars ≤ first
++        estimation = self._returns[clean[-spec.estimation_bars:]]
++        if estimation.size < spec.min_estimation_bars:
++            return SKIP_ESTIMATION
++        if spec.normal_model == NORMAL_ZERO_MEAN:
++            mu, sigma = 0.0, float(np.sqrt(np.mean(estimation * estimation)))
++            inflation = 0.0                                                     # no estimated mean to carry
++        else:
++            mu, sigma = float(np.mean(estimation)), float(np.std(estimation, ddof=1))
++            inflation = 1.0 / estimation.size                                   # Var(μ̂) per return, relative to σ²
++        grid = t0 + pd.to_timedelta(spec.event_hours, unit="h")
++        asof = np.asarray(self._times.searchsorted(grid, side="right"), dtype=np.int64) - 1
++        counts = asof - first
++        path = self._logp[asof] - self._logp[first] - mu * counts
++        zero = spec.zero_index
++        n_pre, n_post = int(counts[zero]), int(counts[-1] - counts[zero])
++
++        def variance(n: int) -> float:
++            return sigma * sigma * n * (1.0 + n * inflation)
++
++        expected = next((side for side, instrument in spread.legs if instrument == spec.instrument), 0)
++        return EventWindow(
++            ref=spread.ref, trigger=spread.trigger, event_time=t0, expected_sign=expected, gated=spread.gated,
++            car_pre=float(path[zero]), car_post=float(path[-1] - path[zero]), var_pre=variance(n_pre),
++            var_post=variance(n_post), n_pre=n_pre, n_post=n_post, mu_bar=mu, sigma_bar=sigma,
++            n_estimation=int(estimation.size), car_path=tuple(float(v) for v in path))
++
++    # -- per trigger -------------------------------------------------------------------------------------------------
++    def _clusters(self, windows: Sequence[EventWindow]) -> list[list[EventWindow]]:
++        """Events whose windows overlap (|ΔT0| < pre + post) form one observation; else one cluster per event."""
++        ordered = sorted(windows, key=lambda w: (w.event_time, w.ref))
++        if not self.spec.cluster_overlapping:
++            return [[w] for w in ordered]
++        span = pd.Timedelta(hours=self.spec.pre_window_h + self.spec.post_window_h)
++        clusters: list[list[EventWindow]] = []
++        for window in ordered:
++            if clusters and window.event_time - clusters[-1][-1].event_time < span:
++                clusters[-1].append(window)
++            else:
++                clusters.append([window])
++        return clusters
++
++    def _car_test(self, trigger: str, window: str, cars: Sequence[float], variances: Sequence[float],
++                  estimation_sizes: Sequence[int], n_events: int, expected_sign: int) -> CarTest | None:
++        if len(cars) < 2:
++            return None
++        spec = self.spec
++        sample: FloatArray = np.asarray(cars, dtype=np.float64)
++        t_stat, p_value = one_sample_t_test(sample)
++        df = sample.size - 1
++        directional = None if expected_sign == 0 else float(
++            st.t.cdf(t_stat, df) if expected_sign < 0 else st.t.sf(t_stat, df))
++        bmp_t, bmp_p = bmp_test(sample, variances)
++        patell_z, patell_p = patell_test(sample, variances, estimation_sizes)
++        rng = np.random.default_rng([spec.seed, zlib.crc32(f"{trigger}|{window}".encode())])
++        intervals, boot_p = bootstrap_mean(sample, rng=rng, resamples=spec.bootstrap_resamples,
++                                           levels=(1.0 - self.alpha_adjusted, 0.95))
++        flip_p, floor = sign_flip_test(sample, rng=rng, exact_max_n=spec.sign_flip_exact_max_n,
++                                       resamples=spec.sign_flip_resamples)
++        return CarTest(window=window, n_events=n_events, n_observations=int(sample.size),
++                       mean_car=float(np.mean(sample)), median_car=float(np.median(sample)),
++                       sd_car=float(np.std(sample, ddof=1)), positive_share=float(np.mean(sample > 0.0)),
++                       t_stat=t_stat, p_value=p_value, p_value_directional=directional, bmp_t=bmp_t, bmp_p=bmp_p,
++                       patell_z=patell_z, patell_p=patell_p, bootstrap_ci=intervals[0], bootstrap_ci_95=intervals[1], bootstrap_p=boot_p,
++                       sign_flip_p=flip_p, sign_flip_floor=floor)
++
++    def _study(self, trigger: str, windows: Sequence[EventWindow]) -> TriggerEventStudy:
++        spec = self.spec
++        signs = {w.expected_sign for w in windows}
++        expected = signs.pop() if len(signs) == 1 else 0
++        clusters = self._clusters(windows)
++        tests: dict[str, CarTest | None] = {}
++        for label, car_of, var_of in (("post", _car_post, _var_post), ("pre", _car_pre, _var_pre)):
++            cars = [float(np.mean([car_of(w) for w in c])) for c in clusters]
++            variances = [float(np.mean([var_of(w) for w in c])) for c in clusters]
++            sizes = [min(w.n_estimation for w in c) for c in clusters]
++            tests[label] = self._car_test(trigger, label, cars, variances, sizes, len(windows), expected)
++        verdict, checks = event_study_verdict(tests["post"], expected_sign=expected,
++                                              alpha_adjusted=self.alpha_adjusted, min_events=spec.min_events)
++        paths = np.array([w.car_path for w in windows], dtype=np.float64)
++        return TriggerEventStudy(
++            trigger=trigger, expected_sign=expected, events=tuple(windows), clusters=len(clusters),
++            gated_events=sum(1 for w in windows if w.gated), post=tests["post"], pre=tests["pre"], verdict=verdict,
++            checks=checks, event_hours=tuple(float(h) for h in spec.event_hours),
++            mean_car_path=tuple(float(v) for v in paths.mean(axis=0)))
++
++
++def _car_post(w: EventWindow) -> float:
++    return w.car_post
++
++
++def _var_post(w: EventWindow) -> float:
++    return w.var_post
++
++
++def _car_pre(w: EventWindow) -> float:
++    return w.car_pre
++
++
++def _var_pre(w: EventWindow) -> float:
++    return w.var_pre
++
++
+ # ---------------------------------------------------------------------------------------------------------------------
+ # Power analysis (resampled price paths, fixed signals)
+ # ---------------------------------------------------------------------------------------------------------------------
+@@ -603,9 +1155,74 @@ def power_curve(signals: Sequence[TradeSignal], start: pd.Timestamp, end: pd.Tim
+     return tuple(out)
+ 
+ 
++@dataclass(frozen=True, slots=True)
++class EventStudyPowerPoint:
++    """Share of resampled price paths on which the fixed signal set passes the event study of one trigger."""
++
++    pivot_drift_total: float
++    paths: int
++    trigger: str
++    significant_rate: float              # verdict SIGNIFICANT (primary and every robustness check)
++    primary_rate: float                  # primary t-test p ≤ α* in the hypothesised direction (SIGNIFICANT or FRAGILE)
++    patell_rate: float                   # Patell p ≤ α* in the hypothesised direction (report-only statistic)
++    median_p: float
++    median_mean_car: float
++
++
++def study_alpha(n_trials: int, spec: EventStudySpec) -> float:
++    """α* of an event study (Šidák over ``n_trials``)."""
++    return sidak_alpha(spec.alpha, n_trials)
++
++
++def _median(values: Sequence[float]) -> float:
++    finite = [v for v in values if math.isfinite(v)]
++    return float(np.median(finite)) if finite else math.nan
++
++
++def event_study_power_curve(signals: Sequence[TradeSignal], start: pd.Timestamp, end: pd.Timestamp,
++                            pivot_times: Sequence[pd.Timestamp], *, drifts: Sequence[float], paths: int,
++                            n_trials: int, trigger: str, market: MarketSimSpec = MarketSimSpec(),
++                            spec: EventStudySpec = EventStudySpec()) -> tuple[EventStudyPowerPoint, ...]:
++    """P(event study passes for ``trigger``) per forced drift over ``paths`` price paths (seeds ``market.seed + k``) -
++    the same paths and signals as :func:`power_curve`, so the two designs are compared like for like.
++
++    Raises:
++        EvaluatorInputError: ``paths`` < 1 or invalid inputs of the evaluator.
++    """
++    if paths < 1:
++        raise EvaluatorInputError("paths ≥ 1 verlangt.")
++    out: list[EventStudyPowerPoint] = []
++    for drift in drifts:
++        verdicts: list[str] = []
++        patell: list[bool] = []
++        p_values: list[float] = []
++        mean_cars: list[float] = []
++        for k in range(paths):
++            sim = simulate_gas_market(start, end, pivot_times,
++                                      spec=replace(market, seed=market.seed + k, pivot_drift_total=drift))
++            study = EventStudyEvaluator(sim.prices, n_trials=n_trials, spec=spec).evaluate(signals).by_trigger.get(
++                trigger)
++            post = None if study is None else study.post
++            verdicts.append(VERDICT_INSUFFICIENT if study is None else study.verdict)
++            patell.append(study is not None and post is not None and post.patell_p <= study_alpha(n_trials, spec)
++                          and (study.expected_sign == 0 or math.copysign(1.0, post.patell_z) == study.expected_sign))
++            p_values.append(math.nan if post is None else post.p_value)
++            mean_cars.append(math.nan if post is None else post.mean_car)
++        out.append(EventStudyPowerPoint(
++            drift, paths, trigger, float(np.mean([v == VERDICT_SIGNIFICANT for v in verdicts])),
++            float(np.mean([v in (VERDICT_SIGNIFICANT, VERDICT_FRAGILE) for v in verdicts])),
++            float(np.mean(patell)), _median(p_values), _median(mean_cars)))
++    return tuple(out)
++
++
+ __all__ = [
+-    "BacktestEvaluator", "BacktestReport", "DeflatedSharpe", "EvaluatorInputError", "EvaluatorSpec", "MarketSimSpec",
+-    "PowerPoint", "Spread", "SyntheticMarket", "TradeResult", "TriggerStats", "deflated_sharpe",
+-    "expected_max_sharpe_annualized", "group_spreads", "min_track_record_length", "pivot_drift", "power_curve",
+-    "probabilistic_sharpe_ratio", "simulate_gas_market", "trading_bars",
++    "BacktestEvaluator", "BacktestReport", "CarTest", "DeflatedSharpe", "EvaluatorInputError", "EvaluatorSpec",
++    "EventStudyEvaluator", "EventStudyPowerPoint", "EventStudyReport", "EventStudySpec", "EventWindow", "MarketSimSpec",
++    "PowerPoint", "Spread", "SyntheticMarket", "TradeResult", "TriggerEventStudy", "TriggerStats", "VERDICT_FRAGILE",
++    "VERDICT_INSUFFICIENT", "VERDICT_NOT_SIGNIFICANT", "VERDICT_SIGNIFICANT", "VERDICT_WRONG_SIGN", "bmp_test",
++    "bootstrap_mean", "deflated_sharpe", "event_study_power_curve", "event_study_verdict", "patell_test",
++    "study_alpha",
++    "expected_max_sharpe_annualized", "group_spreads", "min_events_for_sign_flip", "min_track_record_length",
++    "one_sample_t_test", "pivot_drift", "power_curve", "probabilistic_sharpe_ratio", "sidak_alpha",
++    "sign_flip_test", "simulate_gas_market", "trading_bars",
+ ]
+diff --git a/src/macro/pivot_detector.py b/src/macro/pivot_detector.py
+index ec43609..f9293cd 100644
+--- a/src/macro/pivot_detector.py
++++ b/src/macro/pivot_detector.py
+@@ -1,6 +1,6 @@
+ """Module 6 - mid-voyage destination pivot & floating storage detector for laden LNG carriers (global macro layer).
+ 
+-Branch ``feature/macro-pivot-engine`` (DOCUMENTATION.md §4v). **Alert / paper mode - specification frozen before any
++Branch ``feature/macro-pivot-engine`` (DOCUMENTATION.md §4v, v2.2: §4x). **Alert / paper mode - specification frozen before any
+ contact with prices or returns** (``SPEC``, SHA-256 pinned in ``FROZEN_SPEC_SHA256`` and ``tests/test_macro_pivot.py``).
+ :class:`LngTrajectoryAnalyzer` consumes a causal AIS stream (``AisPosition`` / ``AisStatic`` of
+ :mod:`src.data.ais_ship_tracker`, in order of receipt) and keeps a bounded rolling memory per MMSI. After every accepted
+@@ -21,11 +21,12 @@ Destination pivot - Asia → NW Europe (:class:`PivotEvent`)
+       most 4 of the 12 window hours (TARGET share ≤ 0.33) and is rejected by construction, whatever its angle;
+     * one event per vessel per 72 h.
+ Floating storage / slow steaming (:class:`SlowSteamingEvent`)
+-    * the current run of reports with SOG < 11 kn (a report without SOG is skipped, one ≥ 11 kn ends the run) lasts
+-      > 24 h with no gap > 6 h; every position of the run is ≥ 200 nm from every port reference
+-      (:data:`~src.macro.trajectory_math.PORT_REFERENCES`) and inside the scope; the TTF calendar spread as of t
+-      (M+1 − M1, published ≤ t, ≤ 96 h old) is in contango (> 0 EUR/MWh). Unknown curve → no event (fail-closed);
+-    * one event per run (re-armed by a report ≥ 11 kn).
++    * the current run of committed reports with SOG < 11 kn (a report without SOG is skipped, one ≥ 11 kn ends the
++      run, a gap > 6 h between two SOG reports restarts it) lasts > 24 h; every position of the run still in memory is
++      ≥ 200 nm from every port reference (:data:`~src.macro.trajectory_math.PORT_REFERENCES`) and inside the scope; the
++      TTF calendar spread as of t (M+1 − M1, published ≤ t, ≤ 96 h old) is in contango (> 0 EUR/MWh). Unknown curve →
++      no event (fail-closed);
++    * one event per episode (re-armed only by a committed report ≥ 11 kn - never by a gap, never by a thinned report).
+ Vessel eligibility (both rules, fail-closed)
+     * MMSI in the injected LNG fleet universe ``lng_fleet``: AIS ship type 80-89 is every tanker, and away from an LNG
+       berth nothing in AIS separates an LNG carrier from an oil tanker;
+@@ -42,8 +43,31 @@ A decision at t uses only reports received ≤ t (``received_at_utc`` is the ava
+ record received after an explicit decision time is refused; a position older than the vessel's latest stored one is
+ dropped (the history an earlier decision used is never rewritten); the calendar spread is read strictly as-of. Memory
+ is bounded three ways: time (reports older than 48 h are trimmed, vessels silent for 48 h evicted), density (one stored
+-position per vessel and 10-min bucket - the latest) and count (``deque`` maxlen per vessel, LRU eviction beyond 5 000
+-vessels).
++position per vessel and 10-min bucket - the first, see below) and count (``deque`` maxlen per vessel, LRU eviction
++beyond 5 000 vessels).
++
++Time buckets and episode state (v2.2)
++-------------------------------------
++Positions are downsampled onto a fixed grid of ``memory_bucket_s`` = 600 s (:func:`bucket_index` = ⌊POSIX s / 600⌋).
++Per vessel only the **first** position received in a bucket is committed; every later position of the same bucket is
++thinned - counted, and nothing else: no memory slot, no run or re-arm state, no evaluation, no ``last_decision``.
++Decisions are therefore taken once per bucket, at the receipt of its committed report, and every rule sees one report
++per 10 min whatever the feed cadence: a 60-s live stream is processed exactly like the 10-min stream of its
++bucket-opening reports (:func:`thin_positions`), and a 10-min backtest stream on the grid *is* that stream. The first
++report keeps this causal - it is known when the bucket opens; a bucket mean or the last report is only known at its
++close (stamping it earlier would be look-ahead, stamping it later adds 10 min latency).
++
++The slow-steaming episode is a persistent per-vessel state machine driven by committed reports with SOG: a report
++≥ 11 kn closes the run and re-arms the rule; the first report < 11 kn after it opens a run whose onset is stored and
++never moved by the 48 h trim (``onset_truncated`` = its start was not observed: no fast report ≤ 6 h before it); a gap
++> 6 h between two SOG reports restarts the onset but does **not** re-arm - an unknown stretch cannot open a second
++episode. ``event_ref`` is keyed on that stable onset.
++
++v1 → v2.2 (§4w finding 1): v1 overwrote a bucket's slot with its latest report and re-armed floating storage on every
++report. With 60-s reports one report ≥ 11 kn re-armed the rule, the next report of the same bucket erased it from
++memory, and the unbroken slow run was signalled again; once the run's start had left the 48 h horizon each
++re-emission carried a new truncated onset → a new ``event_ref`` → a duplicate spread (54 h at 9 kn with one 11.6 kn
++report per hour: 30 events / 6 spreads in v1, 1 / 1 in v2.2 - ``tests/test_macro_pivot.py``).
+ 
+ Deviations from the mission text (decided before any data contact, DOCUMENTATION.md §4v):
+     1. memory horizon 48 h, not 24 h - the pivot rule needs a 48 h baseline, the slow-steaming rule > 24 h;
+@@ -110,6 +134,7 @@ REGION_EAST_ASIA: Final[str] = "EAST_ASIA"
+ REGION_NW_EUROPE: Final[str] = "NW_EUROPE"
+ EVENT_PIVOT: Final[str] = "destination_pivot"
+ EVENT_FLOATING: Final[str] = "floating_storage"
++BUCKET_SAMPLING_FIRST: Final[str] = "first_report_per_bucket"
+ 
+ 
+ class MacroInputError(ValueError):
+@@ -127,11 +152,12 @@ class MacroSpecError(RuntimeError):
+ class MacroPivotSpec:
+     """Every threshold, window and geometry constant of the detector - hashed and pinned before any return contact."""
+ 
+-    version: str = "macro-pivot-v1-2026-10-03"
++    version: str = "macro-pivot-v2.2-2026-10-03"
+     mode: str = "alert_paper_only"
+     # rolling memory
+     memory_horizon_s: float = 172_800.0
+     memory_bucket_s: float = 600.0
++    memory_bucket_sampling: str = BUCKET_SAMPLING_FIRST
+     memory_max_points_per_vessel: int = 320
+     memory_max_vessels: int = 5_000
+     static_max_age_s: float = 172_800.0
+@@ -188,6 +214,9 @@ class MacroPivotSpec:
+             raise ValueError("Zeit-, Geschwindigkeits- und Distanzkonstanten müssen endlich und > 0 sein.")
+         if self.memory_max_points_per_vessel < self.memory_horizon_s / self.memory_bucket_s + 1:
+             raise ValueError("memory_max_points_per_vessel muss den Horizont in Buckets abdecken.")
++        if self.memory_bucket_sampling != BUCKET_SAMPLING_FIRST:
++            raise ValueError(f"memory_bucket_sampling {self.memory_bucket_sampling!r}: nur {BUCKET_SAMPLING_FIRST!r} "
++                             "ist kausal und kadenzunabhängig.")
+         if self.memory_max_vessels < 1 or self.curve_memory < 1:
+             raise ValueError("memory_max_vessels und curve_memory müssen ≥ 1 sein.")
+         if not self.pivot_window_s + self.baseline_min_span_s <= self.memory_horizon_s:
+@@ -263,7 +292,7 @@ class MacroPivotSpec:
+ 
+ 
+ SPEC: Final[MacroPivotSpec] = MacroPivotSpec()
+-FROZEN_SPEC_SHA256: Final[str] = "5bdb0b17a9c468c5d68946a7a9b2d6c4881ee0004f2cdcba37adf80232157051"
++FROZEN_SPEC_SHA256: Final[str] = "0b2446b45e60f68e192235eacb8c7ba590a12aca76f0cbde355cd07bd1f3e54c"
+ 
+ 
+ def verify_spec(spec: MacroPivotSpec = SPEC) -> list[str]:
+@@ -435,8 +464,8 @@ MacroEvent = PivotEvent | SlowSteamingEvent
+ class AnalyzerStats:
+     """Counters of the 24/7 loop (monitoring)."""
+ 
+-    accepted: int = 0
+-    thinned: int = 0
++    accepted: int = 0                # positions with coordinates, in order (thinned ones included)
++    thinned: int = 0                 # … of which not committed: their bucket was already opened (v2.2)
+     statics: int = 0
+     out_of_order: int = 0
+     future: int = 0
+@@ -447,6 +476,7 @@ class AnalyzerStats:
+     evicted_capacity: int = 0
+     pivots: int = 0
+     floating: int = 0
++    slow_run_restarts: int = 0       # slow runs restarted by a gap > max_report_gap_s between SOG reports (v2.2)
+ 
+ 
+ # ---------------------------------------------------------------------------------------------------------------------
+@@ -482,6 +512,48 @@ def _coverage_problem(times: FloatArray, *, label: str, min_points: int, min_spa
+     return None
+ 
+ 
++# ---------------------------------------------------------------------------------------------------------------------
++# Time buckets (v2.2)
++# ---------------------------------------------------------------------------------------------------------------------
++def bucket_index(seconds: float, bucket_s: float) -> int:
++    """Index of the memory bucket of a POSIX time: ⌊seconds / bucket_s⌋ (the fixed grid of the rolling memory)."""
++    return math.floor(seconds / bucket_s)
++
++
++def thin_positions(records: Iterable[AisRecord], *, bucket_s: float = SPEC.memory_bucket_s) -> list[AisRecord]:
++    """The stream the analyzer commits: per MMSI only the first position received in each time bucket.
++
++    Statics and positions without coordinates pass unchanged (the analyzer ignores the latter before bucketing); a
++    position received before the vessel's latest kept one is dropped, as the analyzer drops it. ``records`` must be in
++    replay order (receipt, as ``ingest_many`` / ``macro_engine.simulate`` sort it). The analyzer decides identically
++    on the input and on the result - the 10-min backtest view of a 60-s live stream - except after an LRU capacity
++    eviction (> ``memory_max_vessels`` vessels) inside a bucket the evicted vessel had already opened.
++
++    Raises:
++        MacroInputError: a record that is not an AIS record, or ``bucket_s`` not finite and > 0.
++    """
++    if not (math.isfinite(bucket_s) and bucket_s > 0):
++        raise MacroInputError(f"bucket_s {bucket_s} muss endlich und > 0 sein.")
++    latest: dict[int, float] = {}
++    kept: list[AisRecord] = []
++    for record in records:
++        if isinstance(record, AisStatic):
++            kept.append(record)
++            continue
++        if not isinstance(record, AisPosition):
++            raise MacroInputError(f"AIS-Record erwartet, nicht {type(record).__name__}.")
++        if not record.has_position or record.latitude is None or record.longitude is None:
++            kept.append(record)
++            continue
++        t = record.received_at_utc.timestamp()
++        previous = latest.get(record.mmsi)
++        if previous is not None and (t < previous or bucket_index(t, bucket_s) == bucket_index(previous, bucket_s)):
++            continue
++        latest[record.mmsi] = t
++        kept.append(record)
++    return kept
++
++
+ # ---------------------------------------------------------------------------------------------------------------------
+ # Rolling memory
+ # ---------------------------------------------------------------------------------------------------------------------
+@@ -501,7 +573,11 @@ class _Track:
+     last_seen: float
+     static: AisStatic | None = None
+     last_pivot_t: float | None = None
+-    floating_signalled: bool = False
++    # slow-steaming episode (v2.2) - advanced by committed reports with SOG only, never by the 48 h trim
++    last_sog_t: float | None = None          # receipt of the latest committed report with SOG
++    slow_onset_t: float | None = None        # onset of the current slow run; None = no run
++    slow_onset_observed: bool = False        # the run opened ≤ max_report_gap_s after a committed fast report
++    floating_signalled: bool = False         # the episode was signalled; re-armed only by a committed fast report
+ 
+ 
+ @dataclass(frozen=True, slots=True)
+@@ -598,7 +674,8 @@ class LngTrajectoryAnalyzer:
+         Args:
+             record: ``AisPosition`` or ``AisStatic``.
+             now: decision time (default: the record's receipt). A record received after ``now`` is refused (counted
+-                as ``future``) - strict causality.
++                as ``future``) - strict causality. A position in a bucket its vessel already opened is thinned and
++                returns ``[]`` without touching memory, state or ``last_decision`` (module docstring, v2.2).
+ 
+         Raises:
+             MacroInputError: not an AIS record, or ``now`` naive / unparsable.
+@@ -689,29 +766,49 @@ class LngTrajectoryAnalyzer:
+         if not record.has_position or record.latitude is None or record.longitude is None:
+             self.stats.no_position += 1
+             return []
+-        track = self._touch(record.mmsi, d)
+         t = record.received_at_utc.timestamp()
+-        if track.fixes and t < track.fixes[-1].t:
+-            self.stats.out_of_order += 1
+-            self._skip(record.mmsi, "Position älter als die letzte gespeicherte (Historie wird nicht umgeschrieben)")
+-            return []
++        known = self._tracks.get(record.mmsi)
++        if known is not None and known.fixes:
++            latest = known.fixes[-1].t
++            if t < latest:
++                self.stats.out_of_order += 1
++                self._skip(record.mmsi, "Position älter als die letzte gespeicherte (Historie wird nicht umgeschrieben)")
++                return []
++            if bucket_index(t, self.spec.memory_bucket_s) == bucket_index(latest, self.spec.memory_bucket_s):
++                self.stats.accepted += 1
++                self.stats.thinned += 1          # bucket already committed: no memory, no state, no decision (v2.2)
++                return []
++        track = self._touch(record.mmsi, d)
+         fix = _Fix(t, record.latitude, record.longitude, record.speed_over_ground, record.course_over_ground)
+-        bucket = self.spec.memory_bucket_s
+-        if track.fixes and math.floor(t / bucket) == math.floor(track.fixes[-1].t / bucket):
+-            track.fixes[-1] = fix
+-            self.stats.thinned += 1
+-        else:
+-            track.fixes.append(fix)
++        track.fixes.append(fix)
+         self.stats.accepted += 1
+         horizon = d - self.spec.memory_horizon_s
+         while track.fixes and track.fixes[0].t < horizon:
+             track.fixes.popleft()
+-        if fix.sog is not None and fix.sog >= self.spec.slow_sog_threshold_kn:
+-            track.floating_signalled = False                               # run ended → re-armed
++        self._update_run(track, fix)
+         if not track.fixes:
+             return []
+         return self._evaluate(track, decision, d)
+ 
++    def _update_run(self, track: _Track, fix: _Fix) -> None:
++        """Slow-steaming episode state (module docstring) - advanced by committed reports with SOG only."""
++        if fix.sog is None:
++            return
++        spec = self.spec
++        gap = math.inf if track.last_sog_t is None else fix.t - track.last_sog_t
++        if fix.sog >= spec.slow_sog_threshold_kn:
++            track.slow_onset_t = None
++            track.slow_onset_observed = False
++            track.floating_signalled = False                    # the run ended on a stored report → re-armed
++        elif track.slow_onset_t is None:
++            track.slow_onset_t = fix.t                          # a run opens
++            track.slow_onset_observed = gap <= spec.max_report_gap_s
++        elif gap > spec.max_report_gap_s:
++            track.slow_onset_t = fix.t                          # unknown stretch → restart the onset, never re-arm
++            track.slow_onset_observed = False
++            self.stats.slow_run_restarts += 1
++        track.last_sog_t = fix.t
++
+     # -- evaluation --------------------------------------------------------------------------------------------------
+     def _profile(self, track: _Track, d: float) -> VesselProfile | str:
+         static = track.static
+@@ -841,17 +938,17 @@ class LngTrajectoryAnalyzer:
+         known = np.flatnonzero(np.isfinite(a.sog))
+         if known.size == 0:
+             return "Floating: keine SOG-Meldung"
+-        sog = a.sog[known]
+         threshold = spec.slow_sog_threshold_kn
+-        if sog[-1] >= threshold:
+-            return f"Floating: SOG {sog[-1]:.1f} kn ≥ {threshold:.0f} kn"
+-        fast = np.flatnonzero(sog >= threshold)
+-        run = known[0 if fast.size == 0 else int(fast[-1]) + 1:]
+-        onset = float(a.t[run[0]])
++        onset = track.slow_onset_t
++        if onset is None:                                       # the latest SOG report in memory is fast
++            return f"Floating: SOG {float(a.sog[known[-1]]):.1f} kn ≥ {threshold:.0f} kn"
+         duration_s = d - onset
+         if not duration_s > spec.slow_min_duration_s:
+             return (f"Floating: SOG < {threshold:.0f} kn seit {duration_s / 3600:.1f} h ≤ "
+                     f"{spec.slow_min_duration_s / 3600:.0f} h")
++        run = known[a.t[known] >= onset]                        # the run's SOG reports still in memory
++        if run.size == 0:
++            return "Floating: Lauf nicht mehr im Gedächtnis (fail-closed)"
+         times = np.append(a.t[run], d)
+         largest = float(np.max(np.diff(times)))
+         if largest > spec.max_report_gap_s:
+@@ -875,7 +972,8 @@ class LngTrajectoryAnalyzer:
+         run_sog = a.sog[run]
+         event = SlowSteamingEvent(
+             mmsi=track.mmsi, detected_at_utc=decision, vessel=profile, onset_utc=_from_epoch(onset),
+-            onset_truncated=fast.size == 0, latitude=float(a.lat[run[-1]]), longitude=float(a.lon[run[-1]]),
++            onset_truncated=not track.slow_onset_observed, latitude=float(a.lat[run[-1]]),
++            longitude=float(a.lon[run[-1]]),
+             duration_h=round(duration_s / 3600.0, 6), mean_sog_kn=round(float(np.mean(run_sog)), 6),
+             max_sog_kn=round(float(np.max(run_sog)), 6), reports=int(run.size),
+             min_port_distance_nm=round(float(distances[closest]), 3),
+diff --git a/src/signals/macro_engine.py b/src/signals/macro_engine.py
+index 3ead4c2..266e7a4 100644
+--- a/src/signals/macro_engine.py
++++ b/src/signals/macro_engine.py
+@@ -33,7 +33,7 @@ arbitrage that floating storage performs tends to narrow it. Both directions are
+ registered forward test (N ≥ 9) can falsify them.
+ 
+ Logs to ``data/macro_signals_log.json`` (module-5 :class:`~src.signals.event_engine.SignalLog`, records stamped
+-``macro-engine-v1-2026-10-03``) - never into ``data/signals_log.json`` (trial N = 8). ``data/dsr_trial_log.json`` is
++``macro-engine-v2.2-2026-10-03`` - v2.2 rebinds the unchanged mapping to detector v2.2, DOCUMENTATION.md §4x) - never into ``data/signals_log.json`` (trial N = 8). ``data/dsr_trial_log.json`` is
+ not touched.
+ 
+ Usage::
+@@ -119,7 +119,7 @@ class MacroEngineError(RuntimeError):
+ class MacroEngineSpec:
+     """Leg mapping, reasoning, confidence and gate constants - hashed and pinned before any return contact."""
+ 
+-    version: str = "macro-engine-v1-2026-10-03"
++    version: str = "macro-engine-v2.2-2026-10-03"
+     mode: str = "alert_paper_only"
+     pivot_legs: tuple[tuple[str, str], ...] = ((SELL, INSTRUMENT_TTF), (BUY, INSTRUMENT_JKM))
+     floating_legs: tuple[tuple[str, str], ...] = ((SELL, INSTRUMENT_TTF), (BUY, INSTRUMENT_TTF_NEXT_MONTH))
+@@ -135,7 +135,7 @@ class MacroEngineSpec:
+     sti_unknown_gates: bool = True
+     kill_switch_gates: bool = True
+     seen_capacity: int = 10_000
+-    detector_spec_sha256: str = "5bdb0b17a9c468c5d68946a7a9b2d6c4881ee0004f2cdcba37adf80232157051"
++    detector_spec_sha256: str = "0b2446b45e60f68e192235eacb8c7ba590a12aca76f0cbde355cd07bd1f3e54c"
+ 
+     def __post_init__(self) -> None:
+         for name, legs in (("pivot_legs", self.pivot_legs), ("floating_legs", self.floating_legs)):
+@@ -179,7 +179,7 @@ class MacroEngineSpec:
+ 
+ 
+ MACRO_SPEC: Final[MacroEngineSpec] = MacroEngineSpec()
+-FROZEN_SPEC_SHA256: Final[str] = "726d36a8f9b98ff2738a8a344d38f2f1e6769fc1eddc12e5719d6ddc5db6b5d7"
++FROZEN_SPEC_SHA256: Final[str] = "c59f94761acc0b4a35185c26db7429a47cceb64f6620f75f1d1897ba4e81168f"
+ 
+ 
+ def verify_spec(spec: MacroEngineSpec = MACRO_SPEC) -> list[str]:
+diff --git a/tests/test_analytics.py b/tests/test_analytics.py
+index df6f9a8..1f5a8a4 100644
+--- a/tests/test_analytics.py
++++ b/tests/test_analytics.py
+@@ -1,4 +1,6 @@
+-"""DSR mathematics, the synthetic S-AIS generator, the streaming replay and the module-6 backtest evaluator (§4w).
++"""DSR mathematics, the synthetic S-AIS generator, the streaming replay, the module-6 backtest evaluator (§4w) and
++the event study (§4x: CAR by hand, t = scipy, BMP, exact sign-flip by hand, bootstrap, Šidák, verdict table, injected
++drift / placebo / wrong sign, null calibration, power curve).
+ 
+ Offline, synthetic only. No network, no real price, no trial-log contact (AST guard below). The DSR is pinned against
+ the worked example of Bailey & López de Prado (2014), an independent re-implementation of the formula, closed forms
+@@ -11,6 +13,7 @@ import ast
+ import dataclasses
+ import gzip
+ import json
++import logging
+ import math
+ from pathlib import Path
+ from typing import Any, NoReturn
+@@ -580,7 +583,249 @@ def test_detection_matching_counts_recall_latency_and_false_positives() -> None:
+ 
+ 
+ # =====================================================================================================================
+-# Finding of the synthetic run (§4w): floating-storage re-arming vs. the 10-min memory bucket
++# Event study (§4x): CAR of TTF around every signal, Šidák-adjusted t / BMP / bootstrap / sign-flip
++# =====================================================================================================================
++ES_START = pd.Timestamp("2026-01-05T00:00:00Z")                      # a Monday
++ES_SPACING_DAYS = 12
++
++
++def _es_spread(ts: pd.Timestamp, ref: str, *, trigger: str = "MACRO_PIVOT", ttf_side: str = "SELL",
++               gated: bool = False) -> list[ee.TradeSignal]:
++    stamp = ts.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
++    other = "BUY" if ttf_side == "SELL" else "SELL"
++    return [_leg(ttf_side, ee.INSTRUMENT_TTF, ts=stamp, ref=ref, trigger=trigger, gated=gated),
++            _leg(other, ee.INSTRUMENT_JKM, ts=stamp, ref=ref, trigger=trigger, gated=gated)]
++
++
++def _es_window(n_events: int) -> tuple[pd.Timestamp, pd.Timestamp, list[pd.Timestamp]]:
++    pivots = [ES_START + pd.Timedelta(days=20 + ES_SPACING_DAYS * k, hours=5) for k in range(n_events)]
++    return ES_START, ES_START + pd.Timedelta(days=40 + ES_SPACING_DAYS * n_events), pivots
++
++
++def _es_market(n_events: int, drift: float, *, seed: int = ev.MarketSimSpec().seed,
++               ttf_side: str = "SELL") -> tuple[ev.SyntheticMarket, list[ee.TradeSignal]]:
++    """Synthetic market with ``n_events`` pivots 12 days apart; signals 9.3 h after each (the detector's latency)."""
++    start, end, pivots = _es_window(n_events)
++    market = ev.simulate_gas_market(start, end, pivots,
++                                    spec=dataclasses.replace(ev.MarketSimSpec(), seed=seed, pivot_drift_total=drift))
++    signals = [leg for k, p in enumerate(pivots)
++               for leg in _es_spread(p + pd.Timedelta(hours=9.3), f"pivot:{k}", ttf_side=ttf_side)]
++    return market, signals
++
++
++def test_sidak_level_and_the_sign_flip_floor() -> None:
++    assert ev.sidak_alpha(0.05, 1) == pytest.approx(0.05)
++    alpha9 = ev.sidak_alpha(0.05, 9)
++    assert alpha9 == pytest.approx(0.005683, rel=1e-3) and 1.0 - (1.0 - alpha9) ** 9 == pytest.approx(0.05)
++    assert ev.min_events_for_sign_flip(0.05) == 6 and ev.min_events_for_sign_flip(alpha9) == 9
++    assert 2 / 2 ** 5 > 0.05 >= 2 / 2 ** 6 and 2 / 2 ** 8 > alpha9 >= 2 / 2 ** 9
++    for bad in ((0.05, 0), (1.0, 3), (0.0, 3)):
++        with pytest.raises(ev.EvaluatorInputError):
++            ev.sidak_alpha(*bad)
++
++
++def test_t_test_matches_scipy_and_bmp_is_the_t_test_of_standardised_cars() -> None:
++    rng = np.random.default_rng(5)
++    x = rng.normal(-0.01, 0.03, 12)
++    reference = st.ttest_1samp(x, 0.0)
++    assert ev.one_sample_t_test(x) == pytest.approx((float(reference.statistic), float(reference.pvalue)))
++    var = rng.uniform(0.0004, 0.004, 12)
++    assert ev.bmp_test(x, var) == pytest.approx(ev.one_sample_t_test(x / np.sqrt(var)))
++    assert all(math.isnan(v) for v in ev.bmp_test(x[:3], [0.0, 0.0, 1e-4]))       # < 2 usable standardised CARs
++    assert ev.one_sample_t_test([0.02, 0.02, 0.02]) == (math.inf, 0.0)
++    assert ev.one_sample_t_test([0.0, 0.0]) == (0.0, 1.0)
++    with pytest.raises(ev.EvaluatorInputError):
++        ev.one_sample_t_test([0.1])
++    with pytest.raises(ev.EvaluatorInputError):
++        ev.bmp_test([0.1, 0.2], [0.1])
++
++
++def test_patell_z_by_hand() -> None:
++    cars, var, sizes = [-0.06, -0.02, 0.01], [0.0036, 0.0016, 0.0], [100, 60, 100]      # third: σ = 0 → left out
++    z = (-0.06 / 0.06 - 0.02 / 0.04) / math.sqrt(98 / 96 + 58 / 56)
++    assert ev.patell_test(cars, var, sizes) == pytest.approx((z, 2 * st.norm.sf(abs(z))))
++    assert all(math.isnan(v) for v in ev.patell_test([0.1], [0.0], [100]))
++    with pytest.raises(ev.EvaluatorInputError):
++        ev.patell_test([0.1, 0.2], [0.1, 0.1], [100])
++
++
++def test_sign_flip_test_by_hand_and_by_monte_carlo() -> None:
++    rng = np.random.default_rng(1)
++    assert ev.sign_flip_test([1.0, 2.0, 3.0], rng=rng) == pytest.approx((2 / 8, 2 / 8))   # only ±(1 + 2 + 3) reach 6
++    assert ev.sign_flip_test([3.0, -1.0, 2.0], rng=rng)[0] == pytest.approx(4 / 8)         # |Σ| ≥ 4: 6, 4, 4, 6 of 8
++    x = np.random.default_rng(2).normal(0.4, 1.0, 12)
++    exact, floor = ev.sign_flip_test(x, rng=rng)
++    approx, mc_floor = ev.sign_flip_test(x, rng=rng, exact_max_n=4, resamples=200_000)
++    assert floor == 2 / 4_096 and mc_floor == pytest.approx(max(2 / 4_096, 1 / 200_001))
++    assert approx == pytest.approx(exact, abs=0.005)
++    assert ev.sign_flip_test([0.0, 0.0, 0.0], rng=rng)[0] == 1.0
++    with pytest.raises(ev.EvaluatorInputError):
++        ev.sign_flip_test([0.1, 0.2], rng=rng, exact_max_n=25)
++
++
++def test_bootstrap_interval_and_null_centred_p_value() -> None:
++    rng = np.random.default_rng(3)
++    strong = np.array([-0.08, -0.06, -0.07, -0.09, -0.05, -0.065, -0.075, -0.085])
++    (ci99, ci95), p_strong = ev.bootstrap_mean(strong, rng=rng, resamples=20_000, levels=(0.99, 0.95))
++    assert ci99[0] <= ci95[0] < ci95[1] <= ci99[1] < 0.0 and p_strong == pytest.approx(1 / 20_001)
++    noise = np.random.default_rng(4).normal(0.0, 0.05, 40)
++    (ci,), p_noise = ev.bootstrap_mean(noise, rng=rng, resamples=5_000)
++    assert ci[0] < float(np.mean(noise)) < ci[1]
++    assert p_noise == pytest.approx(ev.one_sample_t_test(noise)[1], abs=0.05)              # ≈ the t-test for N = 40
++    with pytest.raises(ev.EvaluatorInputError):
++        ev.bootstrap_mean(strong, rng=rng, resamples=10)
++    with pytest.raises(ev.EvaluatorInputError):
++        ev.bootstrap_mean(strong, rng=rng, levels=(1.0,))
++
++
++@pytest.mark.parametrize("model", [ev.NORMAL_ZERO_MEAN, ev.NORMAL_CONSTANT_MEAN])
++def test_event_study_car_estimation_and_variance_by_hand(model: str) -> None:
++    bars = ev.trading_bars(ES_START, ES_START + pd.Timedelta(days=40))
++    k = np.arange(len(bars), dtype=np.float64)
++    t0 = pd.Timestamp("2026-01-28T11:20:00Z")                          # Wednesday, between two bars
++    step = np.asarray(bars > t0 + pd.Timedelta(hours=2), dtype=np.float64)
++    log_p = np.log(30.0) + 0.004 * (-1.0) ** k + 0.0001 * k - 0.03 * step   # zig-zag + trend + −3 % two hours after T0
++    prices = pd.DataFrame({ee.INSTRUMENT_TTF: np.exp(log_p), ee.INSTRUMENT_JKM: 32.0}, index=bars)
++    spec = ev.EventStudySpec(estimation_bars=60, min_estimation_bars=30, normal_model=model)
++    report = ev.EventStudyEvaluator(prices, n_trials=1, spec=spec).evaluate(_es_spread(t0, "pivot:x"))
++    window = report.by_trigger["MACRO_PIVOT"].events[0]
++
++    def asof(ts: pd.Timestamp) -> int:                                 # independent: boolean mask, not searchsorted
++        return int(np.flatnonzero(np.asarray(bars <= ts))[-1])
++
++    i_a, i_0, i_b = asof(t0 - pd.Timedelta(hours=24)), asof(t0), asof(t0 + pd.Timedelta(hours=72))
++    estimation = np.diff(log_p)[i_a - 60:i_a]                          # the 60 returns ending at bars ≤ T0 − 24 h
++    if model == ev.NORMAL_ZERO_MEAN:
++        mu, sigma, inflation = 0.0, math.sqrt(float(np.mean(estimation ** 2))), 0.0
++    else:
++        mu, sigma, inflation = float(estimation.mean()), float(estimation.std(ddof=1)), 1 / 60
++    n_post = i_b - i_0
++    assert (window.n_estimation, window.n_pre, window.n_post) == (60, i_0 - i_a, n_post)
++    assert window.mu_bar == pytest.approx(mu) and window.sigma_bar == pytest.approx(sigma)
++    assert window.car_pre == pytest.approx(log_p[i_0] - log_p[i_a] - mu * (i_0 - i_a))
++    assert window.car_post == pytest.approx(log_p[i_b] - log_p[i_0] - mu * n_post)
++    assert window.car_post == pytest.approx(-0.03, abs=0.01)
++    assert window.var_post == pytest.approx(sigma ** 2 * n_post * (1 + n_post * inflation))
++    assert len(window.car_path) == 97 and window.car_path[0] == 0.0
++    assert window.car_path[24] == pytest.approx(window.car_pre)
++    assert window.car_path[-1] - window.car_path[24] == pytest.approx(window.car_post)
++    assert window.expected_sign == -1 and window.scar_post == pytest.approx(window.car_post / math.sqrt(window.var_post))
++
++
++def test_event_study_skips_fail_closed_and_clusters_overlapping_windows() -> None:
++    market, _ = _es_market(0, 0.0)
++    first, last = market.prices.index[0], market.prices.index[-1]
++    spreads = [*_es_spread(first + pd.Timedelta(hours=3), "a"),         # T0 − 24 h before the first bar
++               *_es_spread(first + pd.Timedelta(days=3), "b"),          # < 50 clean estimation returns
++               *_es_spread(last - pd.Timedelta(hours=10), "c"),         # T0 + 72 h after the last bar
++               *_es_spread(first + pd.Timedelta(days=20), "d"),
++               *_es_spread(first + pd.Timedelta(days=21), "e"),         # window overlaps d → one observation
++               *_es_spread(first + pd.Timedelta(days=30), "f", gated=True)]
++    report = ev.EventStudyEvaluator(market.prices, n_trials=1).evaluate(spreads)
++    assert dict(report.skipped) == {"risk_gated": 0, "no_price_before_window": 1, "window_incomplete": 1,
++                                    "insufficient_estimation": 1}
++    study = report.by_trigger["MACRO_PIVOT"]
++    assert [w.ref for w in study.events] == ["d", "e", "f"] and study.clusters == 2 and study.gated_events == 1
++    assert study.post is not None and (study.post.n_events, study.post.n_observations) == (3, 2)
++    assert study.verdict == ev.VERDICT_INSUFFICIENT                               # 2 observations < 3
++    strict = ev.EventStudyEvaluator(market.prices, n_trials=1, spec=ev.EventStudySpec(
++        include_gated=False, cluster_overlapping=False)).evaluate(spreads)
++    assert strict.skipped["risk_gated"] == 1 and strict.by_trigger["MACRO_PIVOT"].clusters == 2
++    with pytest.raises(ev.EvaluatorInputError):
++        ev.EventStudyEvaluator(market.prices.drop(columns=[ee.INSTRUMENT_TTF]), n_trials=1)
++    with pytest.raises(ev.EvaluatorInputError):
++        ev.EventStudyEvaluator(market.prices, n_trials=0)
++
++
++def _car_test(**changes: Any) -> ev.CarTest:
++    base = ev.CarTest(window="post", n_events=8, n_observations=8, mean_car=-0.05, median_car=-0.05, sd_car=0.02,
++                      positive_share=0.0, t_stat=-7.0, p_value=0.0002, p_value_directional=0.0001, bmp_t=-6.0,
++                      bmp_p=0.0005, patell_z=-5.0, patell_p=1e-6, bootstrap_ci=(-0.07, -0.03), bootstrap_ci_95=(-0.065, -0.035), bootstrap_p=0.0001,
++                      sign_flip_p=0.0078, sign_flip_floor=0.0078)
++    return dataclasses.replace(base, **changes)
++
++
++@pytest.mark.parametrize(("changes", "sign", "verdict"), [
++    ({}, -1, ev.VERDICT_SIGNIFICANT),
++    ({}, 0, ev.VERDICT_SIGNIFICANT),
++    ({"sign_flip_p": 0.0625, "sign_flip_floor": 0.0625}, -1, ev.VERDICT_FRAGILE),
++    ({"bootstrap_ci": (-0.07, 0.001)}, -1, ev.VERDICT_FRAGILE),
++    ({"bmp_p": 0.02}, -1, ev.VERDICT_FRAGILE),
++    ({"p_value": 0.02}, -1, ev.VERDICT_NOT_SIGNIFICANT),
++    ({}, 1, ev.VERDICT_WRONG_SIGN),
++    ({"n_observations": 2}, -1, ev.VERDICT_INSUFFICIENT),
++])
++def test_event_study_verdict(changes: dict[str, Any], sign: int, verdict: str) -> None:
++    assert ev.event_study_verdict(_car_test(**changes), expected_sign=sign, alpha_adjusted=0.01,
++                                  min_events=3)[0] == verdict
++    assert ev.event_study_verdict(None, expected_sign=-1, alpha_adjusted=0.01, min_events=3) == (
++        ev.VERDICT_INSUFFICIENT, {})
++
++
++def test_event_study_finds_an_injected_drift_and_nothing_where_none_was_injected() -> None:
++    market, signals = _es_market(10, -0.12)
++    report = ev.EventStudyEvaluator(market.prices, n_trials=1).evaluate(signals)
++    study = report.by_trigger["MACRO_PIVOT"]
++    assert study.verdict == ev.VERDICT_SIGNIFICANT and all(study.checks.values())
++    assert study.clusters == 10 and study.expected_sign == -1
++    assert study.post is not None and study.pre is not None
++    assert study.post.mean_car < -0.05 and abs(study.pre.mean_car) < abs(study.post.mean_car)
++    placebo, _ = _es_market(10, 0.0)                                   # same shocks, no injected reaction
++    assert ev.EventStudyEvaluator(placebo.prices, n_trials=1).evaluate(signals).by_trigger[
++        "MACRO_PIVOT"].verdict == ev.VERDICT_NOT_SIGNIFICANT
++    _, buy = _es_market(10, -0.12, ttf_side="BUY")                     # hypothesis "TTF up" on a falling market
++    assert ev.EventStudyEvaluator(market.prices, n_trials=1).evaluate(buy).by_trigger[
++        "MACRO_PIVOT"].verdict == ev.VERDICT_WRONG_SIGN
++    # the same ten events judged at N = 9 trials (α* = 0.57 %): the exact sign-flip p = 6 / 1024 misses α*
++    deflated = ev.EventStudyEvaluator(market.prices, n_trials=9).evaluate(signals)
++    assert deflated.alpha_adjusted == pytest.approx(ev.sidak_alpha(0.05, 9))
++    assert deflated.by_trigger["MACRO_PIVOT"].verdict == ev.VERDICT_FRAGILE
++    json.dumps(deflated.summary(), default=str)
++
++
++def test_event_study_primary_test_is_calibrated_under_the_null() -> None:
++    start, end, pivots = _es_window(8)
++    signals = [leg for k, p in enumerate(pivots) for leg in _es_spread(p + pd.Timedelta(hours=9.3), f"pivot:{k}")]
++    spec = ev.EventStudySpec(bootstrap_resamples=200, sign_flip_resamples=200)
++    paths = 400
++    rejections = patell_rejections = 0
++    for k in range(paths):
++        market = ev.simulate_gas_market(start, end, pivots, spec=dataclasses.replace(
++            ev.MarketSimSpec(), seed=10_000 + k, pivot_drift_total=0.0))
++        post = ev.EventStudyEvaluator(market.prices, n_trials=1, spec=spec).evaluate(signals).by_trigger[
++            "MACRO_PIVOT"].post
++        assert post is not None and post.n_observations == 8
++        rejections += post.p_value <= 0.05
++        patell_rejections += post.patell_p <= 0.05
++    assert 0.025 <= rejections / paths <= 0.08 and 0.025 <= patell_rejections / paths <= 0.08
++
++
++def test_event_study_power_curve_grows_with_the_drift_on_the_dsr_paths() -> None:
++    start, end, pivots = _es_window(10)
++    _, signals = _es_market(10, 0.0)
++    points = ev.event_study_power_curve(signals, start, end, pivots, drifts=(0.0, -0.12), paths=12, n_trials=1,
++                                        trigger="MACRO_PIVOT", spec=ev.EventStudySpec(bootstrap_resamples=500))
++    assert [p.pivot_drift_total for p in points] == [0.0, -0.12]
++    assert all(p.paths == 12 and p.trigger == "MACRO_PIVOT" for p in points)
++    assert points[0].significant_rate <= 0.25 and points[1].significant_rate >= 0.75
++    assert points[0].patell_rate <= 0.25 and points[1].patell_rate >= points[1].primary_rate
++    assert points[1].median_mean_car < points[0].median_mean_car and points[1].median_p < points[0].median_p
++    with pytest.raises(ev.EvaluatorInputError):
++        ev.event_study_power_curve(signals, start, end, pivots, drifts=(0.0,), paths=0, n_trials=1,
++                                   trigger="MACRO_PIVOT")
++
++
++@pytest.mark.parametrize("changes", [{"pre_window_h": 0.0}, {"post_window_h": 72.5}, {"min_estimation_bars": 1},
++                                     {"normal_model": "market_model"},
++                                     {"estimation_bars": 40}, {"alpha": 0.5}, {"min_events": 1},
++                                     {"bootstrap_resamples": 50}, {"sign_flip_exact_max_n": 25}])
++def test_event_study_spec_rejects_invalid_settings(changes: dict[str, Any]) -> None:
++    with pytest.raises(ev.EvaluatorInputError):
++        dataclasses.replace(ev.EventStudySpec(), **changes)
++
++
++# =====================================================================================================================
++# Finding of the synthetic run (§4w): floating-storage re-arming vs. the 10-min memory bucket - fixed in v2.2 (§4x)
+ # =====================================================================================================================
+ _DEFECT_START = (20.0, -45.0)            # mid-Atlantic, ≈ 1 100 nm from the nearest port reference
+ 
+@@ -615,14 +860,15 @@ def test_control_one_floating_event_per_run_at_ten_minute_cadence() -> None:
+     assert len(result.events) == 1 and len(result.signals) == 1
+ 
+ 
+-@pytest.mark.xfail(strict=True, reason="§4w finding: with reports denser than the 10-min memory bucket a single "
+-                   "≥ 11 kn report re-arms floating storage although thinning overwrites it; after the 48 h horizon "
+-                   "the truncated onset yields a new event_ref, so the engine emits a second spread for the same run. "
+-                   "macro-pivot-v1 is frozen - a fix is a new detector version.")
+-def test_known_defect_minute_reports_rearm_floating_storage_through_an_overwritten_bucket() -> None:
++def test_fixed_minute_reports_no_longer_rearm_floating_storage_through_a_thinned_bucket() -> None:
++    # was a strict xfail on macro-pivot-v1 (2 events / 2 spreads): v2.2 commits only the bucket-opening report, the
++    # 11.2 kn report at hh:54 never reaches memory or state (Härtetests in tests/test_macro_pivot.py)
+     records = _slow_run(1, flip_at_h=50.0 + 54 / 60)                    # 11.2 kn at hh:54, 9 kn at hh:55 (same bucket)
+     result = _run_defect(records)
+     assert len(result.events) == 1 and len(result.signals) == 1
++    statics = [r for r in records if isinstance(r, AisStatic)]
++    positions = [r for r in records if isinstance(r, AisPosition)]                     # 60-s grid aligned at T0
++    assert result.stats.thinned > 0 and result.events == _run_defect([*statics, *positions[::10]]).events
+ 
+ 
+ # =====================================================================================================================
+@@ -630,6 +876,7 @@ def test_known_defect_minute_reports_rearm_floating_storage_through_an_overwritt
+ # =====================================================================================================================
+ def test_tiny_pipeline_detects_every_anomaly_and_reuses_its_cache(tmp_path: Path,
+                                                                   caplog: pytest.LogCaptureFixture) -> None:
++    caplog.set_level(logging.INFO, logger="macro_backtest")
+     data = tmp_path / "pipe.jsonl.gz"
+     kwargs: dict[str, Any] = {"data_path": data, "spec": TINY, "market_spec": ev.MarketSimSpec(),
+                               "evaluator_spec": ev.EvaluatorSpec(), "n_trials": 9, "sti": 0.02, "workers": 1,
+@@ -647,8 +894,16 @@ def test_tiny_pipeline_detects_every_anomaly_and_reuses_its_cache(tmp_path: Path
+     assert pivot_trade.gross_return > placebo_trade.gross_return                  # the injected reaction is captured
+     assert first.cost_stress[4.0].total_net_return < first.main.total_net_return
+     assert len(first.power) == len(rb.POWER_DRIFTS) and all(p.paths == 2 for p in first.power)
++    study = first.event_study
++    assert study.n_trials == 9 and study.alpha_adjusted == pytest.approx(ev.sidak_alpha(0.05, 9))
++    assert set(study.by_trigger) == {"MACRO_PIVOT", "MACRO_FLOATING_STORAGE"}
++    assert all(len(s.events) == 1 and s.verdict == ev.VERDICT_INSUFFICIENT for s in study.by_trigger.values())
++    assert set(first.event_study_placebo.by_trigger) == set(study.by_trigger)
++    assert len(first.event_study_power) == len(rb.POWER_DRIFTS)
++    assert "Event-Study Significance Report" in caplog.text
+     payload = rb.report_payload(first, market_spec=ev.MarketSimSpec(), n_trials=9, sti=0.02)
+     json.dumps(payload, default=str)
++    assert set(payload["event_study"]) == {"main", "placebo", "power"}
+     assert payload["detection"]["recall"] == {sg.KIND_PIVOT: 1.0, sg.KIND_SLOW_STEAMING: 1.0}
+ 
+     second = rb.run_pipeline(**{**kwargs, "power_paths": 0})
+@@ -667,6 +922,7 @@ def test_cli_runs_end_to_end_and_writes_a_synthetic_report(tmp_path: Path) -> No
+     payload = json.loads(report.read_text(encoding="utf-8"))
+     assert payload["note"].startswith("SYNTHETIC") and payload["n_trials"] == 9
+     assert payload["detection"]["false_positives"] == [] and payload["backtest"]["trades"] == 2
++    assert payload["event_study"]["main"]["n_trials"] == 9 and payload["event_study"]["power"] == []
+     assert rb.cache_path_for(data).exists()
+     # 5 + 5 default anomalies cannot fit 6 carriers → fail-closed input error, no report
+     assert rb.main(["--data", str(tmp_path / "bad.jsonl.gz"), "--vessels", "6", "--report",
+diff --git a/tests/test_macro_pivot.py b/tests/test_macro_pivot.py
+index 907d1c6..8199bdb 100644
+--- a/tests/test_macro_pivot.py
++++ b/tests/test_macro_pivot.py
+@@ -3,6 +3,10 @@
+ Offline. Synthetic AIS tracks only (dead reckoning along great circles, one report per 30 min, static reports every
+ 6 h). No price, no return, no network, no trial-log contact.
+ 
++v2.2 (§4x): the live recorder's 60-s cadence against the 10-min memory bucket - a Härtetest that provokes the v1
++floating-storage state leak (30 events / 6 spreads in v1, 1 / 1 now) and bit-identity of 60-s streams with their 10-min
++view (aligned subsample and ``thin_positions``, jitter, spikes, missing SOG / position).
++
+ Mission acceptance tests (Teil 4):
+     1. noise rejection - a laden carrier on the Cape route dodges a storm for 4 h (COG −40°, and the worst case: 4 h
+        straight towards NW Europe) and returns → no signal;
+@@ -45,8 +49,8 @@ NWE = tm.HUBS_BY_ID[tm.HUB_NW_EUROPE].position
+ TOKYO = tm.HUBS_BY_ID[tm.HUB_EAST_ASIA].position
+ STI_NORMAL = 0.02
+ MODERN = {c.name: c for c in VESSEL_CLASSES}["modern"]
+-FROZEN_DETECTOR_SHA256 = "5bdb0b17a9c468c5d68946a7a9b2d6c4881ee0004f2cdcba37adf80232157051"
+-FROZEN_ENGINE_SHA256 = "726d36a8f9b98ff2738a8a344d38f2f1e6769fc1eddc12e5719d6ddc5db6b5d7"
++FROZEN_DETECTOR_SHA256 = "0b2446b45e60f68e192235eacb8c7ba590a12aca76f0cbde355cd07bd1f3e54c"
++FROZEN_ENGINE_SHA256 = "c59f94761acc0b4a35185c26db7429a47cceb64f6620f75f1d1897ba4e81168f"
+ FROZEN_HUB_SHA256 = "fe57cbe24d972306f2eaa135d615252188e6c7ca75661e5d58d96a77b386998b"
+ FROZEN_EVENT_ENGINE_SHA256 = "069e404485cf05cf165318441a73024d5afa27aad585525f71a1c4e87c62b84d"   # module 5, unchanged
+ 
+@@ -488,7 +492,7 @@ def test_memory_per_vessel_is_bounded_by_time_and_bucket() -> None:
+     horizon = pdx.SPEC.memory_horizon_s / pdx.SPEC.memory_bucket_s
+     assert analyzer.track_length(MMSI) <= horizon + 1 <= pdx.SPEC.memory_max_points_per_vessel
+     oldest = analyzer.oldest_point_utc(MMSI)
+-    last = T0 + pd.Timedelta(hours=240) - pd.Timedelta(minutes=1)
++    last = T0 + pd.Timedelta(hours=240) - pd.Timedelta(minutes=10)    # the last committed (bucket-opening) report
+     assert oldest is not None and last - oldest <= pd.Timedelta(hours=48)
+     assert analyzer.stats.thinned > 10_000 and analyzer.memory_points() == analyzer.track_length(MMSI)
+ 
+@@ -559,6 +563,174 @@ def test_decisions_are_bit_identical_when_later_data_are_scrambled(legs: list[Le
+     assert [s.to_record() for s in perturbed.signals[:1]] == [s.to_record() for s in truncated.signals]
+ 
+ 
++# =====================================================================================================================
++# v2.2 - 60-s live pings vs. the 10-min memory bucket (state leak of macro-pivot-v1, DOCUMENTATION.md §4w finding 1)
++# =====================================================================================================================
++REARM_LEGS = [Leg(24, 17, toward(CAPE)), Leg(30, 9, toward(CAPE)), Leg(2, 15, toward(CAPE)), Leg(30, 8, toward(CAPE))]
++LONG_FLOATING_LEGS = [Leg(24, 17, toward(CAPE)), Leg(54, 9, toward(CAPE))]        # the run outlives the 48 h horizon
++
++
++def minute_stream(legs: Sequence[Leg]) -> list[AisPosition]:
++    """The live recorder's cadence (§4q): one report per 60 s, aligned to the 10-min grid at T0."""
++    return voyage(legs, step_min=1)
++
++
++def with_spikes(positions: Sequence[AisPosition], *, after_h: float, minute: int,
++                sog: float = 11.6) -> list[AisPosition]:
++    """One report ≥ 11 kn per hour at ``minute`` past the hour once ``after_h`` is reached (the rest unchanged)."""
++    out: list[AisPosition] = []
++    for position in positions:
++        if hours_after_t0(position.received_at_utc) >= after_h and position.received_at_utc.minute == minute:
++            position = dataclasses.replace(position, speed_over_ground=sog)
++        out.append(position)
++    return out
++
++
++def simulate_positions(positions: Sequence[AisRecord], *,
++                       quotes: Sequence[pdx.CalendarSpreadQuote] | None = None) -> me.SimulationResult:
++    return me.simulate([*statics(), *positions], lng_fleet={MMSI}, curve_quotes=contango() if quotes is None else quotes,
++                       current_sti=STI_NORMAL)
++
++
++def signal_records(result: me.SimulationResult) -> list[dict[str, Any]]:
++    return [s.to_record() for s in result.signals]
++
++
++def test_haertetest_60s_pings_with_fast_spikes_inside_a_bucket_signal_floating_storage_exactly_once() -> None:
++    """The v1 state leak, provoked hard: 54 h at 9 kn reported every 60 s, and once per hour a single 11.6 kn report at
++    hh:04 (inside the bucket opened at hh:00), followed by 9 kn at hh:05.
++
++    macro-pivot-v1 re-armed floating storage on every spike, the next report of the same bucket overwrote the spike in
++    memory, the unbroken slow run was signalled again at every following report, and once the run's start had left the
++    48 h horizon (> 72 h) each re-emission carried a new truncated onset → a new ``event_ref`` → a new spread every hour.
++    v2.2 commits only the bucket-opening report, so the spikes never reach memory or state: one event, one spread,
++    onset 24 h - bit-identical to the 10-min backtest view of the same stream.
++    """
++    minutes = with_spikes(minute_stream(LONG_FLOATING_LEGS), after_h=25.0, minute=4)
++    spikes = [p for p in minutes if hours_after_t0(p.received_at_utc) > 24.0
++              and (p.speed_over_ground or 0.0) >= pdx.SPEC.slow_sog_threshold_kn]
++    assert len(spikes) >= 50 and all(p.received_at_utc.minute == 4 for p in spikes)
++    live = simulate_positions(minutes)
++    assert len(live.events) == 1 and len(live.signals) == 1 and live.stats.floating == 1
++    event = live.events[0]
++    assert isinstance(event, pdx.SlowSteamingEvent)
++    assert hours_after_t0(event.onset_utc) == pytest.approx(24.0) and not event.onset_truncated
++    assert event.duration_h == pytest.approx(24.0 + 10 / 60, abs=1e-5)       # first bucket-opening report after > 24 h
++    assert live.stats.accepted == len(minutes) and live.stats.thinned == len(minutes) - len(minutes[::10])
++    backtest = simulate_positions(minutes[::10])                               # the 10-min recorder view, no spikes
++    assert backtest.stats.thinned == 0
++    assert live.events == backtest.events and signal_records(live) == signal_records(backtest)
++
++
++@pytest.mark.parametrize(("legs", "kinds"), [
++    (PIVOT_LEGS, [pdx.PivotEvent]),
++    (FLOATING_LEGS, [pdx.SlowSteamingEvent]),
++    (STORM_LEGS, []),
++    (REARM_LEGS, [pdx.SlowSteamingEvent, pdx.SlowSteamingEvent]),
++], ids=["pivot", "floating", "storm_noise", "floating_rearmed"])
++def test_60s_live_stream_decides_bit_identically_to_its_10min_backtest_view(legs: list[Leg],
++                                                                            kinds: list[type]) -> None:
++    minutes = minute_stream(legs)
++    quotes = contango(days=8)
++    live = simulate_positions(minutes, quotes=quotes)
++    backtest = simulate_positions(minutes[::10], quotes=quotes)
++    assert [type(e) for e in live.events] == kinds
++    assert live.events == backtest.events and signal_records(live) == signal_records(backtest)
++    assert live.stats.thinned == len(minutes) - len(minutes[::10]) and backtest.stats.thinned == 0
++    assert all(e.detected_at_utc.minute % 10 == 0 and e.detected_at_utc.second == 0 for e in live.events)
++
++
++def test_jittered_live_pings_with_random_spikes_equal_the_thinned_stream() -> None:
++    """Receipt jitter inside each minute, SOG noise, random spikes inside buckets, one spike on a bucket-opening report
++    (a stored fast report: it legitimately re-arms), reports without SOG and without a position: the analyzer's
++    decisions equal those on ``thin_positions(stream)`` - the 10-min view of the same stream."""
++    rng = np.random.default_rng(2_210)
++    stream: list[AisRecord] = []
++    for k, position in enumerate(minute_stream(REARM_LEGS)):
++        at = position.received_at_utc + pd.Timedelta(milliseconds=int(rng.integers(0, 59_000)))
++        sog = position.speed_over_ground
++        draw = rng.random()
++        if k == 81 * 60:
++            sog = 12.5                                                          # bucket opener at 81 h: committed
++        elif draw < 0.04 and k % 10:
++            sog = float(rng.uniform(11.0, 14.0))                                # spike inside a bucket: thinned
++        elif draw < 0.06:
++            sog = None                                                          # SOG not available (102.3)
++        elif sog is not None:
++            sog = max(0.0, sog + float(rng.normal(0.0, 0.3)))
++        blind = rng.random() < 0.01                                             # no position (91° / 181°)
++        stream.append(dataclasses.replace(position, received_at_utc=at, speed_over_ground=sog,
++                                          latitude=None if blind else position.latitude,
++                                          longitude=None if blind else position.longitude))
++    quotes = contango(days=8)
++    thinned = pdx.thin_positions(stream)
++    assert len(stream) // 12 < len(thinned) < len(stream) // 8
++    live = simulate_positions(stream, quotes=quotes)
++    backtest = simulate_positions(thinned, quotes=quotes)
++    assert [type(e) for e in live.events] == [pdx.SlowSteamingEvent, pdx.SlowSteamingEvent]
++    assert live.events == backtest.events and signal_records(live) == signal_records(backtest)
++    assert live.stats.thinned == len(stream) - len(thinned) and backtest.stats.thinned == 0
++
++
++def test_reports_inside_an_open_bucket_touch_no_memory_no_state_and_no_decision() -> None:
++    noise = [AisPosition(MMSI, 1, T0 + pd.Timedelta(hours=h, seconds=55 * k), None, 1.0 + k, -30.0, 21.0, 45.0, None, 0,
++                         "TEST LNG", "noise") for h in range(25, 59) for k in range(1, 10)]   # 9 per bucket, 21 kn
++    clean = run(FLOATING_LEGS)
++    noisy = run(FLOATING_LEGS, extra=noise)
++    assert noisy.events == clean.events and signal_records(noisy) == signal_records(clean)
++    assert noisy.stats.thinned == len(noise) and clean.stats.thinned == 0
++    analyzer = pdx.LngTrajectoryAnalyzer(lng_fleet={MMSI})
++    cut = T0 + pd.Timedelta(hours=40)
++    for record in sorted_stream([*statics(), *voyage(FLOATING_LEGS)]):
++        if record.received_at_utc <= cut:
++            analyzer.ingest(record)
++    length, decision, oldest = analyzer.track_length(MMSI), analyzer.last_decision, analyzer.oldest_point_utc(MMSI)
++    for position in (p for p in noise if 40 <= hours_after_t0(p.received_at_utc) < 41):
++        assert analyzer.ingest(position) == []
++        assert (analyzer.track_length(MMSI), analyzer.last_decision, analyzer.oldest_point_utc(MMSI)) == (
++            length, decision, oldest)
++
++
++def test_floating_episode_keeps_its_onset_beyond_the_48h_horizon() -> None:
++    # backwardation until a contango quote at T0 + 75 h: the rule can only fire after the run's start (24 h) has left
++    # the 48 h memory - the episode keeps its onset (and event_ref), it is not "truncated"
++    quotes = [*(pdx.CalendarSpreadQuote(T0 + pd.Timedelta(hours=h), 31.0, 30.2, "test") for h in range(-6, 75, 24)),
++              pdx.CalendarSpreadQuote(T0 + pd.Timedelta(hours=75), 31.0, 32.4, "test")]
++    result = run(LONG_FLOATING_LEGS, quotes=quotes)
++    assert len(result.events) == 1 and len(result.signals) == 1
++    event = result.events[0]
++    assert isinstance(event, pdx.SlowSteamingEvent)
++    assert hours_after_t0(event.detected_at_utc) == pytest.approx(75.0)
++    assert hours_after_t0(event.onset_utc) == pytest.approx(24.0) and not event.onset_truncated
++    assert event.duration_h == pytest.approx(51.0) and event.event_ref == f"floating:{MMSI}@20260929T000000Z"
++
++
++def test_report_gap_restarts_the_slow_run_and_never_rearms_the_episode() -> None:
++    legs = [Leg(24, 17, toward(CAPE)), Leg(70, 9, toward(CAPE))]
++    # (a) a 7.5 h gap inside the run: observation restarts after it, the start is unobserved (onset_truncated)
++    records = [r for r in voyage(legs) if not 30 <= hours_after_t0(r.received_at_utc) < 37]
++    floating = [e for e in simulate_positions(records).events if isinstance(e, pdx.SlowSteamingEvent)]
++    assert len(floating) == 1 and floating[0].onset_truncated
++    assert hours_after_t0(floating[0].onset_utc) == pytest.approx(37.0)
++    assert hours_after_t0(floating[0].detected_at_utc) == pytest.approx(61.5)
++    # (b) a gap after the signal is unknown, never "fast": the episode is not re-armed
++    records = [r for r in voyage(legs) if not 50 <= hours_after_t0(r.received_at_utc) < 57]
++    floating = [e for e in simulate_positions(records).events if isinstance(e, pdx.SlowSteamingEvent)]
++    assert len(floating) == 1 and hours_after_t0(floating[0].onset_utc) == pytest.approx(24.0)
++
++
++def test_thin_positions_keeps_the_first_report_per_vessel_and_bucket() -> None:
++    a = [AisPosition(MMSI, 1, T0 + pd.Timedelta(seconds=s), None, 20.0, -45.0, 9.0, 130.0, None, 0, None, "t")
++         for s in (5, 65, 599, 600, 1_199, 1_200)]
++    b = [AisPosition(OTHER, 1, T0 + pd.Timedelta(seconds=s), None, 20.0, -45.0, 9.0, 130.0, None, 0, None, "t")
++         for s in (30, 90)]
++    blind = AisPosition(MMSI, 1, T0, None, None, None, 9.0, 130.0, None, 0, None, "t")       # no position, first
++    static = statics()[0]
++    kept = pdx.thin_positions(sorted_stream([blind, *a, *b, static]))
++    assert kept == [static, blind, a[0], b[0], a[3], a[5]]
++    assert pdx.bucket_index(599.999, 600.0) == 0 and pdx.bucket_index(600.0, 600.0) == 1
++
++
+ # =====================================================================================================================
+ # Macro engine: gates, dedupe, log
+ # =====================================================================================================================
+@@ -635,7 +807,7 @@ def test_publish_writes_legs_to_the_macro_log_only_and_round_trips(tmp_path: Pat
+     assert me.publish_spreads(spreads, log=log, sink=sink) == 2
+     assert len(sink.sent) == 4
+     records = json.loads(log.path.read_text(encoding="utf-8"))["signals"]
+-    assert {r["engine_spec"] for r in records} == {"macro-engine-v1-2026-10-03"}
++    assert {r["engine_spec"] for r in records} == {"macro-engine-v2.2-2026-10-03"}
+     assert [s.to_record() for s in me.read_spreads(log)] == [s.to_record() for s in spreads]
+     assert me.MACRO_SIGNALS_LOG_PATH.name == "macro_signals_log.json" != ee.SIGNALS_LOG_PATH.name
+ 
+@@ -645,7 +817,7 @@ def test_module_5_records_keep_their_engine_version() -> None:
+                             volume_mwh=1.0, confidence_score=0.5, trigger_source="AIS_DISCREPANCY", reasoning="x",
+                             risk_gated=False, event_ref="a")
+     assert signal.to_record()["engine_spec"] == ee.SPEC.version
+-    assert signal.to_record("macro-engine-v1-2026-10-03")["engine_spec"] == "macro-engine-v1-2026-10-03"
++    assert signal.to_record("macro-engine-v2.2-2026-10-03")["engine_spec"] == "macro-engine-v2.2-2026-10-03"
+ 
+ 
+ def test_spread_signal_rejects_inconsistent_legs() -> None:
+@@ -661,6 +833,8 @@ def test_spread_signal_rejects_inconsistent_legs() -> None:
+ # Freeze, spec validation, code guards
+ # =====================================================================================================================
+ def test_specifications_are_frozen() -> None:
++    assert (pdx.SPEC.version, me.MACRO_SPEC.version) == ("macro-pivot-v2.2-2026-10-03", "macro-engine-v2.2-2026-10-03")
++    assert pdx.SPEC.memory_bucket_sampling == pdx.BUCKET_SAMPLING_FIRST
+     assert pdx.SPEC.sha256() == pdx.FROZEN_SPEC_SHA256 == FROZEN_DETECTOR_SHA256
+     assert me.MACRO_SPEC.sha256() == me.FROZEN_SPEC_SHA256 == FROZEN_ENGINE_SHA256
+     assert me.MACRO_SPEC.detector_spec_sha256 == FROZEN_DETECTOR_SHA256
+@@ -691,6 +865,7 @@ def test_a_moved_hub_registry_breaks_the_freeze() -> None:
+     {"origin_routes": ("NW_EUROPE_DIRECT",)}, {"target_route": "EAST_ASIA_VIA_CAPE"}, {"ship_type_filter": "x"},
+     {"ballast_draught_prior_m": (("vlcc", 9.0),)}, {"laden_fraction_of_range": 1.0},
+     {"scope_include": ((10.0, 0.0, 5.0, 1.0),)}, {"slow_min_duration_s": 200_000.0}, {"min_moving_sog_kn": math.nan},
++    {"memory_bucket_sampling": "latest_report_per_bucket"},
+ ])
+ def test_detector_spec_rejects_inconsistent_settings(changes: dict[str, Any]) -> None:
+     with pytest.raises(ValueError):

@@ -1,4 +1,6 @@
-"""DSR mathematics, the synthetic S-AIS generator, the streaming replay and the module-6 backtest evaluator (§4w).
+"""DSR mathematics, the synthetic S-AIS generator, the streaming replay, the module-6 backtest evaluator (§4w) and
+the event study (§4x: CAR by hand, t = scipy, BMP, exact sign-flip by hand, bootstrap, Šidák, verdict table, injected
+drift / placebo / wrong sign, null calibration, power curve).
 
 Offline, synthetic only. No network, no real price, no trial-log contact (AST guard below). The DSR is pinned against
 the worked example of Bailey & López de Prado (2014), an independent re-implementation of the formula, closed forms
@@ -11,6 +13,7 @@ import ast
 import dataclasses
 import gzip
 import json
+import logging
 import math
 from pathlib import Path
 from typing import Any, NoReturn
@@ -580,7 +583,249 @@ def test_detection_matching_counts_recall_latency_and_false_positives() -> None:
 
 
 # =====================================================================================================================
-# Finding of the synthetic run (§4w): floating-storage re-arming vs. the 10-min memory bucket
+# Event study (§4x): CAR of TTF around every signal, Šidák-adjusted t / BMP / bootstrap / sign-flip
+# =====================================================================================================================
+ES_START = pd.Timestamp("2026-01-05T00:00:00Z")                      # a Monday
+ES_SPACING_DAYS = 12
+
+
+def _es_spread(ts: pd.Timestamp, ref: str, *, trigger: str = "MACRO_PIVOT", ttf_side: str = "SELL",
+               gated: bool = False) -> list[ee.TradeSignal]:
+    stamp = ts.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    other = "BUY" if ttf_side == "SELL" else "SELL"
+    return [_leg(ttf_side, ee.INSTRUMENT_TTF, ts=stamp, ref=ref, trigger=trigger, gated=gated),
+            _leg(other, ee.INSTRUMENT_JKM, ts=stamp, ref=ref, trigger=trigger, gated=gated)]
+
+
+def _es_window(n_events: int) -> tuple[pd.Timestamp, pd.Timestamp, list[pd.Timestamp]]:
+    pivots = [ES_START + pd.Timedelta(days=20 + ES_SPACING_DAYS * k, hours=5) for k in range(n_events)]
+    return ES_START, ES_START + pd.Timedelta(days=40 + ES_SPACING_DAYS * n_events), pivots
+
+
+def _es_market(n_events: int, drift: float, *, seed: int = ev.MarketSimSpec().seed,
+               ttf_side: str = "SELL") -> tuple[ev.SyntheticMarket, list[ee.TradeSignal]]:
+    """Synthetic market with ``n_events`` pivots 12 days apart; signals 9.3 h after each (the detector's latency)."""
+    start, end, pivots = _es_window(n_events)
+    market = ev.simulate_gas_market(start, end, pivots,
+                                    spec=dataclasses.replace(ev.MarketSimSpec(), seed=seed, pivot_drift_total=drift))
+    signals = [leg for k, p in enumerate(pivots)
+               for leg in _es_spread(p + pd.Timedelta(hours=9.3), f"pivot:{k}", ttf_side=ttf_side)]
+    return market, signals
+
+
+def test_sidak_level_and_the_sign_flip_floor() -> None:
+    assert ev.sidak_alpha(0.05, 1) == pytest.approx(0.05)
+    alpha9 = ev.sidak_alpha(0.05, 9)
+    assert alpha9 == pytest.approx(0.005683, rel=1e-3) and 1.0 - (1.0 - alpha9) ** 9 == pytest.approx(0.05)
+    assert ev.min_events_for_sign_flip(0.05) == 6 and ev.min_events_for_sign_flip(alpha9) == 9
+    assert 2 / 2 ** 5 > 0.05 >= 2 / 2 ** 6 and 2 / 2 ** 8 > alpha9 >= 2 / 2 ** 9
+    for bad in ((0.05, 0), (1.0, 3), (0.0, 3)):
+        with pytest.raises(ev.EvaluatorInputError):
+            ev.sidak_alpha(*bad)
+
+
+def test_t_test_matches_scipy_and_bmp_is_the_t_test_of_standardised_cars() -> None:
+    rng = np.random.default_rng(5)
+    x = rng.normal(-0.01, 0.03, 12)
+    reference = st.ttest_1samp(x, 0.0)
+    assert ev.one_sample_t_test(x) == pytest.approx((float(reference.statistic), float(reference.pvalue)))
+    var = rng.uniform(0.0004, 0.004, 12)
+    assert ev.bmp_test(x, var) == pytest.approx(ev.one_sample_t_test(x / np.sqrt(var)))
+    assert all(math.isnan(v) for v in ev.bmp_test(x[:3], [0.0, 0.0, 1e-4]))       # < 2 usable standardised CARs
+    assert ev.one_sample_t_test([0.02, 0.02, 0.02]) == (math.inf, 0.0)
+    assert ev.one_sample_t_test([0.0, 0.0]) == (0.0, 1.0)
+    with pytest.raises(ev.EvaluatorInputError):
+        ev.one_sample_t_test([0.1])
+    with pytest.raises(ev.EvaluatorInputError):
+        ev.bmp_test([0.1, 0.2], [0.1])
+
+
+def test_patell_z_by_hand() -> None:
+    cars, var, sizes = [-0.06, -0.02, 0.01], [0.0036, 0.0016, 0.0], [100, 60, 100]      # third: σ = 0 → left out
+    z = (-0.06 / 0.06 - 0.02 / 0.04) / math.sqrt(98 / 96 + 58 / 56)
+    assert ev.patell_test(cars, var, sizes) == pytest.approx((z, 2 * st.norm.sf(abs(z))))
+    assert all(math.isnan(v) for v in ev.patell_test([0.1], [0.0], [100]))
+    with pytest.raises(ev.EvaluatorInputError):
+        ev.patell_test([0.1, 0.2], [0.1, 0.1], [100])
+
+
+def test_sign_flip_test_by_hand_and_by_monte_carlo() -> None:
+    rng = np.random.default_rng(1)
+    assert ev.sign_flip_test([1.0, 2.0, 3.0], rng=rng) == pytest.approx((2 / 8, 2 / 8))   # only ±(1 + 2 + 3) reach 6
+    assert ev.sign_flip_test([3.0, -1.0, 2.0], rng=rng)[0] == pytest.approx(4 / 8)         # |Σ| ≥ 4: 6, 4, 4, 6 of 8
+    x = np.random.default_rng(2).normal(0.4, 1.0, 12)
+    exact, floor = ev.sign_flip_test(x, rng=rng)
+    approx, mc_floor = ev.sign_flip_test(x, rng=rng, exact_max_n=4, resamples=200_000)
+    assert floor == 2 / 4_096 and mc_floor == pytest.approx(max(2 / 4_096, 1 / 200_001))
+    assert approx == pytest.approx(exact, abs=0.005)
+    assert ev.sign_flip_test([0.0, 0.0, 0.0], rng=rng)[0] == 1.0
+    with pytest.raises(ev.EvaluatorInputError):
+        ev.sign_flip_test([0.1, 0.2], rng=rng, exact_max_n=25)
+
+
+def test_bootstrap_interval_and_null_centred_p_value() -> None:
+    rng = np.random.default_rng(3)
+    strong = np.array([-0.08, -0.06, -0.07, -0.09, -0.05, -0.065, -0.075, -0.085])
+    (ci99, ci95), p_strong = ev.bootstrap_mean(strong, rng=rng, resamples=20_000, levels=(0.99, 0.95))
+    assert ci99[0] <= ci95[0] < ci95[1] <= ci99[1] < 0.0 and p_strong == pytest.approx(1 / 20_001)
+    noise = np.random.default_rng(4).normal(0.0, 0.05, 40)
+    (ci,), p_noise = ev.bootstrap_mean(noise, rng=rng, resamples=5_000)
+    assert ci[0] < float(np.mean(noise)) < ci[1]
+    assert p_noise == pytest.approx(ev.one_sample_t_test(noise)[1], abs=0.05)              # ≈ the t-test for N = 40
+    with pytest.raises(ev.EvaluatorInputError):
+        ev.bootstrap_mean(strong, rng=rng, resamples=10)
+    with pytest.raises(ev.EvaluatorInputError):
+        ev.bootstrap_mean(strong, rng=rng, levels=(1.0,))
+
+
+@pytest.mark.parametrize("model", [ev.NORMAL_ZERO_MEAN, ev.NORMAL_CONSTANT_MEAN])
+def test_event_study_car_estimation_and_variance_by_hand(model: str) -> None:
+    bars = ev.trading_bars(ES_START, ES_START + pd.Timedelta(days=40))
+    k = np.arange(len(bars), dtype=np.float64)
+    t0 = pd.Timestamp("2026-01-28T11:20:00Z")                          # Wednesday, between two bars
+    step = np.asarray(bars > t0 + pd.Timedelta(hours=2), dtype=np.float64)
+    log_p = np.log(30.0) + 0.004 * (-1.0) ** k + 0.0001 * k - 0.03 * step   # zig-zag + trend + −3 % two hours after T0
+    prices = pd.DataFrame({ee.INSTRUMENT_TTF: np.exp(log_p), ee.INSTRUMENT_JKM: 32.0}, index=bars)
+    spec = ev.EventStudySpec(estimation_bars=60, min_estimation_bars=30, normal_model=model)
+    report = ev.EventStudyEvaluator(prices, n_trials=1, spec=spec).evaluate(_es_spread(t0, "pivot:x"))
+    window = report.by_trigger["MACRO_PIVOT"].events[0]
+
+    def asof(ts: pd.Timestamp) -> int:                                 # independent: boolean mask, not searchsorted
+        return int(np.flatnonzero(np.asarray(bars <= ts))[-1])
+
+    i_a, i_0, i_b = asof(t0 - pd.Timedelta(hours=24)), asof(t0), asof(t0 + pd.Timedelta(hours=72))
+    estimation = np.diff(log_p)[i_a - 60:i_a]                          # the 60 returns ending at bars ≤ T0 − 24 h
+    if model == ev.NORMAL_ZERO_MEAN:
+        mu, sigma, inflation = 0.0, math.sqrt(float(np.mean(estimation ** 2))), 0.0
+    else:
+        mu, sigma, inflation = float(estimation.mean()), float(estimation.std(ddof=1)), 1 / 60
+    n_post = i_b - i_0
+    assert (window.n_estimation, window.n_pre, window.n_post) == (60, i_0 - i_a, n_post)
+    assert window.mu_bar == pytest.approx(mu) and window.sigma_bar == pytest.approx(sigma)
+    assert window.car_pre == pytest.approx(log_p[i_0] - log_p[i_a] - mu * (i_0 - i_a))
+    assert window.car_post == pytest.approx(log_p[i_b] - log_p[i_0] - mu * n_post)
+    assert window.car_post == pytest.approx(-0.03, abs=0.01)
+    assert window.var_post == pytest.approx(sigma ** 2 * n_post * (1 + n_post * inflation))
+    assert len(window.car_path) == 97 and window.car_path[0] == 0.0
+    assert window.car_path[24] == pytest.approx(window.car_pre)
+    assert window.car_path[-1] - window.car_path[24] == pytest.approx(window.car_post)
+    assert window.expected_sign == -1 and window.scar_post == pytest.approx(window.car_post / math.sqrt(window.var_post))
+
+
+def test_event_study_skips_fail_closed_and_clusters_overlapping_windows() -> None:
+    market, _ = _es_market(0, 0.0)
+    first, last = market.prices.index[0], market.prices.index[-1]
+    spreads = [*_es_spread(first + pd.Timedelta(hours=3), "a"),         # T0 − 24 h before the first bar
+               *_es_spread(first + pd.Timedelta(days=3), "b"),          # < 50 clean estimation returns
+               *_es_spread(last - pd.Timedelta(hours=10), "c"),         # T0 + 72 h after the last bar
+               *_es_spread(first + pd.Timedelta(days=20), "d"),
+               *_es_spread(first + pd.Timedelta(days=21), "e"),         # window overlaps d → one observation
+               *_es_spread(first + pd.Timedelta(days=30), "f", gated=True)]
+    report = ev.EventStudyEvaluator(market.prices, n_trials=1).evaluate(spreads)
+    assert dict(report.skipped) == {"risk_gated": 0, "no_price_before_window": 1, "window_incomplete": 1,
+                                    "insufficient_estimation": 1}
+    study = report.by_trigger["MACRO_PIVOT"]
+    assert [w.ref for w in study.events] == ["d", "e", "f"] and study.clusters == 2 and study.gated_events == 1
+    assert study.post is not None and (study.post.n_events, study.post.n_observations) == (3, 2)
+    assert study.verdict == ev.VERDICT_INSUFFICIENT                               # 2 observations < 3
+    strict = ev.EventStudyEvaluator(market.prices, n_trials=1, spec=ev.EventStudySpec(
+        include_gated=False, cluster_overlapping=False)).evaluate(spreads)
+    assert strict.skipped["risk_gated"] == 1 and strict.by_trigger["MACRO_PIVOT"].clusters == 2
+    with pytest.raises(ev.EvaluatorInputError):
+        ev.EventStudyEvaluator(market.prices.drop(columns=[ee.INSTRUMENT_TTF]), n_trials=1)
+    with pytest.raises(ev.EvaluatorInputError):
+        ev.EventStudyEvaluator(market.prices, n_trials=0)
+
+
+def _car_test(**changes: Any) -> ev.CarTest:
+    base = ev.CarTest(window="post", n_events=8, n_observations=8, mean_car=-0.05, median_car=-0.05, sd_car=0.02,
+                      positive_share=0.0, t_stat=-7.0, p_value=0.0002, p_value_directional=0.0001, bmp_t=-6.0,
+                      bmp_p=0.0005, patell_z=-5.0, patell_p=1e-6, bootstrap_ci=(-0.07, -0.03), bootstrap_ci_95=(-0.065, -0.035), bootstrap_p=0.0001,
+                      sign_flip_p=0.0078, sign_flip_floor=0.0078)
+    return dataclasses.replace(base, **changes)
+
+
+@pytest.mark.parametrize(("changes", "sign", "verdict"), [
+    ({}, -1, ev.VERDICT_SIGNIFICANT),
+    ({}, 0, ev.VERDICT_SIGNIFICANT),
+    ({"sign_flip_p": 0.0625, "sign_flip_floor": 0.0625}, -1, ev.VERDICT_FRAGILE),
+    ({"bootstrap_ci": (-0.07, 0.001)}, -1, ev.VERDICT_FRAGILE),
+    ({"bmp_p": 0.02}, -1, ev.VERDICT_FRAGILE),
+    ({"p_value": 0.02}, -1, ev.VERDICT_NOT_SIGNIFICANT),
+    ({}, 1, ev.VERDICT_WRONG_SIGN),
+    ({"n_observations": 2}, -1, ev.VERDICT_INSUFFICIENT),
+])
+def test_event_study_verdict(changes: dict[str, Any], sign: int, verdict: str) -> None:
+    assert ev.event_study_verdict(_car_test(**changes), expected_sign=sign, alpha_adjusted=0.01,
+                                  min_events=3)[0] == verdict
+    assert ev.event_study_verdict(None, expected_sign=-1, alpha_adjusted=0.01, min_events=3) == (
+        ev.VERDICT_INSUFFICIENT, {})
+
+
+def test_event_study_finds_an_injected_drift_and_nothing_where_none_was_injected() -> None:
+    market, signals = _es_market(10, -0.12)
+    report = ev.EventStudyEvaluator(market.prices, n_trials=1).evaluate(signals)
+    study = report.by_trigger["MACRO_PIVOT"]
+    assert study.verdict == ev.VERDICT_SIGNIFICANT and all(study.checks.values())
+    assert study.clusters == 10 and study.expected_sign == -1
+    assert study.post is not None and study.pre is not None
+    assert study.post.mean_car < -0.05 and abs(study.pre.mean_car) < abs(study.post.mean_car)
+    placebo, _ = _es_market(10, 0.0)                                   # same shocks, no injected reaction
+    assert ev.EventStudyEvaluator(placebo.prices, n_trials=1).evaluate(signals).by_trigger[
+        "MACRO_PIVOT"].verdict == ev.VERDICT_NOT_SIGNIFICANT
+    _, buy = _es_market(10, -0.12, ttf_side="BUY")                     # hypothesis "TTF up" on a falling market
+    assert ev.EventStudyEvaluator(market.prices, n_trials=1).evaluate(buy).by_trigger[
+        "MACRO_PIVOT"].verdict == ev.VERDICT_WRONG_SIGN
+    # the same ten events judged at N = 9 trials (α* = 0.57 %): the exact sign-flip p = 6 / 1024 misses α*
+    deflated = ev.EventStudyEvaluator(market.prices, n_trials=9).evaluate(signals)
+    assert deflated.alpha_adjusted == pytest.approx(ev.sidak_alpha(0.05, 9))
+    assert deflated.by_trigger["MACRO_PIVOT"].verdict == ev.VERDICT_FRAGILE
+    json.dumps(deflated.summary(), default=str)
+
+
+def test_event_study_primary_test_is_calibrated_under_the_null() -> None:
+    start, end, pivots = _es_window(8)
+    signals = [leg for k, p in enumerate(pivots) for leg in _es_spread(p + pd.Timedelta(hours=9.3), f"pivot:{k}")]
+    spec = ev.EventStudySpec(bootstrap_resamples=200, sign_flip_resamples=200)
+    paths = 400
+    rejections = patell_rejections = 0
+    for k in range(paths):
+        market = ev.simulate_gas_market(start, end, pivots, spec=dataclasses.replace(
+            ev.MarketSimSpec(), seed=10_000 + k, pivot_drift_total=0.0))
+        post = ev.EventStudyEvaluator(market.prices, n_trials=1, spec=spec).evaluate(signals).by_trigger[
+            "MACRO_PIVOT"].post
+        assert post is not None and post.n_observations == 8
+        rejections += post.p_value <= 0.05
+        patell_rejections += post.patell_p <= 0.05
+    assert 0.025 <= rejections / paths <= 0.08 and 0.025 <= patell_rejections / paths <= 0.08
+
+
+def test_event_study_power_curve_grows_with_the_drift_on_the_dsr_paths() -> None:
+    start, end, pivots = _es_window(10)
+    _, signals = _es_market(10, 0.0)
+    points = ev.event_study_power_curve(signals, start, end, pivots, drifts=(0.0, -0.12), paths=12, n_trials=1,
+                                        trigger="MACRO_PIVOT", spec=ev.EventStudySpec(bootstrap_resamples=500))
+    assert [p.pivot_drift_total for p in points] == [0.0, -0.12]
+    assert all(p.paths == 12 and p.trigger == "MACRO_PIVOT" for p in points)
+    assert points[0].significant_rate <= 0.25 and points[1].significant_rate >= 0.75
+    assert points[0].patell_rate <= 0.25 and points[1].patell_rate >= points[1].primary_rate
+    assert points[1].median_mean_car < points[0].median_mean_car and points[1].median_p < points[0].median_p
+    with pytest.raises(ev.EvaluatorInputError):
+        ev.event_study_power_curve(signals, start, end, pivots, drifts=(0.0,), paths=0, n_trials=1,
+                                   trigger="MACRO_PIVOT")
+
+
+@pytest.mark.parametrize("changes", [{"pre_window_h": 0.0}, {"post_window_h": 72.5}, {"min_estimation_bars": 1},
+                                     {"normal_model": "market_model"},
+                                     {"estimation_bars": 40}, {"alpha": 0.5}, {"min_events": 1},
+                                     {"bootstrap_resamples": 50}, {"sign_flip_exact_max_n": 25}])
+def test_event_study_spec_rejects_invalid_settings(changes: dict[str, Any]) -> None:
+    with pytest.raises(ev.EvaluatorInputError):
+        dataclasses.replace(ev.EventStudySpec(), **changes)
+
+
+# =====================================================================================================================
+# Finding of the synthetic run (§4w): floating-storage re-arming vs. the 10-min memory bucket - fixed in v2.2 (§4x)
 # =====================================================================================================================
 _DEFECT_START = (20.0, -45.0)            # mid-Atlantic, ≈ 1 100 nm from the nearest port reference
 
@@ -615,14 +860,15 @@ def test_control_one_floating_event_per_run_at_ten_minute_cadence() -> None:
     assert len(result.events) == 1 and len(result.signals) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="§4w finding: with reports denser than the 10-min memory bucket a single "
-                   "≥ 11 kn report re-arms floating storage although thinning overwrites it; after the 48 h horizon "
-                   "the truncated onset yields a new event_ref, so the engine emits a second spread for the same run. "
-                   "macro-pivot-v1 is frozen - a fix is a new detector version.")
-def test_known_defect_minute_reports_rearm_floating_storage_through_an_overwritten_bucket() -> None:
+def test_fixed_minute_reports_no_longer_rearm_floating_storage_through_a_thinned_bucket() -> None:
+    # was a strict xfail on macro-pivot-v1 (2 events / 2 spreads): v2.2 commits only the bucket-opening report, the
+    # 11.2 kn report at hh:54 never reaches memory or state (Härtetests in tests/test_macro_pivot.py)
     records = _slow_run(1, flip_at_h=50.0 + 54 / 60)                    # 11.2 kn at hh:54, 9 kn at hh:55 (same bucket)
     result = _run_defect(records)
     assert len(result.events) == 1 and len(result.signals) == 1
+    statics = [r for r in records if isinstance(r, AisStatic)]
+    positions = [r for r in records if isinstance(r, AisPosition)]                     # 60-s grid aligned at T0
+    assert result.stats.thinned > 0 and result.events == _run_defect([*statics, *positions[::10]]).events
 
 
 # =====================================================================================================================
@@ -630,6 +876,7 @@ def test_known_defect_minute_reports_rearm_floating_storage_through_an_overwritt
 # =====================================================================================================================
 def test_tiny_pipeline_detects_every_anomaly_and_reuses_its_cache(tmp_path: Path,
                                                                   caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO, logger="macro_backtest")
     data = tmp_path / "pipe.jsonl.gz"
     kwargs: dict[str, Any] = {"data_path": data, "spec": TINY, "market_spec": ev.MarketSimSpec(),
                               "evaluator_spec": ev.EvaluatorSpec(), "n_trials": 9, "sti": 0.02, "workers": 1,
@@ -647,8 +894,16 @@ def test_tiny_pipeline_detects_every_anomaly_and_reuses_its_cache(tmp_path: Path
     assert pivot_trade.gross_return > placebo_trade.gross_return                  # the injected reaction is captured
     assert first.cost_stress[4.0].total_net_return < first.main.total_net_return
     assert len(first.power) == len(rb.POWER_DRIFTS) and all(p.paths == 2 for p in first.power)
+    study = first.event_study
+    assert study.n_trials == 9 and study.alpha_adjusted == pytest.approx(ev.sidak_alpha(0.05, 9))
+    assert set(study.by_trigger) == {"MACRO_PIVOT", "MACRO_FLOATING_STORAGE"}
+    assert all(len(s.events) == 1 and s.verdict == ev.VERDICT_INSUFFICIENT for s in study.by_trigger.values())
+    assert set(first.event_study_placebo.by_trigger) == set(study.by_trigger)
+    assert len(first.event_study_power) == len(rb.POWER_DRIFTS)
+    assert "Event-Study Significance Report" in caplog.text
     payload = rb.report_payload(first, market_spec=ev.MarketSimSpec(), n_trials=9, sti=0.02)
     json.dumps(payload, default=str)
+    assert set(payload["event_study"]) == {"main", "placebo", "power"}
     assert payload["detection"]["recall"] == {sg.KIND_PIVOT: 1.0, sg.KIND_SLOW_STEAMING: 1.0}
 
     second = rb.run_pipeline(**{**kwargs, "power_paths": 0})
@@ -667,6 +922,7 @@ def test_cli_runs_end_to_end_and_writes_a_synthetic_report(tmp_path: Path) -> No
     payload = json.loads(report.read_text(encoding="utf-8"))
     assert payload["note"].startswith("SYNTHETIC") and payload["n_trials"] == 9
     assert payload["detection"]["false_positives"] == [] and payload["backtest"]["trades"] == 2
+    assert payload["event_study"]["main"]["n_trials"] == 9 and payload["event_study"]["power"] == []
     assert rb.cache_path_for(data).exists()
     # 5 + 5 default anomalies cannot fit 6 carriers → fail-closed input error, no report
     assert rb.main(["--data", str(tmp_path / "bad.jsonl.gz"), "--vessels", "6", "--report",

@@ -1,6 +1,6 @@
 """Module 6 - mid-voyage destination pivot & floating storage detector for laden LNG carriers (global macro layer).
 
-Branch ``feature/macro-pivot-engine`` (DOCUMENTATION.md §4v). **Alert / paper mode - specification frozen before any
+Branch ``feature/macro-pivot-engine`` (DOCUMENTATION.md §4v, v2.2: §4x). **Alert / paper mode - specification frozen before any
 contact with prices or returns** (``SPEC``, SHA-256 pinned in ``FROZEN_SPEC_SHA256`` and ``tests/test_macro_pivot.py``).
 :class:`LngTrajectoryAnalyzer` consumes a causal AIS stream (``AisPosition`` / ``AisStatic`` of
 :mod:`src.data.ais_ship_tracker`, in order of receipt) and keeps a bounded rolling memory per MMSI. After every accepted
@@ -21,11 +21,12 @@ Destination pivot - Asia → NW Europe (:class:`PivotEvent`)
       most 4 of the 12 window hours (TARGET share ≤ 0.33) and is rejected by construction, whatever its angle;
     * one event per vessel per 72 h.
 Floating storage / slow steaming (:class:`SlowSteamingEvent`)
-    * the current run of reports with SOG < 11 kn (a report without SOG is skipped, one ≥ 11 kn ends the run) lasts
-      > 24 h with no gap > 6 h; every position of the run is ≥ 200 nm from every port reference
-      (:data:`~src.macro.trajectory_math.PORT_REFERENCES`) and inside the scope; the TTF calendar spread as of t
-      (M+1 − M1, published ≤ t, ≤ 96 h old) is in contango (> 0 EUR/MWh). Unknown curve → no event (fail-closed);
-    * one event per run (re-armed by a report ≥ 11 kn).
+    * the current run of committed reports with SOG < 11 kn (a report without SOG is skipped, one ≥ 11 kn ends the
+      run, a gap > 6 h between two SOG reports restarts it) lasts > 24 h; every position of the run still in memory is
+      ≥ 200 nm from every port reference (:data:`~src.macro.trajectory_math.PORT_REFERENCES`) and inside the scope; the
+      TTF calendar spread as of t (M+1 − M1, published ≤ t, ≤ 96 h old) is in contango (> 0 EUR/MWh). Unknown curve →
+      no event (fail-closed);
+    * one event per episode (re-armed only by a committed report ≥ 11 kn - never by a gap, never by a thinned report).
 Vessel eligibility (both rules, fail-closed)
     * MMSI in the injected LNG fleet universe ``lng_fleet``: AIS ship type 80-89 is every tanker, and away from an LNG
       berth nothing in AIS separates an LNG carrier from an oil tanker;
@@ -42,8 +43,31 @@ A decision at t uses only reports received ≤ t (``received_at_utc`` is the ava
 record received after an explicit decision time is refused; a position older than the vessel's latest stored one is
 dropped (the history an earlier decision used is never rewritten); the calendar spread is read strictly as-of. Memory
 is bounded three ways: time (reports older than 48 h are trimmed, vessels silent for 48 h evicted), density (one stored
-position per vessel and 10-min bucket - the latest) and count (``deque`` maxlen per vessel, LRU eviction beyond 5 000
-vessels).
+position per vessel and 10-min bucket - the first, see below) and count (``deque`` maxlen per vessel, LRU eviction
+beyond 5 000 vessels).
+
+Time buckets and episode state (v2.2)
+-------------------------------------
+Positions are downsampled onto a fixed grid of ``memory_bucket_s`` = 600 s (:func:`bucket_index` = ⌊POSIX s / 600⌋).
+Per vessel only the **first** position received in a bucket is committed; every later position of the same bucket is
+thinned - counted, and nothing else: no memory slot, no run or re-arm state, no evaluation, no ``last_decision``.
+Decisions are therefore taken once per bucket, at the receipt of its committed report, and every rule sees one report
+per 10 min whatever the feed cadence: a 60-s live stream is processed exactly like the 10-min stream of its
+bucket-opening reports (:func:`thin_positions`), and a 10-min backtest stream on the grid *is* that stream. The first
+report keeps this causal - it is known when the bucket opens; a bucket mean or the last report is only known at its
+close (stamping it earlier would be look-ahead, stamping it later adds 10 min latency).
+
+The slow-steaming episode is a persistent per-vessel state machine driven by committed reports with SOG: a report
+≥ 11 kn closes the run and re-arms the rule; the first report < 11 kn after it opens a run whose onset is stored and
+never moved by the 48 h trim (``onset_truncated`` = its start was not observed: no fast report ≤ 6 h before it); a gap
+> 6 h between two SOG reports restarts the onset but does **not** re-arm - an unknown stretch cannot open a second
+episode. ``event_ref`` is keyed on that stable onset.
+
+v1 → v2.2 (§4w finding 1): v1 overwrote a bucket's slot with its latest report and re-armed floating storage on every
+report. With 60-s reports one report ≥ 11 kn re-armed the rule, the next report of the same bucket erased it from
+memory, and the unbroken slow run was signalled again; once the run's start had left the 48 h horizon each
+re-emission carried a new truncated onset → a new ``event_ref`` → a duplicate spread (54 h at 9 kn with one 11.6 kn
+report per hour: 30 events / 6 spreads in v1, 1 / 1 in v2.2 - ``tests/test_macro_pivot.py``).
 
 Deviations from the mission text (decided before any data contact, DOCUMENTATION.md §4v):
     1. memory horizon 48 h, not 24 h - the pivot rule needs a 48 h baseline, the slow-steaming rule > 24 h;
@@ -110,6 +134,7 @@ REGION_EAST_ASIA: Final[str] = "EAST_ASIA"
 REGION_NW_EUROPE: Final[str] = "NW_EUROPE"
 EVENT_PIVOT: Final[str] = "destination_pivot"
 EVENT_FLOATING: Final[str] = "floating_storage"
+BUCKET_SAMPLING_FIRST: Final[str] = "first_report_per_bucket"
 
 
 class MacroInputError(ValueError):
@@ -127,11 +152,12 @@ class MacroSpecError(RuntimeError):
 class MacroPivotSpec:
     """Every threshold, window and geometry constant of the detector - hashed and pinned before any return contact."""
 
-    version: str = "macro-pivot-v1-2026-10-03"
+    version: str = "macro-pivot-v2.2-2026-10-03"
     mode: str = "alert_paper_only"
     # rolling memory
     memory_horizon_s: float = 172_800.0
     memory_bucket_s: float = 600.0
+    memory_bucket_sampling: str = BUCKET_SAMPLING_FIRST
     memory_max_points_per_vessel: int = 320
     memory_max_vessels: int = 5_000
     static_max_age_s: float = 172_800.0
@@ -188,6 +214,9 @@ class MacroPivotSpec:
             raise ValueError("Zeit-, Geschwindigkeits- und Distanzkonstanten müssen endlich und > 0 sein.")
         if self.memory_max_points_per_vessel < self.memory_horizon_s / self.memory_bucket_s + 1:
             raise ValueError("memory_max_points_per_vessel muss den Horizont in Buckets abdecken.")
+        if self.memory_bucket_sampling != BUCKET_SAMPLING_FIRST:
+            raise ValueError(f"memory_bucket_sampling {self.memory_bucket_sampling!r}: nur {BUCKET_SAMPLING_FIRST!r} "
+                             "ist kausal und kadenzunabhängig.")
         if self.memory_max_vessels < 1 or self.curve_memory < 1:
             raise ValueError("memory_max_vessels und curve_memory müssen ≥ 1 sein.")
         if not self.pivot_window_s + self.baseline_min_span_s <= self.memory_horizon_s:
@@ -263,7 +292,7 @@ class MacroPivotSpec:
 
 
 SPEC: Final[MacroPivotSpec] = MacroPivotSpec()
-FROZEN_SPEC_SHA256: Final[str] = "5bdb0b17a9c468c5d68946a7a9b2d6c4881ee0004f2cdcba37adf80232157051"
+FROZEN_SPEC_SHA256: Final[str] = "0b2446b45e60f68e192235eacb8c7ba590a12aca76f0cbde355cd07bd1f3e54c"
 
 
 def verify_spec(spec: MacroPivotSpec = SPEC) -> list[str]:
@@ -435,8 +464,8 @@ MacroEvent = PivotEvent | SlowSteamingEvent
 class AnalyzerStats:
     """Counters of the 24/7 loop (monitoring)."""
 
-    accepted: int = 0
-    thinned: int = 0
+    accepted: int = 0                # positions with coordinates, in order (thinned ones included)
+    thinned: int = 0                 # … of which not committed: their bucket was already opened (v2.2)
     statics: int = 0
     out_of_order: int = 0
     future: int = 0
@@ -447,6 +476,7 @@ class AnalyzerStats:
     evicted_capacity: int = 0
     pivots: int = 0
     floating: int = 0
+    slow_run_restarts: int = 0       # slow runs restarted by a gap > max_report_gap_s between SOG reports (v2.2)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -483,6 +513,48 @@ def _coverage_problem(times: FloatArray, *, label: str, min_points: int, min_spa
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+# Time buckets (v2.2)
+# ---------------------------------------------------------------------------------------------------------------------
+def bucket_index(seconds: float, bucket_s: float) -> int:
+    """Index of the memory bucket of a POSIX time: ⌊seconds / bucket_s⌋ (the fixed grid of the rolling memory)."""
+    return math.floor(seconds / bucket_s)
+
+
+def thin_positions(records: Iterable[AisRecord], *, bucket_s: float = SPEC.memory_bucket_s) -> list[AisRecord]:
+    """The stream the analyzer commits: per MMSI only the first position received in each time bucket.
+
+    Statics and positions without coordinates pass unchanged (the analyzer ignores the latter before bucketing); a
+    position received before the vessel's latest kept one is dropped, as the analyzer drops it. ``records`` must be in
+    replay order (receipt, as ``ingest_many`` / ``macro_engine.simulate`` sort it). The analyzer decides identically
+    on the input and on the result - the 10-min backtest view of a 60-s live stream - except after an LRU capacity
+    eviction (> ``memory_max_vessels`` vessels) inside a bucket the evicted vessel had already opened.
+
+    Raises:
+        MacroInputError: a record that is not an AIS record, or ``bucket_s`` not finite and > 0.
+    """
+    if not (math.isfinite(bucket_s) and bucket_s > 0):
+        raise MacroInputError(f"bucket_s {bucket_s} muss endlich und > 0 sein.")
+    latest: dict[int, float] = {}
+    kept: list[AisRecord] = []
+    for record in records:
+        if isinstance(record, AisStatic):
+            kept.append(record)
+            continue
+        if not isinstance(record, AisPosition):
+            raise MacroInputError(f"AIS-Record erwartet, nicht {type(record).__name__}.")
+        if not record.has_position or record.latitude is None or record.longitude is None:
+            kept.append(record)
+            continue
+        t = record.received_at_utc.timestamp()
+        previous = latest.get(record.mmsi)
+        if previous is not None and (t < previous or bucket_index(t, bucket_s) == bucket_index(previous, bucket_s)):
+            continue
+        latest[record.mmsi] = t
+        kept.append(record)
+    return kept
+
+
+# ---------------------------------------------------------------------------------------------------------------------
 # Rolling memory
 # ---------------------------------------------------------------------------------------------------------------------
 @dataclass(slots=True)
@@ -501,7 +573,11 @@ class _Track:
     last_seen: float
     static: AisStatic | None = None
     last_pivot_t: float | None = None
-    floating_signalled: bool = False
+    # slow-steaming episode (v2.2) - advanced by committed reports with SOG only, never by the 48 h trim
+    last_sog_t: float | None = None          # receipt of the latest committed report with SOG
+    slow_onset_t: float | None = None        # onset of the current slow run; None = no run
+    slow_onset_observed: bool = False        # the run opened ≤ max_report_gap_s after a committed fast report
+    floating_signalled: bool = False         # the episode was signalled; re-armed only by a committed fast report
 
 
 @dataclass(frozen=True, slots=True)
@@ -598,7 +674,8 @@ class LngTrajectoryAnalyzer:
         Args:
             record: ``AisPosition`` or ``AisStatic``.
             now: decision time (default: the record's receipt). A record received after ``now`` is refused (counted
-                as ``future``) - strict causality.
+                as ``future``) - strict causality. A position in a bucket its vessel already opened is thinned and
+                returns ``[]`` without touching memory, state or ``last_decision`` (module docstring, v2.2).
 
         Raises:
             MacroInputError: not an AIS record, or ``now`` naive / unparsable.
@@ -689,28 +766,48 @@ class LngTrajectoryAnalyzer:
         if not record.has_position or record.latitude is None or record.longitude is None:
             self.stats.no_position += 1
             return []
-        track = self._touch(record.mmsi, d)
         t = record.received_at_utc.timestamp()
-        if track.fixes and t < track.fixes[-1].t:
-            self.stats.out_of_order += 1
-            self._skip(record.mmsi, "Position älter als die letzte gespeicherte (Historie wird nicht umgeschrieben)")
-            return []
+        known = self._tracks.get(record.mmsi)
+        if known is not None and known.fixes:
+            latest = known.fixes[-1].t
+            if t < latest:
+                self.stats.out_of_order += 1
+                self._skip(record.mmsi, "Position älter als die letzte gespeicherte (Historie wird nicht umgeschrieben)")
+                return []
+            if bucket_index(t, self.spec.memory_bucket_s) == bucket_index(latest, self.spec.memory_bucket_s):
+                self.stats.accepted += 1
+                self.stats.thinned += 1          # bucket already committed: no memory, no state, no decision (v2.2)
+                return []
+        track = self._touch(record.mmsi, d)
         fix = _Fix(t, record.latitude, record.longitude, record.speed_over_ground, record.course_over_ground)
-        bucket = self.spec.memory_bucket_s
-        if track.fixes and math.floor(t / bucket) == math.floor(track.fixes[-1].t / bucket):
-            track.fixes[-1] = fix
-            self.stats.thinned += 1
-        else:
-            track.fixes.append(fix)
+        track.fixes.append(fix)
         self.stats.accepted += 1
         horizon = d - self.spec.memory_horizon_s
         while track.fixes and track.fixes[0].t < horizon:
             track.fixes.popleft()
-        if fix.sog is not None and fix.sog >= self.spec.slow_sog_threshold_kn:
-            track.floating_signalled = False                               # run ended → re-armed
+        self._update_run(track, fix)
         if not track.fixes:
             return []
         return self._evaluate(track, decision, d)
+
+    def _update_run(self, track: _Track, fix: _Fix) -> None:
+        """Slow-steaming episode state (module docstring) - advanced by committed reports with SOG only."""
+        if fix.sog is None:
+            return
+        spec = self.spec
+        gap = math.inf if track.last_sog_t is None else fix.t - track.last_sog_t
+        if fix.sog >= spec.slow_sog_threshold_kn:
+            track.slow_onset_t = None
+            track.slow_onset_observed = False
+            track.floating_signalled = False                    # the run ended on a stored report → re-armed
+        elif track.slow_onset_t is None:
+            track.slow_onset_t = fix.t                          # a run opens
+            track.slow_onset_observed = gap <= spec.max_report_gap_s
+        elif gap > spec.max_report_gap_s:
+            track.slow_onset_t = fix.t                          # unknown stretch → restart the onset, never re-arm
+            track.slow_onset_observed = False
+            self.stats.slow_run_restarts += 1
+        track.last_sog_t = fix.t
 
     # -- evaluation --------------------------------------------------------------------------------------------------
     def _profile(self, track: _Track, d: float) -> VesselProfile | str:
@@ -841,17 +938,17 @@ class LngTrajectoryAnalyzer:
         known = np.flatnonzero(np.isfinite(a.sog))
         if known.size == 0:
             return "Floating: keine SOG-Meldung"
-        sog = a.sog[known]
         threshold = spec.slow_sog_threshold_kn
-        if sog[-1] >= threshold:
-            return f"Floating: SOG {sog[-1]:.1f} kn ≥ {threshold:.0f} kn"
-        fast = np.flatnonzero(sog >= threshold)
-        run = known[0 if fast.size == 0 else int(fast[-1]) + 1:]
-        onset = float(a.t[run[0]])
+        onset = track.slow_onset_t
+        if onset is None:                                       # the latest SOG report in memory is fast
+            return f"Floating: SOG {float(a.sog[known[-1]]):.1f} kn ≥ {threshold:.0f} kn"
         duration_s = d - onset
         if not duration_s > spec.slow_min_duration_s:
             return (f"Floating: SOG < {threshold:.0f} kn seit {duration_s / 3600:.1f} h ≤ "
                     f"{spec.slow_min_duration_s / 3600:.0f} h")
+        run = known[a.t[known] >= onset]                        # the run's SOG reports still in memory
+        if run.size == 0:
+            return "Floating: Lauf nicht mehr im Gedächtnis (fail-closed)"
         times = np.append(a.t[run], d)
         largest = float(np.max(np.diff(times)))
         if largest > spec.max_report_gap_s:
@@ -875,7 +972,8 @@ class LngTrajectoryAnalyzer:
         run_sog = a.sog[run]
         event = SlowSteamingEvent(
             mmsi=track.mmsi, detected_at_utc=decision, vessel=profile, onset_utc=_from_epoch(onset),
-            onset_truncated=fast.size == 0, latitude=float(a.lat[run[-1]]), longitude=float(a.lon[run[-1]]),
+            onset_truncated=not track.slow_onset_observed, latitude=float(a.lat[run[-1]]),
+            longitude=float(a.lon[run[-1]]),
             duration_h=round(duration_s / 3600.0, 6), mean_sog_kn=round(float(np.mean(run_sog)), 6),
             max_sog_kn=round(float(np.max(run_sog)), 6), reports=int(run.size),
             min_port_distance_nm=round(float(distances[closest]), 3),

@@ -33,7 +33,7 @@ arbitrage that floating storage performs tends to narrow it. Both directions are
 registered forward test (N ≥ 9) can falsify them.
 
 Logs to ``data/macro_signals_log.json`` (module-5 :class:`~src.signals.event_engine.SignalLog`, records stamped
-``macro-engine-v1-2026-10-03``) - never into ``data/signals_log.json`` (trial N = 8). ``data/dsr_trial_log.json`` is
+``macro-engine-v2.2-2026-10-03`` - v2.2 rebinds the unchanged mapping to detector v2.2, DOCUMENTATION.md §4x) - never into ``data/signals_log.json`` (trial N = 8). ``data/dsr_trial_log.json`` is
 not touched.
 
 Usage::
@@ -119,7 +119,7 @@ class MacroEngineError(RuntimeError):
 class MacroEngineSpec:
     """Leg mapping, reasoning, confidence and gate constants - hashed and pinned before any return contact."""
 
-    version: str = "macro-engine-v1-2026-10-03"
+    version: str = "macro-engine-v2.2-2026-10-03"
     mode: str = "alert_paper_only"
     pivot_legs: tuple[tuple[str, str], ...] = ((SELL, INSTRUMENT_TTF), (BUY, INSTRUMENT_JKM))
     floating_legs: tuple[tuple[str, str], ...] = ((SELL, INSTRUMENT_TTF), (BUY, INSTRUMENT_TTF_NEXT_MONTH))
@@ -135,7 +135,7 @@ class MacroEngineSpec:
     sti_unknown_gates: bool = True
     kill_switch_gates: bool = True
     seen_capacity: int = 10_000
-    detector_spec_sha256: str = "5bdb0b17a9c468c5d68946a7a9b2d6c4881ee0004f2cdcba37adf80232157051"
+    detector_spec_sha256: str = "0b2446b45e60f68e192235eacb8c7ba590a12aca76f0cbde355cd07bd1f3e54c"
 
     def __post_init__(self) -> None:
         for name, legs in (("pivot_legs", self.pivot_legs), ("floating_legs", self.floating_legs)):
@@ -179,7 +179,7 @@ class MacroEngineSpec:
 
 
 MACRO_SPEC: Final[MacroEngineSpec] = MacroEngineSpec()
-FROZEN_SPEC_SHA256: Final[str] = "726d36a8f9b98ff2738a8a344d38f2f1e6769fc1eddc12e5719d6ddc5db6b5d7"
+FROZEN_SPEC_SHA256: Final[str] = "c59f94761acc0b4a35185c26db7429a47cceb64f6620f75f1d1897ba4e81168f"
 
 
 def verify_spec(spec: MacroEngineSpec = MACRO_SPEC) -> list[str]:

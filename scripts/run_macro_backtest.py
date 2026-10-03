@@ -1,6 +1,6 @@
 """Module 6 - synthetic end-to-end backtest of the macro pivot engine: S-AIS generator → causal replay → DSR evaluator.
 
-Branch ``feature/macro-pivot-engine`` (DOCUMENTATION.md §4w). **Synthetic data, not a registered trial** - nothing is
+Branch ``feature/macro-pivot-engine`` (DOCUMENTATION.md §4w; detector v2.2 and event study §4x). **Synthetic data, not a registered trial** - nothing is
 written to ``data/dsr_trial_log.json``, ``data/signals_log.json`` or ``data/macro_signals_log.json``; N for the DSR is
 an argument (default 9 = the hurdle the registered module-6 forward test will face).
 
@@ -12,13 +12,19 @@ Steps
        workers, identical to a single replay; cached by data / spec / curve hash);
     4. detection report: recall, latency and false positives against the injected anomalies;
     5. ``BacktestEvaluator``: Sharpe, max drawdown, hit rate, DSR - overall and per trigger; placebo (no injected
-       reaction), cost stress (×2, ×4) and a power curve over resampled price paths.
+       reaction), cost stress (×2, ×4) and a power curve over resampled price paths;
+    6. ``EventStudyEvaluator``: CAR of TTF_PROMPT from T0 − 24 h to T0 + 72 h around every signal, per trigger,
+       H0: CAR after T0 = 0 - Student t (primary), BMP, bootstrap interval and sign-flip test at the Šidák level for N
+       trials; placebo and an event-study power curve on the same price paths as the DSR power curve. The run closes
+       with the **Event-Study Significance Report** - the significance test of record for rare shock events.
 
 What the numbers mean: the pivot P&L is injected by construction (the TTF curve is forced down after every pivot), so a
 high Sharpe here only shows that the plumbing transports an edge that exists; the informative outputs are the detection
 latency (how much of a 72 h reaction the signal still catches), the placebo (the evaluator must find nothing where
 nothing was injected), the floating-storage leg (no injected reaction → negative control) and the power curve (how
-large a real effect must be for ~5 events in 6 months to pass DSR at N trials).
+large a real effect must be for ~5 events in 6 months to pass DSR at N trials). The event study asks the same question
+on the event windows only (no flat days, no dilution by the other trigger); its sign-flip floor 2 / 2^N shows how many
+events a distribution-free test needs before it can reject at all.
 
 Usage::
 
@@ -48,13 +54,25 @@ import numpy as np
 import pandas as pd
 
 from src.analytics.dsr_evaluator import (
+    VERDICT_FRAGILE,
+    VERDICT_INSUFFICIENT,
+    VERDICT_NOT_SIGNIFICANT,
+    VERDICT_SIGNIFICANT,
+    VERDICT_WRONG_SIGN,
     BacktestEvaluator,
     BacktestReport,
+    CarTest,
     EvaluatorInputError,
     EvaluatorSpec,
+    EventStudyEvaluator,
+    EventStudyPowerPoint,
+    EventStudyReport,
+    EventStudySpec,
     MarketSimSpec,
     PowerPoint,
     SyntheticMarket,
+    TriggerEventStudy,
+    event_study_power_curve,
     power_curve,
     simulate_gas_market,
 )
@@ -83,7 +101,7 @@ from src.data.synthetic_ais_generator import (
 )
 from src.macro.pivot_detector import SPEC as DETECTOR_SPEC
 from src.macro.pivot_detector import MacroInputError, MacroSpecError
-from src.signals.event_engine import SignalInputError, SignalLogError, TradeSignal
+from src.signals.event_engine import TRIGGER_MACRO_PIVOT, SignalInputError, SignalLogError, TradeSignal
 from src.signals.macro_engine import MACRO_SPEC, MacroEngineError, verify_spec
 
 logger = logging.getLogger("macro_backtest")
@@ -96,6 +114,9 @@ POWER_DRIFTS: Final[tuple[float, ...]] = (0.0, -0.02, -0.04, -0.08, -0.12)
 COST_MULTIPLIERS: Final[tuple[float, ...]] = (1.0, 2.0, 4.0)
 MARKET_PAD_BEFORE: Final[pd.Timedelta] = pd.Timedelta(days=7)
 MARKET_PAD_AFTER: Final[pd.Timedelta] = pd.Timedelta(days=14)
+EVENT_PATH_HOURS: Final[tuple[float, ...]] = (-24.0, -12.0, 0.0, 12.0, 24.0, 48.0, 72.0)
+VERDICT_ICONS: Final[dict[str, str]] = {VERDICT_SIGNIFICANT: "✅", VERDICT_FRAGILE: "⚠️", VERDICT_WRONG_SIGN: "❌",
+                                        VERDICT_NOT_SIGNIFICANT: "❌", VERDICT_INSUFFICIENT: "⏸️"}
 EXIT_OK: Final[int] = 0
 EXIT_INPUT: Final[int] = 2
 EXIT_SPEC: Final[int] = 5
@@ -286,6 +307,69 @@ def log_power(points: Sequence[PowerPoint], n_trials: int) -> None:
                     _fmt(p.median_sharpe), p.paths)
 
 
+def _pct(value: float | None, spec: str = "+.2f") -> str:
+    return _fmt(None if value is None else 100.0 * value, spec)
+
+
+def _car_line(test: CarTest) -> str:
+    return (f"CAR̄ {_pct(test.mean_car)} % (Median {_pct(test.median_car)} %, sd {_pct(test.sd_car, '.2f')} %, "
+            f"{100 * test.positive_share:.0f} % > 0) | t {_fmt(test.t_stat)} p {_pct(test.p_value, '.3f')} % | "
+            f"BMP t {_fmt(test.bmp_t)} p {_pct(test.bmp_p, '.3f')} % | Patell z {_fmt(test.patell_z)} p "
+            f"{_pct(test.patell_p, '.3f')} % | Bootstrap-KI(1 − α*) "
+            f"[{_pct(test.bootstrap_ci[0])}, {_pct(test.bootstrap_ci[1])}] % | Sign-Flip p "
+            f"{_pct(test.sign_flip_p, '.3f')} % (Untergrenze {_pct(test.sign_flip_floor, '.3f')} %)")
+
+
+def _verdict_line(study: TriggerEventStudy, alpha_adjusted: float) -> str:
+    names = {"bmp": "BMP", "bootstrap_ci_excludes_zero": "Bootstrap-KI", "sign_flip": "Sign-Flip"}
+    checks = " ".join(f"{names[k]} {'✅' if ok else '❌'}" for k, ok in study.checks.items())
+    note = ""
+    if study.post is not None and study.post.sign_flip_floor > alpha_adjusted:
+        note = (f" - mit {study.post.n_observations} Beobachtungen kann der verteilungsfreie Test nie unter "
+                f"{_pct(study.post.sign_flip_floor, '.2f')} % fallen")
+    return f"{VERDICT_ICONS.get(study.verdict, '')} {study.verdict}" + (f" (Robustheit: {checks}{note})" if checks else "")
+
+
+def log_event_study(report: EventStudyReport, placebo: EventStudyReport, power: Sequence[EventStudyPowerPoint],
+                    dsr_power: Sequence[PowerPoint]) -> None:
+    """The closing Event-Study Significance Report."""
+    spec = report.spec
+    logger.info("══ Event-Study Significance Report (%s) %s", spec.version, "═" * 40)
+    logger.info("  T0 = Signalzeit | Fenster T−%.0f h … T+%.0f h | CAR = Σ abnormale Log-Renditen %s "
+                "(Normalrendite-Modell %s, σ aus %d Schätz-Renditen vor T−%.0f h, Ereignisfenster maskiert; überlappende "
+                "Fenster = 1 Beobachtung)", spec.pre_window_h, spec.post_window_h, spec.instrument, spec.normal_model,
+                spec.estimation_bars, spec.pre_window_h)
+    logger.info("  H0: E[CAR(T0, T+%.0f h]] = 0, zweiseitig | α = %.1f %% → Šidák über N = %d Trials: α* = %.3f %% | "
+                "Sign-Flip braucht ≥ %d Beobachtungen | übersprungen: %s", spec.post_window_h, 100 * spec.alpha,
+                report.n_trials, 100 * report.alpha_adjusted, report.min_events_distribution_free, dict(report.skipped))
+    if not report.by_trigger:
+        logger.info("  Keine auswertbaren Ereignisse.")
+    for trigger, study in report.by_trigger.items():
+        direction = {-1: "CAR < 0 (SELL-Leg)", 1: "CAR > 0 (BUY-Leg)"}.get(study.expected_sign, "ohne Richtung")
+        logger.info("  ── %s - Hypothese %s: %d Ereignisse, %d Cluster (gated %d)", trigger, direction,
+                    len(study.events), study.clusters, study.gated_events)
+        hours = list(study.event_hours)
+        logger.info("     Ø CAR-Pfad: %s", " | ".join(f"{h:+.0f} h {_pct(study.mean_car_path[hours.index(h)])} %"
+                                                     for h in EVENT_PATH_HOURS if h in hours))
+        for label, test in (("nach T0", study.post), ("vor T0", study.pre)):
+            logger.info("     %-7s %s", label, "< 2 Beobachtungen" if test is None else _car_line(test))
+        logger.info("     Urteil: %s", _verdict_line(study, report.alpha_adjusted))
+    for trigger, study in placebo.by_trigger.items():
+        post = study.post
+        logger.info("  Placebo (keine erzwungene Reaktion) %s: CAR̄ %s %% | p %s %% → %s %s", trigger,
+                    _pct(None if post is None else post.mean_car), _pct(None if post is None else post.p_value, ".3f"),
+                    VERDICT_ICONS.get(study.verdict, ""), study.verdict)
+    if power:
+        logger.info("  Power %s (gleiche Preispfade wie die DSR-Power-Kurve, N = %d):", power[0].trigger, report.n_trials)
+        dsr = {p.pivot_drift_total: p.pass_rate for p in dsr_power}
+        for point in power:
+            logger.info("    Drift %+5.1f %% / 72 h → P(SIGNIFICANT) %5.1f %% | P(t-Test bei α*) %5.1f %% | P(Patell bei "
+                        "α*) %5.1f %% | Median p %s %% | Median CAR̄ %s %% | zum Vergleich P(DSR ≥ 95 %%) %s %%  (%d Pfade)",
+                        100 * point.pivot_drift_total, 100 * point.significant_rate, 100 * point.primary_rate,
+                        100 * point.patell_rate, _pct(point.median_p, ".2f"), _pct(point.median_mean_car),
+                        _pct(dsr.get(point.pivot_drift_total), ".1f"), point.paths)
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # Pipeline
 # ---------------------------------------------------------------------------------------------------------------------
@@ -298,12 +382,16 @@ class PipelineResult:
     placebo: BacktestReport
     cost_stress: dict[float, BacktestReport]
     power: tuple[PowerPoint, ...]
+    event_study: EventStudyReport
+    event_study_placebo: EventStudyReport
+    event_study_power: tuple[EventStudyPowerPoint, ...]
 
 
 def run_pipeline(*, data_path: Path, spec: SyntheticAisSpec, market_spec: MarketSimSpec,
                  evaluator_spec: EvaluatorSpec, n_trials: int, sti: float | None, workers: int,
-                 power_paths: int, regenerate: bool = False, use_cache: bool = True) -> PipelineResult:
-    """Steps 1-5 of the module docstring (logs every stage)."""
+                 power_paths: int, regenerate: bool = False, use_cache: bool = True,
+                 event_study_spec: EventStudySpec = EventStudySpec()) -> PipelineResult:
+    """Steps 1-6 of the module docstring (logs every stage; the Event-Study Significance Report comes last)."""
     began = time.perf_counter()
     manifest = ensure_dataset(data_path, spec, regenerate=regenerate)
     market = build_market(manifest, market_spec)
@@ -337,9 +425,23 @@ def run_pipeline(*, data_path: Path, spec: SyntheticAisSpec, market_spec: Market
                             market.pivot_times, drifts=POWER_DRIFTS, paths=power_paths, n_trials=n_trials,
                             market=market_spec, spec=evaluator_spec)
         log_power(power, n_trials)
+
+    def study(prices: pd.DataFrame) -> EventStudyReport:
+        return EventStudyEvaluator(prices, n_trials=n_trials, spec=event_study_spec).evaluate(replay.legs)
+
+    event_study = study(market.prices)
+    event_placebo = study(placebo_market.prices)
+    event_power: tuple[EventStudyPowerPoint, ...] = ()
+    if power_paths > 0:
+        event_power = event_study_power_curve(
+            replay.legs, manifest.spec.start - MARKET_PAD_BEFORE, manifest.spec.end + MARKET_PAD_AFTER,
+            market.pivot_times, drifts=POWER_DRIFTS, paths=power_paths, n_trials=n_trials, trigger=TRIGGER_MACRO_PIVOT,
+            market=market_spec, spec=event_study_spec)
     logger.info("⏱️  Pipeline %.1f s (Replay %.1f s%s)", time.perf_counter() - began, replay.seconds,
                 ", aus Cache" if replay.cached else "")
-    return PipelineResult(manifest, replay, detection, main, placebo, stress, power)
+    log_event_study(event_study, event_placebo, event_power, power)
+    return PipelineResult(manifest, replay, detection, main, placebo, stress, power, event_study, event_placebo,
+                          event_power)
 
 
 def report_payload(result: PipelineResult, *, market_spec: MarketSimSpec, n_trials: int,
@@ -366,6 +468,8 @@ def report_payload(result: PipelineResult, *, market_spec: MarketSimSpec, n_tria
         "backtest": result.main.summary(), "placebo": result.placebo.summary(),
         "cost_stress": {f"x{m:g}": r.summary() for m, r in result.cost_stress.items()},
         "power": [asdict(p) for p in result.power],
+        "event_study": {"main": result.event_study.summary(), "placebo": result.event_study_placebo.summary(),
+                        "power": [asdict(p) for p in result.event_study_power]},
         "trades": [{"ref": t.ref, "trigger": t.trigger, "signal": t.signal_time.isoformat(),
                     "entry": t.entry_time.isoformat(), "exit": t.exit_time.isoformat(), "truncated": t.truncated,
                     "gross": t.gross_return, "cost": t.cost, "net": t.net_return} for t in result.main.trades],
@@ -393,6 +497,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--sti", type=float, default=DEFAULT_STI, help="constant STI fraction (gate input)")
     parser.add_argument("--workers", type=int, default=min(os.cpu_count() or 1, 8))
     parser.add_argument("--power-paths", type=int, default=200, help="price paths per drift (0 = skip)")
+    parser.add_argument("--alpha", type=float, default=EventStudySpec().alpha,
+                        help="family-wise level of the event study (Šidák-adjusted over --n-trials)")
     parser.add_argument("--report", type=Path, default=DEFAULT_REPORT_PATH)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -407,10 +513,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                                 routing=args.routing, n_pivots=args.pivots, n_slow_steaming=args.slow_steaming)
         market_spec = MarketSimSpec(seed=args.market_seed, pivot_drift_total=args.pivot_drift)
         evaluator_spec = EvaluatorSpec(holding_h=args.holding_h)
+        event_study_spec = EventStudySpec(alpha=args.alpha)
         result = run_pipeline(data_path=args.data, spec=spec, market_spec=market_spec, evaluator_spec=evaluator_spec,
                               n_trials=args.n_trials, sti=args.sti, workers=max(1, args.workers),
                               power_paths=args.power_paths, regenerate=args.regenerate,
-                              use_cache=not args.no_cache)
+                              use_cache=not args.no_cache, event_study_spec=event_study_spec)
         _write_json(args.report, report_payload(result, market_spec=market_spec, n_trials=args.n_trials,
                                                 sti=args.sti))
     except (SyntheticAisError, EvaluatorInputError, ReplayOrderError, ShardEquivalenceError, AisLogError,

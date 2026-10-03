@@ -3,6 +3,10 @@
 Offline. Synthetic AIS tracks only (dead reckoning along great circles, one report per 30 min, static reports every
 6 h). No price, no return, no network, no trial-log contact.
 
+v2.2 (§4x): the live recorder's 60-s cadence against the 10-min memory bucket - a Härtetest that provokes the v1
+floating-storage state leak (30 events / 6 spreads in v1, 1 / 1 now) and bit-identity of 60-s streams with their 10-min
+view (aligned subsample and ``thin_positions``, jitter, spikes, missing SOG / position).
+
 Mission acceptance tests (Teil 4):
     1. noise rejection - a laden carrier on the Cape route dodges a storm for 4 h (COG −40°, and the worst case: 4 h
        straight towards NW Europe) and returns → no signal;
@@ -45,8 +49,8 @@ NWE = tm.HUBS_BY_ID[tm.HUB_NW_EUROPE].position
 TOKYO = tm.HUBS_BY_ID[tm.HUB_EAST_ASIA].position
 STI_NORMAL = 0.02
 MODERN = {c.name: c for c in VESSEL_CLASSES}["modern"]
-FROZEN_DETECTOR_SHA256 = "5bdb0b17a9c468c5d68946a7a9b2d6c4881ee0004f2cdcba37adf80232157051"
-FROZEN_ENGINE_SHA256 = "726d36a8f9b98ff2738a8a344d38f2f1e6769fc1eddc12e5719d6ddc5db6b5d7"
+FROZEN_DETECTOR_SHA256 = "0b2446b45e60f68e192235eacb8c7ba590a12aca76f0cbde355cd07bd1f3e54c"
+FROZEN_ENGINE_SHA256 = "c59f94761acc0b4a35185c26db7429a47cceb64f6620f75f1d1897ba4e81168f"
 FROZEN_HUB_SHA256 = "fe57cbe24d972306f2eaa135d615252188e6c7ca75661e5d58d96a77b386998b"
 FROZEN_EVENT_ENGINE_SHA256 = "069e404485cf05cf165318441a73024d5afa27aad585525f71a1c4e87c62b84d"   # module 5, unchanged
 
@@ -488,7 +492,7 @@ def test_memory_per_vessel_is_bounded_by_time_and_bucket() -> None:
     horizon = pdx.SPEC.memory_horizon_s / pdx.SPEC.memory_bucket_s
     assert analyzer.track_length(MMSI) <= horizon + 1 <= pdx.SPEC.memory_max_points_per_vessel
     oldest = analyzer.oldest_point_utc(MMSI)
-    last = T0 + pd.Timedelta(hours=240) - pd.Timedelta(minutes=1)
+    last = T0 + pd.Timedelta(hours=240) - pd.Timedelta(minutes=10)    # the last committed (bucket-opening) report
     assert oldest is not None and last - oldest <= pd.Timedelta(hours=48)
     assert analyzer.stats.thinned > 10_000 and analyzer.memory_points() == analyzer.track_length(MMSI)
 
@@ -557,6 +561,174 @@ def test_decisions_are_bit_identical_when_later_data_are_scrambled(legs: list[Le
     truncated = run(legs, until=cutoff)
     assert [e for e in perturbed.events if e.detected_at_utc <= cutoff] == list(truncated.events) == [clean.events[0]]
     assert [s.to_record() for s in perturbed.signals[:1]] == [s.to_record() for s in truncated.signals]
+
+
+# =====================================================================================================================
+# v2.2 - 60-s live pings vs. the 10-min memory bucket (state leak of macro-pivot-v1, DOCUMENTATION.md §4w finding 1)
+# =====================================================================================================================
+REARM_LEGS = [Leg(24, 17, toward(CAPE)), Leg(30, 9, toward(CAPE)), Leg(2, 15, toward(CAPE)), Leg(30, 8, toward(CAPE))]
+LONG_FLOATING_LEGS = [Leg(24, 17, toward(CAPE)), Leg(54, 9, toward(CAPE))]        # the run outlives the 48 h horizon
+
+
+def minute_stream(legs: Sequence[Leg]) -> list[AisPosition]:
+    """The live recorder's cadence (§4q): one report per 60 s, aligned to the 10-min grid at T0."""
+    return voyage(legs, step_min=1)
+
+
+def with_spikes(positions: Sequence[AisPosition], *, after_h: float, minute: int,
+                sog: float = 11.6) -> list[AisPosition]:
+    """One report ≥ 11 kn per hour at ``minute`` past the hour once ``after_h`` is reached (the rest unchanged)."""
+    out: list[AisPosition] = []
+    for position in positions:
+        if hours_after_t0(position.received_at_utc) >= after_h and position.received_at_utc.minute == minute:
+            position = dataclasses.replace(position, speed_over_ground=sog)
+        out.append(position)
+    return out
+
+
+def simulate_positions(positions: Sequence[AisRecord], *,
+                       quotes: Sequence[pdx.CalendarSpreadQuote] | None = None) -> me.SimulationResult:
+    return me.simulate([*statics(), *positions], lng_fleet={MMSI}, curve_quotes=contango() if quotes is None else quotes,
+                       current_sti=STI_NORMAL)
+
+
+def signal_records(result: me.SimulationResult) -> list[dict[str, Any]]:
+    return [s.to_record() for s in result.signals]
+
+
+def test_haertetest_60s_pings_with_fast_spikes_inside_a_bucket_signal_floating_storage_exactly_once() -> None:
+    """The v1 state leak, provoked hard: 54 h at 9 kn reported every 60 s, and once per hour a single 11.6 kn report at
+    hh:04 (inside the bucket opened at hh:00), followed by 9 kn at hh:05.
+
+    macro-pivot-v1 re-armed floating storage on every spike, the next report of the same bucket overwrote the spike in
+    memory, the unbroken slow run was signalled again at every following report, and once the run's start had left the
+    48 h horizon (> 72 h) each re-emission carried a new truncated onset → a new ``event_ref`` → a new spread every hour.
+    v2.2 commits only the bucket-opening report, so the spikes never reach memory or state: one event, one spread,
+    onset 24 h - bit-identical to the 10-min backtest view of the same stream.
+    """
+    minutes = with_spikes(minute_stream(LONG_FLOATING_LEGS), after_h=25.0, minute=4)
+    spikes = [p for p in minutes if hours_after_t0(p.received_at_utc) > 24.0
+              and (p.speed_over_ground or 0.0) >= pdx.SPEC.slow_sog_threshold_kn]
+    assert len(spikes) >= 50 and all(p.received_at_utc.minute == 4 for p in spikes)
+    live = simulate_positions(minutes)
+    assert len(live.events) == 1 and len(live.signals) == 1 and live.stats.floating == 1
+    event = live.events[0]
+    assert isinstance(event, pdx.SlowSteamingEvent)
+    assert hours_after_t0(event.onset_utc) == pytest.approx(24.0) and not event.onset_truncated
+    assert event.duration_h == pytest.approx(24.0 + 10 / 60, abs=1e-5)       # first bucket-opening report after > 24 h
+    assert live.stats.accepted == len(minutes) and live.stats.thinned == len(minutes) - len(minutes[::10])
+    backtest = simulate_positions(minutes[::10])                               # the 10-min recorder view, no spikes
+    assert backtest.stats.thinned == 0
+    assert live.events == backtest.events and signal_records(live) == signal_records(backtest)
+
+
+@pytest.mark.parametrize(("legs", "kinds"), [
+    (PIVOT_LEGS, [pdx.PivotEvent]),
+    (FLOATING_LEGS, [pdx.SlowSteamingEvent]),
+    (STORM_LEGS, []),
+    (REARM_LEGS, [pdx.SlowSteamingEvent, pdx.SlowSteamingEvent]),
+], ids=["pivot", "floating", "storm_noise", "floating_rearmed"])
+def test_60s_live_stream_decides_bit_identically_to_its_10min_backtest_view(legs: list[Leg],
+                                                                            kinds: list[type]) -> None:
+    minutes = minute_stream(legs)
+    quotes = contango(days=8)
+    live = simulate_positions(minutes, quotes=quotes)
+    backtest = simulate_positions(minutes[::10], quotes=quotes)
+    assert [type(e) for e in live.events] == kinds
+    assert live.events == backtest.events and signal_records(live) == signal_records(backtest)
+    assert live.stats.thinned == len(minutes) - len(minutes[::10]) and backtest.stats.thinned == 0
+    assert all(e.detected_at_utc.minute % 10 == 0 and e.detected_at_utc.second == 0 for e in live.events)
+
+
+def test_jittered_live_pings_with_random_spikes_equal_the_thinned_stream() -> None:
+    """Receipt jitter inside each minute, SOG noise, random spikes inside buckets, one spike on a bucket-opening report
+    (a stored fast report: it legitimately re-arms), reports without SOG and without a position: the analyzer's
+    decisions equal those on ``thin_positions(stream)`` - the 10-min view of the same stream."""
+    rng = np.random.default_rng(2_210)
+    stream: list[AisRecord] = []
+    for k, position in enumerate(minute_stream(REARM_LEGS)):
+        at = position.received_at_utc + pd.Timedelta(milliseconds=int(rng.integers(0, 59_000)))
+        sog = position.speed_over_ground
+        draw = rng.random()
+        if k == 81 * 60:
+            sog = 12.5                                                          # bucket opener at 81 h: committed
+        elif draw < 0.04 and k % 10:
+            sog = float(rng.uniform(11.0, 14.0))                                # spike inside a bucket: thinned
+        elif draw < 0.06:
+            sog = None                                                          # SOG not available (102.3)
+        elif sog is not None:
+            sog = max(0.0, sog + float(rng.normal(0.0, 0.3)))
+        blind = rng.random() < 0.01                                             # no position (91° / 181°)
+        stream.append(dataclasses.replace(position, received_at_utc=at, speed_over_ground=sog,
+                                          latitude=None if blind else position.latitude,
+                                          longitude=None if blind else position.longitude))
+    quotes = contango(days=8)
+    thinned = pdx.thin_positions(stream)
+    assert len(stream) // 12 < len(thinned) < len(stream) // 8
+    live = simulate_positions(stream, quotes=quotes)
+    backtest = simulate_positions(thinned, quotes=quotes)
+    assert [type(e) for e in live.events] == [pdx.SlowSteamingEvent, pdx.SlowSteamingEvent]
+    assert live.events == backtest.events and signal_records(live) == signal_records(backtest)
+    assert live.stats.thinned == len(stream) - len(thinned) and backtest.stats.thinned == 0
+
+
+def test_reports_inside_an_open_bucket_touch_no_memory_no_state_and_no_decision() -> None:
+    noise = [AisPosition(MMSI, 1, T0 + pd.Timedelta(hours=h, seconds=55 * k), None, 1.0 + k, -30.0, 21.0, 45.0, None, 0,
+                         "TEST LNG", "noise") for h in range(25, 59) for k in range(1, 10)]   # 9 per bucket, 21 kn
+    clean = run(FLOATING_LEGS)
+    noisy = run(FLOATING_LEGS, extra=noise)
+    assert noisy.events == clean.events and signal_records(noisy) == signal_records(clean)
+    assert noisy.stats.thinned == len(noise) and clean.stats.thinned == 0
+    analyzer = pdx.LngTrajectoryAnalyzer(lng_fleet={MMSI})
+    cut = T0 + pd.Timedelta(hours=40)
+    for record in sorted_stream([*statics(), *voyage(FLOATING_LEGS)]):
+        if record.received_at_utc <= cut:
+            analyzer.ingest(record)
+    length, decision, oldest = analyzer.track_length(MMSI), analyzer.last_decision, analyzer.oldest_point_utc(MMSI)
+    for position in (p for p in noise if 40 <= hours_after_t0(p.received_at_utc) < 41):
+        assert analyzer.ingest(position) == []
+        assert (analyzer.track_length(MMSI), analyzer.last_decision, analyzer.oldest_point_utc(MMSI)) == (
+            length, decision, oldest)
+
+
+def test_floating_episode_keeps_its_onset_beyond_the_48h_horizon() -> None:
+    # backwardation until a contango quote at T0 + 75 h: the rule can only fire after the run's start (24 h) has left
+    # the 48 h memory - the episode keeps its onset (and event_ref), it is not "truncated"
+    quotes = [*(pdx.CalendarSpreadQuote(T0 + pd.Timedelta(hours=h), 31.0, 30.2, "test") for h in range(-6, 75, 24)),
+              pdx.CalendarSpreadQuote(T0 + pd.Timedelta(hours=75), 31.0, 32.4, "test")]
+    result = run(LONG_FLOATING_LEGS, quotes=quotes)
+    assert len(result.events) == 1 and len(result.signals) == 1
+    event = result.events[0]
+    assert isinstance(event, pdx.SlowSteamingEvent)
+    assert hours_after_t0(event.detected_at_utc) == pytest.approx(75.0)
+    assert hours_after_t0(event.onset_utc) == pytest.approx(24.0) and not event.onset_truncated
+    assert event.duration_h == pytest.approx(51.0) and event.event_ref == f"floating:{MMSI}@20260929T000000Z"
+
+
+def test_report_gap_restarts_the_slow_run_and_never_rearms_the_episode() -> None:
+    legs = [Leg(24, 17, toward(CAPE)), Leg(70, 9, toward(CAPE))]
+    # (a) a 7.5 h gap inside the run: observation restarts after it, the start is unobserved (onset_truncated)
+    records = [r for r in voyage(legs) if not 30 <= hours_after_t0(r.received_at_utc) < 37]
+    floating = [e for e in simulate_positions(records).events if isinstance(e, pdx.SlowSteamingEvent)]
+    assert len(floating) == 1 and floating[0].onset_truncated
+    assert hours_after_t0(floating[0].onset_utc) == pytest.approx(37.0)
+    assert hours_after_t0(floating[0].detected_at_utc) == pytest.approx(61.5)
+    # (b) a gap after the signal is unknown, never "fast": the episode is not re-armed
+    records = [r for r in voyage(legs) if not 50 <= hours_after_t0(r.received_at_utc) < 57]
+    floating = [e for e in simulate_positions(records).events if isinstance(e, pdx.SlowSteamingEvent)]
+    assert len(floating) == 1 and hours_after_t0(floating[0].onset_utc) == pytest.approx(24.0)
+
+
+def test_thin_positions_keeps_the_first_report_per_vessel_and_bucket() -> None:
+    a = [AisPosition(MMSI, 1, T0 + pd.Timedelta(seconds=s), None, 20.0, -45.0, 9.0, 130.0, None, 0, None, "t")
+         for s in (5, 65, 599, 600, 1_199, 1_200)]
+    b = [AisPosition(OTHER, 1, T0 + pd.Timedelta(seconds=s), None, 20.0, -45.0, 9.0, 130.0, None, 0, None, "t")
+         for s in (30, 90)]
+    blind = AisPosition(MMSI, 1, T0, None, None, None, 9.0, 130.0, None, 0, None, "t")       # no position, first
+    static = statics()[0]
+    kept = pdx.thin_positions(sorted_stream([blind, *a, *b, static]))
+    assert kept == [static, blind, a[0], b[0], a[3], a[5]]
+    assert pdx.bucket_index(599.999, 600.0) == 0 and pdx.bucket_index(600.0, 600.0) == 1
 
 
 # =====================================================================================================================
@@ -635,7 +807,7 @@ def test_publish_writes_legs_to_the_macro_log_only_and_round_trips(tmp_path: Pat
     assert me.publish_spreads(spreads, log=log, sink=sink) == 2
     assert len(sink.sent) == 4
     records = json.loads(log.path.read_text(encoding="utf-8"))["signals"]
-    assert {r["engine_spec"] for r in records} == {"macro-engine-v1-2026-10-03"}
+    assert {r["engine_spec"] for r in records} == {"macro-engine-v2.2-2026-10-03"}
     assert [s.to_record() for s in me.read_spreads(log)] == [s.to_record() for s in spreads]
     assert me.MACRO_SIGNALS_LOG_PATH.name == "macro_signals_log.json" != ee.SIGNALS_LOG_PATH.name
 
@@ -645,7 +817,7 @@ def test_module_5_records_keep_their_engine_version() -> None:
                             volume_mwh=1.0, confidence_score=0.5, trigger_source="AIS_DISCREPANCY", reasoning="x",
                             risk_gated=False, event_ref="a")
     assert signal.to_record()["engine_spec"] == ee.SPEC.version
-    assert signal.to_record("macro-engine-v1-2026-10-03")["engine_spec"] == "macro-engine-v1-2026-10-03"
+    assert signal.to_record("macro-engine-v2.2-2026-10-03")["engine_spec"] == "macro-engine-v2.2-2026-10-03"
 
 
 def test_spread_signal_rejects_inconsistent_legs() -> None:
@@ -661,6 +833,8 @@ def test_spread_signal_rejects_inconsistent_legs() -> None:
 # Freeze, spec validation, code guards
 # =====================================================================================================================
 def test_specifications_are_frozen() -> None:
+    assert (pdx.SPEC.version, me.MACRO_SPEC.version) == ("macro-pivot-v2.2-2026-10-03", "macro-engine-v2.2-2026-10-03")
+    assert pdx.SPEC.memory_bucket_sampling == pdx.BUCKET_SAMPLING_FIRST
     assert pdx.SPEC.sha256() == pdx.FROZEN_SPEC_SHA256 == FROZEN_DETECTOR_SHA256
     assert me.MACRO_SPEC.sha256() == me.FROZEN_SPEC_SHA256 == FROZEN_ENGINE_SHA256
     assert me.MACRO_SPEC.detector_spec_sha256 == FROZEN_DETECTOR_SHA256
@@ -691,6 +865,7 @@ def test_a_moved_hub_registry_breaks_the_freeze() -> None:
     {"origin_routes": ("NW_EUROPE_DIRECT",)}, {"target_route": "EAST_ASIA_VIA_CAPE"}, {"ship_type_filter": "x"},
     {"ballast_draught_prior_m": (("vlcc", 9.0),)}, {"laden_fraction_of_range": 1.0},
     {"scope_include": ((10.0, 0.0, 5.0, 1.0),)}, {"slow_min_duration_s": 200_000.0}, {"min_moving_sog_kn": math.nan},
+    {"memory_bucket_sampling": "latest_report_per_bucket"},
 ])
 def test_detector_spec_rejects_inconsistent_settings(changes: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
