@@ -79,6 +79,14 @@ means the market anticipated the discharge → no signal (`event-engine-v2.1-202
 Live at the freeze: Gate +718 MWh/h, Wilhelmshaven +0 → stagnant, so the rule now fires on practically every eligible
 discharge - trial N = 8 effectively tests "observed NWE cargo discharge → TTF drift" (`DOCUMENTATION.md` §4u).
 
+**Module 5 - AIS trigger v2.3: anchored baseline (2026-10-04, frozen target specification of trial N = 8, no return
+contact):** the 24 h baseline now ends at the berth arrival of the discharging carrier ([⌊A⌋ − 24 h, ⌊A⌋), ENTSOG
+`get_terminal_baseline_24h(terminal, anchor=A)`) instead of at the decision time - a slow discharge reported late no
+longer drags the market's renomination response into its own reference level (a +1 300 MWh/h step 8 h before the
+trigger read as +867 → false SELL). Forward check, decision rule and numbers unchanged; headline "… vs 24h anchored
+baseline at arrival" (`event-engine-v2.3-2026-10-04`, v1 / v2 / v2.1 hashes re-derived, ENTSOG spec unchanged; there is
+no event-engine v2.2).
+
 **Command center (display only):** the Streamlit dashboard has four terminal tabs - a pydeck 3D map of the 12 LNG
 terminal geofences with AIS carriers (COG/SOG vectors), LNG draught analytics with an injection calculator (the detector's
 rule), a REMIT incident ticker (unplanned outages DE/FR/NL/BE/Nordics, exposure-mapper badges, Δ_Latenz vs. ENTSO-E) and
@@ -117,6 +125,7 @@ confidence meter; §4t).
 src/
 ├── strategies/pair_rules.py   # entry/exit precedence, |Z| ranking (live = backtest)
 ├── execution/hourly_job.py    # live cycle: exits → ranked entries → atomic DuckDB commit
+│                              # + module 5.5: equity router (three-statement alpha), CVXPY optimizer, IBKR stubs
 ├── data/                      # research data layers: daily equities, ENTSO-E prices (10 zones), commodities,
 │                              # futures, wind/solar imbalance, intraday 1h, ERA5 weather, benchmarks, REMIT, AGSI+,
 │                              # AIS LNG tracker + NW-Europe LNG terminal registry (alt-data module 3),
@@ -129,14 +138,43 @@ src/
 ├── backtest/                  # inner walk-forward, holdout trial A1 (consumed)
 ├── research/                  # hourly walk-forward trials, DSR calculator + trial registry
 ├── signals/                   # daily z-score engine (D3) + module 5 event engine (REMIT / AIS / storage → TradeSignal,
-│                              # AIS discrepancy scan: AIS record log × ENTSOG nominations, v2.1 baseline delta)
+│                              # AIS discrepancy scan: AIS record log × ENTSOG nominations, v2.3 anchored baseline)
 ├── notifications/             # Telegram / webhook alerts; module 5 alert matrix (Markdown cards, Slack / Teams)
 ├── dashboard/components/      # command-center tabs: maritime GIS (pydeck), draught analytics, REMIT ticker, storage,
-│                              # live signal feed (module 5)
+│                              # live signal feed (module 5), paper PnL, quantamental stat-arb (module 5.5)
 └── legacy_fundamentals/       # quarantined legacy modules (never imported; see docs/FUNDAMENTAL_AUDIT.md)
 docs/                          # research paper, audit and generated study reports
 tests/                         # 1537 tests (synthetic data; study modules mutation-checked)
 ```
+
+**Module 5 - paper-trading engine (2026-10-04, simulation only):** `src/execution/paper_trader.py` follows the signal
+log and simulates every eligible signal on Yahoo `TTF=F` - fill at the first quote observed *after* the signal (never a
+stale or Friday-close price), ± 0.05 EUR/MWh adverse slippage on entry and exit, one 720 MWh lot, 72 h mark-to-market,
+then exit; risk-gated, NEUTRAL and power / NBP signals are rejected (no proxy). The protocol `paper-trader-v1-2026-10-04`
+was frozen before any signal was priced; the dashboard tab **🧾 Paper Trading & PnL** shows the ledger
+(`DOCUMENTATION.md` §4v). Register trial N = 8 before the first fill.
+
+**Module 5.5 - quantamental stat-arb book (2026-10-04, research / paper only, no return contact):**
+`src/execution/equity_router.py` translates a TTF / NBP signal into an alpha vector over 14 EU energy equities through a
+three-statement model of frozen, uncalibrated priors (income statement: revenue / COGS gas betas × unhedged share;
+balance sheet: IAS 2 inventory write-downs; cash flow: collateral calls); `src/execution/optimizer.py` turns it into
+dollar- and market-beta-neutral weights with CVXPY (Σw = 0 and Σwβ = 0 to ≤ 1e-12, gross ≤ 1, |wᵢ| ≤ 0.20, round-trip
+costs incl. FTT / SDRT, placeholder diagonal covariance, fail-closed to zero weights); `src/execution/ibkr_client.py`
+sizes IBKR order stubs that are logged, never transmitted. Dashboard tab **🧮 Quantamental StatArb**. Measured at the
+freeze: under the v1 priors the implied cross-sectional spread does not clear two round trips - the cost-aware book
+stays flat up to confidence 0.8 (`DOCUMENTATION.md` §4w). Router v2 adds a 100 bps spread hurdle (`MIN_SPREAD_BPS`):
+the best tradeable pair reaches at most 66 bps (SELL) / 78 bps (BUY), so every v1-prior signal is blocked and the book
+is flat by construction; the tab's slider simulates other hurdles. Any test of the book against returns is a new trial
+(N ≥ 9).
+
+**Module 5.5 v3 + module 6 trajectory engine (2026-10-04, research / paper only, no return contact):** router
+`equity-router-v3-2026-10-04` replaces the static 100 bps hurdle by `calculate_pair_costs(long, short)` - 10 bps
+slippage per leg + date-exact purchase taxes (FR 0.40 %, IT 0.20 %, UK 0.50 %, ES 0.20 %) - and a 15 bps net margin for
+the best tradeable pair; `src/signals/trajectory_engine.py` (`MacroPivotScanner`) detects mid-ocean diversions to Europe
+(destination change, or > 90° course change held > 12 h) and fires `FLEET_PIVOT_EU` when more than two tankers pivot
+within 48 h; the router multiplies a consistent SELL's alphas by 2.5. At 10 bps per leg SELL 0.8 now trades (+6 bps of
+NAV net); at the measured 30-40 bps it stays flat unless upscaled. The AIS recorder has no mid-ocean coverage, so the
+scanner is silent until satellite AIS is wired (`DOCUMENTATION.md` §4w "v3", §4x).
 
 ## Quickstart
 
@@ -147,12 +185,15 @@ docker compose --profile ais up -d --build bot-ais-recorder  # AIS LNG recorder 
 docker compose --profile remit up -d --build bot-remit-primary bot-remit-tp  # primary REMIT (Nord Pool; EEX if keyed) + TP poller
 docker compose --profile remit --profile signals up -d bot-signal-engine     # module 5 signals → Telegram / WEBHOOK_URL (paper)
 docker compose --profile ais --profile signals up -d bot-signal-ais          # module 5 AIS × ENTSOG discrepancy scan (paper)
+docker compose --profile signals up -d bot-paper-trader                      # paper fills + PnL of the module-5 signals (TTF=F)
+docker compose --profile research run --rm bot-research python3 -m src.execution.optimizer --scenario SELL 0.8   # module 5.5 what-if book
+docker compose --profile research run --rm bot-research python3 -m src.signals.trajectory_engine --scan          # module 6 fleet pivot dry run
 docker compose --profile research run --rm bot-research python3 -m pytest -q
 docker compose --profile research run --rm bot-research python3 -m src.analysis.ml_alpha_engine   # example study
 ```
 
 After every `git pull` on the server: `docker compose restart bot-dashboard bot-scheduler` (see `DOCUMENTATION.md` §6);
-after a `requirements.txt` change (pydeck/plotly for the terminal tabs): `docker compose up -d --build bot-dashboard`.
+after a `requirements.txt` change (pydeck/plotly for the terminal tabs, cvxpy/ib_insync for module 5.5): `docker compose up -d --build bot-dashboard`.
 
 ## Documentation
 

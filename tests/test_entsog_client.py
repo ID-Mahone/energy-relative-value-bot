@@ -8,7 +8,10 @@ The first two tests are the acceptance tests of mission v2.1 (relative baseline 
 a faked AIS draught drop at the Gate terminal at its real base-load level (24 520 MWh/h) with a flat ENTSOG baseline
 → SELL TTF_PROMPT "Physical LNG unloading detected (-2.1m draft) with stagnant ENTSOG nominations (+0 MWh/h vs 24h
 base)"; the same drop with the nomination of the next 6 h +3 000 MWh/h above the 24 h baseline → no signal (the market
-anticipated the discharge).
+anticipated the discharge). Since v2.3 (event-engine-v2.3-2026-10-04) the scan anchors the baseline at the berth
+arrival of the visit - [⌊A⌋ − 24 h, ⌊A⌋) instead of [⌊τ⌋ − 24 h, ⌊τ⌋) - and the headline reads "… vs 24h anchored
+baseline at arrival)"; the decision rule is unchanged. The data-bleed regression itself is
+``tests/test_event_engine.py::test_v23_anchored_baseline_prevents_overlap``.
 """
 
 from __future__ import annotations
@@ -76,18 +79,20 @@ def gas_day_rows(kwh_h: float, *, point_direction: str = GATE, indicator: str = 
             for k in range(hours)]
 
 
-BASE_START = GAS_DAY_START - 24 * H                        # gas day 2026-10-01 (covers the 24 h baseline before NOW)
-HOUR0 = NOW.floor("h")                                     # 08:00Z: first horizon period, end of the baseline window
+BASE_START = GAS_DAY_START - 72 * H                        # gas day 2026-09-29: covers every anchored baseline below
+HOUR0 = NOW.floor("h")                                     # 08:00Z: first horizon period, end of the trailing window
 GATE_LEVEL = 24_520_000.0                                  # Gate renomination at the freeze, kWh/h
+ARRIVED = NOW - 14 * H                                     # berth arrival of the default carrier: 2026-10-01T18:55Z
 
 
 def nomination_rows(kwh_h: float, *, baseline_kwh_h: float | None = None, point_direction: str = GATE,
                     **kwargs: Any) -> list[dict[str, Any]]:
-    """Gas days 2026-10-01 and -02 (48 hourly rows): every period before ⌊NOW⌋ at the baseline level (default: flat),
-    from ⌊NOW⌋ on at ``kwh_h``."""
+    """Gas days 2026-09-29 … 10-02 (96 hourly rows): every period before ⌊NOW⌋ at the baseline level (default: flat),
+    from ⌊NOW⌋ on at ``kwh_h``. The default carrier arrives at 18:55Z on 10-01, so its anchored baseline window is
+    [09-30T18:00Z, 10-01T18:00Z) and the hours 10-01T18:00Z … 10-02T07:00Z belong to neither window."""
     base = kwh_h if baseline_kwh_h is None else baseline_kwh_h
     return [row(BASE_START + k * H, base if BASE_START + k * H < HOUR0 else kwh_h, point_direction=point_direction,
-                **kwargs) for k in range(48)]
+                **kwargs) for k in range(96)]
 
 
 def index_of(start_utc: pd.Timestamp) -> int:
@@ -205,7 +210,7 @@ def engine(transport: FakeTransport, now: pd.Timestamp = NOW, *, tripped: bool =
 
 
 # =====================================================================================================================
-# Mission acceptance tests (v2.1: relative baseline delta)
+# Mission acceptance tests (v2.1: relative baseline delta; baseline anchored at the berth arrival since v2.3)
 # =====================================================================================================================
 def test_mission_flat_baseline_with_draft_drop_triggers_sell() -> None:
     transport = FakeTransport(by_point({GATE: nomination_rows(GATE_LEVEL)}))   # Gate base load, flat for 2 gas days
@@ -217,20 +222,22 @@ def test_mission_flat_baseline_with_draft_drop_triggers_sell() -> None:
     assert signal.action == "SELL" and signal.target_instrument == "TTF_PROMPT"
     assert signal.trigger_source == "AIS_DISCREPANCY" and signal.risk_gated is False
     assert signal.reasoning.startswith("Physical LNG unloading detected (-2.1m draft) with stagnant ENTSOG nominations "
-                                       "(+0 MWh/h vs 24h base)")
+                                       "(+0 MWh/h vs 24h anchored baseline at arrival)")
     assert "ENTSOG NL_GATE: max 24,520 MWh/h" in signal.reasoning
-    assert "ENTSOG NL_GATE 24-h-Basis: Ø 24,520 MWh/h" in signal.reasoning
-    assert "[2026-10-01T08:00:00Z, 2026-10-02T08:00:00Z)" in signal.reasoning and "Tiefgang am Kai -2.1 m" in signal.reasoning
+    assert "ENTSOG NL_GATE 24-h-Basis vor Anker 2026-10-01T18:55:00Z: Ø 24,520 MWh/h" in signal.reasoning
+    assert "[2026-09-30T18:00:00Z, 2026-10-01T18:00:00Z)" in signal.reasoning
+    assert "Tiefgang am Kai -2.1 m" in signal.reasoning
+    assert "verankert bei Ankunft am Liegeplatz 2026-10-01T18:55:00.000000Z" in signal.reasoning
     fraction = 2.1 / MODERN.draught_range_m
     assert signal.volume_mwh == pytest.approx(lng_m3_to_gwh(fraction * MODERN.nominal_capacity_m3) * 1e3, rel=1e-6)
     assert signal.confidence_score == pytest.approx(fraction, abs=1e-6)          # flat → gap 1
     assert signal.event_ref == f"NL_GATE:{MMSI}@20261001T185500Z"
     assert pd.Timestamp(signal.timestamp) == NOW
-    # one request for the Gate leg: gas day of the baseline start (10-01) through the horizon end (10-02)
+    # one request for the Gate leg: gas day of the anchored baseline start (09-30) through the horizon end (10-02)
     assert len(transport.calls) == 1
     params = transport.calls[0]["params"]
     assert params == {"pointDirection": GATE, "indicator": "Renomination,Nomination", "periodType": "hour",
-                      "from": "2026-10-01", "to": "2026-10-03", "limit": -1}
+                      "from": "2026-09-30", "to": "2026-10-03", "limit": -1}
     assert transport.calls[0]["url"] == "https://transparency.entsog.eu/api/v1/operationalData"
     report = eng.last_scan
     assert report is not None and report.signals == 1 and len(report.candidates) == 1
@@ -244,7 +251,8 @@ def test_mission_nomination_3000_above_baseline_with_draft_drop_gives_no_signal(
     assert eng.run_ais_discrepancy_scan(as_dicts(carrier_at_berth()), current_sti=0.05) == []
     report = eng.last_scan
     assert report is not None and len(report.candidates) == 1 and report.nomination_errors == ()
-    assert any("+3,000 MWh/h vs. 24-h-Basis 24,520 MWh/h" in s and "antizipiert" in s for s in report.skipped)
+    assert any("+3,000 MWh/h vs. 24-h-Basis 24,520 MWh/h verankert bei Ankunft 2026-10-01T18:55:00.000000Z" in s
+               and "antizipiert" in s for s in report.skipped)
     assert len(transport.calls) == 1
 
 
@@ -256,12 +264,13 @@ def test_get_latest_terminal_sendout_returns_mwh_per_hour_for_the_next_6_hours()
 
 
 # =====================================================================================================================
-# Nomination cross-check in the scan (relative baseline delta)
+# Nomination cross-check in the scan (relative baseline delta, anchored at the berth arrival)
 # =====================================================================================================================
 def test_the_v2_idle_terminal_case_still_fires() -> None:
     eng = engine(FakeTransport(by_point({GATE: nomination_rows(300_000.0)})))   # 300 MWh/h flat - v2 fired here too
     [signal] = eng.run_ais_discrepancy_scan(as_dicts(carrier_at_berth()), current_sti=0.05)
-    assert "(+0 MWh/h vs 24h base)" in signal.reasoning and "ENTSOG NL_GATE: max 300 MWh/h" in signal.reasoning
+    assert "(+0 MWh/h vs 24h anchored baseline at arrival)" in signal.reasoning
+    assert "ENTSOG NL_GATE: max 300 MWh/h" in signal.reasoning
 
 
 def test_a_running_terminal_with_flat_nominations_fires_where_v2_did_not() -> None:
@@ -274,7 +283,7 @@ def test_falling_nominations_count_as_stagnant() -> None:
     rows = nomination_rows(9_000_000.0, baseline_kwh_h=12_000_000.0)
     eng = engine(FakeTransport(by_point({GATE: rows})))
     [signal] = eng.run_ais_discrepancy_scan(as_dicts(carrier_at_berth()), current_sti=0.05)
-    assert "(-3,000 MWh/h vs 24h base)" in signal.reasoning
+    assert "(-3,000 MWh/h vs 24h anchored baseline at arrival)" in signal.reasoning
     assert signal.confidence_score == pytest.approx(2.1 / MODERN.draught_range_m, abs=1e-6)   # gap clipped at 1
 
 
@@ -294,19 +303,49 @@ def test_large_terminals_get_the_5_percent_allowance() -> None:
     rows = nomination_rows(31_400_000.0, baseline_kwh_h=30_000_000.0)          # +1 400 MWh/h ≤ 5 % of 30 000
     eng = engine(FakeTransport(by_point({GATE: rows})))
     [signal] = eng.run_ais_discrepancy_scan(as_dicts(carrier_at_berth()), current_sti=0.05)
-    assert "(+1,400 MWh/h vs 24h base)" in signal.reasoning and "Spielraum 1,500 MWh/h" in signal.reasoning
+    assert "(+1,400 MWh/h vs 24h anchored baseline at arrival)" in signal.reasoning
+    assert "Spielraum 1,500 MWh/h" in signal.reasoning
     rows = nomination_rows(31_600_000.0, baseline_kwh_h=30_000_000.0)          # +1 600 MWh/h > 5 % and ≥ 1 000
     eng = engine(FakeTransport(by_point({GATE: rows})))
     assert eng.run_ais_discrepancy_scan(as_dicts(carrier_at_berth()), current_sti=0.05) == []
 
 
-def test_baseline_ignores_hours_before_the_24_h_window_and_the_running_hour() -> None:
+def test_anchored_baseline_ignores_hours_before_its_window_and_every_hour_after_the_arrival() -> None:
     rows = nomination_rows(10_500_000.0, baseline_kwh_h=10_000_000.0)
-    for k in range(index_of(pd.Timestamp("2026-10-01T08:00Z"))):            # 04:00-07:00Z of 10-01: outside the window
+    for k in range(index_of(pd.Timestamp("2026-09-30T18:00Z"))):            # before ⌊A⌋ − 24 h: outside the window
         rows[k]["value"] = 50_000_000
+    for k in range(index_of(pd.Timestamp("2026-10-01T18:00Z")), index_of(HOUR0)):   # arrival hour (18:55Z) … τ
+        rows[k]["value"] = 50_000_000                                       # the discharge must not bleed in
     eng = engine(FakeTransport(by_point({GATE: rows})))
     [signal] = eng.run_ais_discrepancy_scan(as_dicts(carrier_at_berth()), current_sti=0.05)
-    assert "(+500 MWh/h vs 24h base)" in signal.reasoning
+    assert "(+500 MWh/h vs 24h anchored baseline at arrival)" in signal.reasoning
+
+
+def test_a_gap_between_the_arrival_and_the_decision_is_in_neither_window() -> None:
+    rows = edited(nomination_rows(300_000.0), pd.Timestamp("2026-10-02T03:00Z"), isNA=1)
+    eng = engine(FakeTransport(by_point({GATE: rows})))
+    [signal] = eng.run_ais_discrepancy_scan(as_dicts(carrier_at_berth()), current_sti=0.05)
+    assert signal.action == "SELL" and eng.last_scan is not None and eng.last_scan.nomination_errors == ()
+
+
+def test_each_visit_is_anchored_at_its_own_arrival() -> None:
+    rows = nomination_rows(12_000_000.0)
+    for k in range(index_of(pd.Timestamp("2026-10-01T18:00Z"))):            # 10 000 MWh/h until 18:00Z on 10-01
+        rows[k]["value"] = 10_000_000
+    transport = FakeTransport(by_point({GATE: rows}))
+    eng = engine(transport)
+    late = carrier_at_berth(berth_id="NL_GATE_J2", mmsi=244700001, start=NOW - 8 * H, update=9.2, update_at=NOW - H)
+    two = sorted([*carrier_at_berth(), *late], key=lambda r: r.received_at_utc)
+    assert eng.run_ais_discrepancy_scan(as_dicts(two), current_sti=0.05) == []
+    assert eng.last_scan is not None and eng.last_scan.nomination_errors == ()
+    skipped = eng.last_scan.skipped
+    # first carrier, arrival 18:55Z: window [09-30T18:00Z, 10-01T18:00Z) = 10 000 → +2 000 MWh/h
+    assert any(s.startswith(f"NL_GATE:{MMSI}@20261001T185500Z") and "+2,000 MWh/h vs. 24-h-Basis 10,000 MWh/h "
+               "verankert bei Ankunft 2026-10-01T18:55:00.000000Z" in s for s in skipped)
+    # second carrier, arrival 00:55Z: window [10-01T00:00Z, 10-02T00:00Z) = 18 h × 10 000 + 6 h × 12 000 → +1 500 MWh/h
+    assert any(s.startswith("NL_GATE:244700001@20261002T005500Z") and "+1,500 MWh/h vs. 24-h-Basis 10,500 MWh/h "
+               "verankert bei Ankunft 2026-10-02T00:55:00.000000Z" in s for s in skipped)
+    assert len(transport.calls) == 1                                        # both windows inside the first answer
 
 
 @pytest.mark.parametrize("responder", [
@@ -315,8 +354,9 @@ def test_baseline_ignores_hours_before_the_24_h_window_and_the_running_hour() ->
     lambda p: answer(edited(nomination_rows(300_000.0), pd.Timestamp("2026-10-02T12:00Z"), value=None)),   # gap
     lambda p: answer(edited(nomination_rows(300_000.0), pd.Timestamp("2026-10-02T13:00Z"), isNA=1)),
     lambda p: answer(edited(nomination_rows(300_000.0), pd.Timestamp("2026-10-01T14:00Z"), value=None)),   # baseline gap
-    lambda p: answer(edited(nomination_rows(300_000.0), pd.Timestamp("2026-10-02T07:00Z"), isNA=1)),       # last base h
-    lambda p: answer(nomination_rows(300_000.0)[index_of(pd.Timestamp("2026-10-01T09:00Z")):]),  # window starts late
+    lambda p: answer(edited(nomination_rows(300_000.0), pd.Timestamp("2026-10-01T17:00Z"), isNA=1)),       # last base h
+    lambda p: answer(edited(nomination_rows(300_000.0), pd.Timestamp("2026-09-30T18:00Z"), value="")),     # first base h
+    lambda p: answer(nomination_rows(300_000.0)[index_of(pd.Timestamp("2026-09-30T19:00Z")):]),  # window starts late
     lambda p: (503, b"busy"),                                                             # transport down
     lambda p: answer(nomination_rows(300_000.0, unit="kWh/d")),                           # contract breach
     lambda p: answer(edited(nomination_rows(300_000.0), pd.Timestamp("2026-10-01T09:00Z"), unit="kWh/d")),  # in base
@@ -503,7 +543,7 @@ def test_follow_loop_reads_the_ais_day_logs_logs_and_alerts_once(tmp_path: Path)
                                   sti_loader=lambda: 0.05, max_cycles=3, sleeper=lambda _s: None)
     assert published == 1 and len(sent) == 1 and len(log.read()) == 1
     assert log.read()[0].reasoning.startswith("Physical LNG unloading detected (-2.1m draft) with stagnant ENTSOG")
-    assert log.read_records()[0]["engine_spec"] == "event-engine-v2.1-2026-10-02"
+    assert log.read_records()[0]["engine_spec"] == "event-engine-v2.3-2026-10-04"
 
 
 def test_follow_loop_survives_an_sti_unit_error_by_gating(tmp_path: Path) -> None:
@@ -560,7 +600,7 @@ def test_baseline_window_is_the_24_complete_hours_before_the_running_hour() -> N
 
 
 def test_baseline_is_the_mean_of_the_window_in_mwh_per_hour() -> None:
-    rows = [row(BASE_START + k * H, k * 1_000.0) for k in range(48)]               # value = row index (MWh/h)
+    rows = [row(GAS_DAY_START - 24 * H + k * H, k * 1_000.0) for k in range(48)]   # value = row index (MWh/h)
     c = client(FakeTransport(by_point({GATE: rows})))
     assert c.get_terminal_baseline_24h("NL_GATE") == pytest.approx((4 + 27) / 2)     # rows 4 … 27 = 10-01T08 … 10-02T07
     baseline = c.last_baseline
@@ -602,6 +642,61 @@ def test_a_missing_baseline_hour_is_never_dropped_from_the_mean(override: dict[s
     with pytest.raises(ec.EntsogCoverageError, match=r"24-h-Basis \[2026-10-01T08:00:00Z, 2026-10-02T08:00:00Z\)"):
         c.get_terminal_baseline_24h("NL_GATE")
     assert c.last_baseline is None
+
+
+def test_anchored_baseline_window_ends_at_the_running_hour_of_the_anchor() -> None:
+    anchor = pd.Timestamp("2026-10-01T18:20Z")
+    assert ec.baseline_periods(anchor)[0] == pd.Timestamp("2026-09-30T18:00Z")
+    assert ec.baseline_periods(anchor)[-1] == pd.Timestamp("2026-10-01T17:00Z")    # 18:00-19:00 holds the arrival: out
+    assert ec.baseline_reference(NOW) == NOW and ec.baseline_reference(NOW, anchor) == anchor
+    assert ec.baseline_reference(NOW, NOW) == NOW                                   # A = τ is the trailing window
+    assert ec.request_window(NOW, anchor=anchor) == (pd.Timestamp("2026-09-30"), pd.Timestamp("2026-10-02"))
+    assert ec.request_window(NOW) == (pd.Timestamp("2026-10-01"), pd.Timestamp("2026-10-02"))
+
+
+def test_anchored_baseline_is_the_mean_before_the_anchor_from_the_horizon_request() -> None:
+    rows = nomination_rows(13_000_000.0, baseline_kwh_h=12_000_000.0)
+    for k in range(index_of(pd.Timestamp("2026-10-01T18:00Z")), index_of(HOUR0)):   # nominated after the arrival
+        rows[k]["value"] = 40_000_000
+    transport = FakeTransport(by_point({GATE: rows}))
+    c = client(transport)
+    anchor = pd.Timestamp("2026-10-01T20:20:00+02:00")                              # = 18:20Z, any offset accepted
+    assert c.get_terminal_baseline_24h("NL_GATE", anchor=anchor) == pytest.approx(12_000.0)
+    baseline = c.last_baseline
+    assert baseline is not None and baseline.anchor_utc is not None and baseline.anchor_utc == anchor
+    assert str(baseline.anchor_utc.tz) == "UTC"
+    assert baseline.decision_utc == NOW and len(baseline.hours) == 24
+    assert (baseline.window_start_utc, baseline.window_end_utc) == (pd.Timestamp("2026-09-30T18:00Z"),
+                                                                    pd.Timestamp("2026-10-01T18:00Z"))
+    assert baseline.describe().startswith("ENTSOG NL_GATE 24-h-Basis vor Anker 2026-10-01T18:20:00Z: Ø 12,000 MWh/h "
+                                          "(min 12,000, max 12,000) über [2026-09-30T18:00:00Z, 2026-10-01T18:00:00Z)")
+    assert c.get_latest_terminal_sendout("NL_GATE") == pytest.approx(13_000.0)     # horizon from the same answer
+    assert len(transport.calls) == 1 and transport.calls[0]["params"]["from"] == "2026-09-30"
+    trailing = c.get_terminal_baseline_24h("NL_GATE")                              # v2.1 window: 14 h after the arrival
+    assert trailing == pytest.approx((10 * 12_000.0 + 14 * 40_000.0) / 24)
+    assert c.last_baseline is not None and c.last_baseline.anchor_utc is None
+
+
+def test_a_gap_in_the_anchored_window_is_never_dropped() -> None:
+    rows = edited(nomination_rows(12_000_000.0), pd.Timestamp("2026-10-01T03:00Z"), isNA=1)
+    c = client(FakeTransport(by_point({GATE: rows})))
+    with pytest.raises(ec.EntsogCoverageError, match="24-h-Basis vor Anker 2026-10-01T18:55:00Z"):
+        c.get_terminal_baseline_24h("NL_GATE", anchor=ARRIVED)
+    assert c.get_terminal_baseline_24h("NL_GATE") == pytest.approx(12_000.0)       # the trailing window has no gap
+
+
+@pytest.mark.parametrize("anchor, match", [(NOW + pd.Timedelta(microseconds=1), "nach der Entscheidungszeit"),
+                                           (pd.Timestamp("2026-10-01T18:20"), "ohne Zeitzone")])
+def test_a_bad_anchor_is_refused_before_any_request(anchor: pd.Timestamp, match: str) -> None:
+    transport = FakeTransport()
+    with pytest.raises(ec.EntsogAnchorError, match=match):
+        client(transport).get_terminal_baseline_24h("NL_GATE", anchor=anchor)
+    assert transport.calls == []
+    with pytest.raises(ec.EntsogAnchorError, match=match):
+        ec.build_baseline("NL_GATE", [], now=NOW, anchor=anchor)
+    with pytest.raises(ec.EntsogAnchorError, match=match):
+        ec.request_window(NOW, anchor=anchor)
+    assert issubclass(ec.EntsogAnchorError, ec.EntsogError)                          # the engine fails closed on it
 
 
 def test_baseline_of_an_unmapped_terminal_raises_without_request() -> None:
@@ -856,7 +951,8 @@ def test_spec_rejects_inconsistent_settings(changes: dict[str, Any]) -> None:
 
 def test_engine_fails_closed_when_the_entsog_registry_or_the_detector_moved(monkeypatch: pytest.MonkeyPatch) -> None:
     for field in ("entsog_spec_sha256", "ais_detector_spec_sha256"):
-        moved = dataclasses.replace(ee.SPEC, **{field: "0" * 64})
+        changes: dict[str, Any] = {field: "0" * 64}
+        moved = dataclasses.replace(ee.SPEC, **changes)
         with pytest.raises(ee.EngineSpecError):
             ee.EventEngine(spec=moved)
         assert ee.verify_spec(moved) != []

@@ -7,10 +7,14 @@ The first three tests are the acceptance tests of the mission:
     1. 800 MW unplanned gas-plant outage → correct MWh and a BUY signal;
     2. AIS draught drop of −2.1 m at a low send-out nomination → SELL signal;
     3. SELL signal in an STI deficit → the risk gate holds (risk_gated, confidence −70 %).
-Mission v2.1 (relative baseline delta, ``event-engine-v2.1-2026-10-02`` = target specification of trial N = 8):
+Mission v2.1 (relative baseline delta, ``event-engine-v2.1-2026-10-02``):
     4. flat 24 h baseline + draught drop → SELL TTF_PROMPT "Physical LNG unloading detected … stagnant ENTSOG
        nominations (+0 MWh/h vs 24h base)";
     5. nomination +3 000 MWh/h above the baseline + draught drop → no signal (the market anticipated the discharge).
+Mission v2.3 (anchored baseline, ``event-engine-v2.3-2026-10-04`` = target specification of trial N = 8):
+    6. ``test_v23_anchored_baseline_prevents_overlap`` - slow discharge (berth arrival 10:00Z, final trigger 18:00Z) with
+       an ENTSOG step-up from the arrival on: the baseline is [10:00Z yesterday, 10:00Z today) and the step-up is read as
+       an increase (no signal) instead of being drowned in a trailing window that already contains it (false SELL).
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ import dataclasses
 import json
 import math
 import time
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -27,8 +32,12 @@ import pandas as pd
 import pytest
 
 from src.data import agsi_fetcher as ag
+from src.data import ais_ship_tracker as ais
 from src.data import eex_direct_remit_client as c
+from src.data import entsog_client as ec
+from src.data import lng_terminal_registry as reg
 from src.data.lng_terminal_registry import VESSEL_CLASSES, lng_m3_to_gwh
+from src.features import lng_supply_metrics as lsm
 from src.signals import event_engine as ee
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -125,21 +134,19 @@ def test_5_v21_nomination_3000_above_baseline_gives_no_signal() -> None:
 # Freeze and guards
 # =====================================================================================================================
 def test_specification_is_frozen_and_pinned() -> None:
-    assert ee.SPEC.sha256() == ee.FROZEN_SPEC_SHA256 == "069e404485cf05cf165318441a73024d5afa27aad585525f71a1c4e87c62b84d"
-    assert ee.SPEC.version == "event-engine-v2.1-2026-10-02"
+    assert ee.SPEC.sha256() == ee.FROZEN_SPEC_SHA256 == "962b732f0dc6dfd3de1b768a9f9788c0e645fc51f9f3949ccae1ed5bc1dc8d09"
+    assert ee.SPEC.version == "event-engine-v2.3-2026-10-04"
     assert ee.verify_spec() == []
     assert ee.SPEC.mode == "alert_paper_only"
     assert ee.main(["--verify-spec"]) == ee.EXIT_OK
 
 
 def test_trial_n8_target_specification_is_frozen() -> None:
-    """The signal rules of trial N = 8 (DOCUMENTATION.md §4u): engine v2.1 with every dependency it embeds."""
-    from src.data import entsog_client as ec
-    from src.data import lng_terminal_registry as reg
-    from src.features import lng_supply_metrics as lsm
-
-    assert (ee.SPEC.version, ee.FROZEN_SPEC_SHA256) == (
-        "event-engine-v2.1-2026-10-02", "069e404485cf05cf165318441a73024d5afa27aad585525f71a1c4e87c62b84d")
+    """The signal rules of trial N = 8 (DOCUMENTATION.md §4u): engine v2.3 - the anchored baseline, decided 2026-10-04
+    before any module-5 signal was priced; it supersedes the v2.1 target, which the payload still re-derives - with
+    every dependency it embeds."""
+    assert (ee.SPEC.version, ee.FROZEN_SPEC_SHA256) == ("event-engine-v2.3-2026-10-04", "962b732f0dc6dfd3de1b768a9f9788c0e645fc51f9f3949ccae1ed5bc1dc8d09")
+    assert ee.v21_projection_sha256() == "069e404485cf05cf165318441a73024d5afa27aad585525f71a1c4e87c62b84d"
     assert (ec.SPEC.version, ee.SPEC.entsog_spec_sha256) == (
         "entsog-lng-sendout-v1.1-2026-10-02", "50ce250e1fe72d20846b42e4dbc981b107bb0148c126112f1b7055103dd90e2d")
     assert ee.SPEC.ais_detector_spec_sha256 == lsm.SPEC.sha256() == \
@@ -147,25 +154,36 @@ def test_trial_n8_target_specification_is_frozen() -> None:
     assert ee.SPEC.terminal_registry_sha256 == reg.registry_sha256() == \
         "b58817c7a85bf5dc0d28239c7ff1775e751830a331ad5d3d654eeaadc416e98a"
     assert (ee.SPEC.ais_nomination_rule, ee.SPEC.ais_min_nomination_increase_mwh_h, ee.SPEC.ais_max_nomination_ratio,
-            ec.SPEC.horizon_hours, ec.SPEC.baseline_hours) == ("max_next_6h_minus_mean_last_24h", 1_000.0, 1.05, 6, 24)
+            ec.SPEC.horizon_hours, ec.SPEC.baseline_hours, ee.SPEC.ais_baseline_anchor) == (
+        "max_next_6h_minus_mean_last_24h", 1_000.0, 1.05, 6, 24, "berth_arrival")
 
 
-def test_v21_keeps_every_v1_and_v2_constant() -> None:
-    """v2.1 = v2 + baseline delta: dropping the v2.1 fields re-derives the v2 hash (with the ENTSOG v1 hash, which the
-    ENTSOG v1.1 spec re-derives itself); dropping the v2 fields as well re-derives the v1 hash."""
+def test_v23_keeps_every_v1_v2_and_v21_constant() -> None:
+    """v2.3 = v2.1 + anchored baseline: dropping the v2.3 field re-derives the v2.1 hash (the former trial-N = 8 target);
+    dropping the v2.1 fields as well re-derives the v2 hash (with the ENTSOG v1 hash, which the ENTSOG v1.1 spec
+    re-derives itself); dropping the v2 fields too re-derives the v1 hash."""
     assert ee.v1_projection_sha256() == ee.V1_SPEC_SHA256 == \
         "13f338344b99019cd9a971e807bf915a7026edaf52e81f5b9919f5c0c4c2c575"
     assert ee.v2_projection_sha256() == ee.V2_SPEC_SHA256 == \
         "1d5b5ff14583b1787e820fa2166474a6c252b1e01cd35ceea3c7f1ab755794ae"
+    assert ee.v21_projection_sha256() == ee.V21_SPEC_SHA256 == \
+        "069e404485cf05cf165318441a73024d5afa27aad585525f71a1c4e87c62b84d"
+    assert ee.V21_SPEC_VERSION == "event-engine-v2.1-2026-10-02"
     fields = {f.name for f in dataclasses.fields(ee.SPEC)}
-    assert set(ee.V2_FIELDS) <= fields and set(ee.V21_FIELDS) <= fields and not set(ee.V2_FIELDS) & set(ee.V21_FIELDS)
+    groups = [set(ee.V2_FIELDS), set(ee.V21_FIELDS), set(ee.V23_FIELDS)]
+    assert all(g <= fields for g in groups) and sum(len(g) for g in groups) == len(set().union(*groups))   # disjoint
     moved = dataclasses.replace(ee.SPEC, ais_nomination_threshold_mwh_h=1_500.0)
     assert any("v1-Regeln" in p for p in ee.verify_spec(moved))
     scan_moved = dataclasses.replace(ee.SPEC, ais_scan_drop_window_s=21_600.0)
     problems = ee.verify_spec(scan_moved)
     assert any("v2-Scan-Regeln" in p for p in problems) and not any("v1-Regeln" in p for p in problems)
     delta_moved = dataclasses.replace(ee.SPEC, ais_min_nomination_increase_mwh_h=1_500.0)
-    assert len(ee.verify_spec(delta_moved)) == 1                                  # only the v2.1 freeze moved
+    problems = ee.verify_spec(delta_moved)                                         # v2.3 hash + the v2.1 freeze moved,
+    assert len(problems) == 2 and any("v2.1-Regeln" in p for p in problems)        # v1 / v2 untouched
+    anchor_moved = dataclasses.replace(ee.SPEC)
+    object.__setattr__(anchor_moved, "ais_baseline_anchor", "decision_time")       # bypasses __post_init__
+    problems = ee.verify_spec(anchor_moved)
+    assert len(problems) == 1 and problems[0].startswith("Spezifikation")          # only the v2.3 hash moved
 
 
 def test_changed_terminal_registry_fails_closed() -> None:
@@ -181,7 +199,7 @@ def test_changed_terminal_registry_fails_closed() -> None:
     {"sti_deficit_threshold": 0.1}, {"sti_gate_confidence_factor": 1.0}, {"sti_gated_actions": ("NEUTRAL",)},
     {"power_instruments": (("FR", "FR_POWER_BASE"), ("FR", "DE_POWER_BASE"))},
     {"ais_nomination_rule": "max_next_6h_vs_1000"}, {"ais_min_nomination_increase_mwh_h": -1.0},
-    {"ais_max_nomination_ratio": 0.95},
+    {"ais_max_nomination_ratio": 0.95}, {"ais_baseline_anchor": "decision_time"}, {"ais_baseline_anchor": "drop_onset"},
 ])
 def test_spec_rejects_inconsistent_settings(changes: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
@@ -524,6 +542,199 @@ def test_ais_cooldown_per_terminal_and_vessel() -> None:
 def test_ais_malformed_inputs_are_refused(args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
     with pytest.raises(ee.SignalInputError):
         make_engine().process_ais_discrepancy(*args, **kwargs)
+
+
+# =====================================================================================================================
+# AIS anchored baseline (v2.3): the 24 h baseline ends at the berth arrival, not at the decision time
+# =====================================================================================================================
+H = pd.Timedelta(hours=1)
+GATE_POINT = "nl-tso-0001lng-00027entry"                      # GTS · LNG-00027 Gate Terminal (I) · entry
+ARRIVAL = pd.Timestamp("2026-10-04T10:00:00Z")                # first moored position at the berth: discharge can start
+TRIGGER = pd.Timestamp("2026-10-04T18:00:00Z")                # the drop crosses −1.5 m at 17:30Z → final trigger 18:00Z
+GAS_DAY_0310 = pd.Timestamp("2026-10-03T04:00:00Z")           # gas day 2026-10-03 starts 06:00 CEST
+SLOW_MMSI = 538001234
+BASE_KWH_H = 20_000_000.0                                     # Gate renomination before the arrival: 20 000 MWh/h
+STEP_KWH_H = 21_300_000.0                                     # renominated from the arrival hour on: +1 300 MWh/h
+
+
+def gate_renomination(start_utc: pd.Timestamp, kwh_h: float) -> dict[str, Any]:
+    """One hourly Gate renomination row in the exact shape of ``/api/v1/operationalData`` (periods written in CEST)."""
+    leg = next(leg for t in ec.SPEC.terminals for leg in t.legs if leg.point_direction == GATE_POINT)
+    start = start_utc.tz_convert("Europe/Brussels")
+    return {"indicator": "Renomination", "periodType": "hour", "periodFrom": start.isoformat(),
+            "periodTo": (start + H).isoformat(), "operatorKey": leg.operator_key, "pointKey": leg.point_key,
+            "directionKey": leg.direction, "tsoItemIdentifier": leg.tso_item_identifier, "unit": "kWh/h",
+            "value": kwh_h, "isNA": None, "lastUpdateDateTime": "2026-10-04T08:00:00+00:00"}
+
+
+def step_up_at_arrival() -> list[dict[str, Any]]:
+    """Gas days 2026-10-03 and -04 (48 hourly rows): 20 000 MWh/h before the arrival hour, 21 300 MWh/h from it on."""
+    return [gate_renomination(GAS_DAY_0310 + k * H, BASE_KWH_H if GAS_DAY_0310 + k * H < ARRIVAL else STEP_KWH_H)
+            for k in range(48)]
+
+
+class GasDayTransport:
+    """Fake ENTSOG transport that honours the requested gas days ``[from, to)`` - a request that does not reach back to
+    the anchored window gets no baseline rows - and records every query."""
+
+    def __init__(self, rows: list[dict[str, Any]]) -> None:
+        self.rows = rows
+        self.calls: list[dict[str, Any]] = []
+
+    def __call__(self, url: str, params: Mapping[str, Any], headers: Mapping[str, str]) -> tuple[int, bytes]:
+        self.calls.append(dict(params))
+        first, end = pd.Timestamp(str(params["from"])), pd.Timestamp(str(params["to"]))
+        rows = [r for r in self.rows if first <= ec.gas_day(pd.Timestamp(r["periodFrom"])) < end]
+        if not rows:
+            return 404, b'{"message":"No result found"}'
+        return 200, json.dumps({"operationalData": rows}).encode("utf-8")
+
+
+def _slow_static(when: pd.Timestamp, draught: float) -> ais.AisStatic:
+    """Static report of a modern 174k m³ carrier (LOA 294 m, ship type 84)."""
+    return ais.AisStatic(SLOW_MMSI, 5, when, when, 9876543, "D5AB7", "LNG SLOW", 84, 250, 44, 23, 23, draught,
+                         "ROTTERDAM", None, None, ais.SOURCE_AISSTREAM)
+
+
+def _slow_position(when: pd.Timestamp, where: tuple[float, float], sog: float) -> ais.AisPosition:
+    return ais.AisPosition(SLOW_MMSI, 1, when, when, where[0], where[1], sog, 0.0, None, 5, None, ais.SOURCE_AISSTREAM)
+
+
+def slow_discharge_records() -> list[dict[str, Any]]:
+    """Carrier moors at Gate berth J1 at 10:00Z (arrival draught 11.5 m) and discharges slowly: the crew reports 10.8 m
+    (12:30Z, −0.7 m), 10.2 m (15:00Z, −1.3 m) and 9.4 m (17:30Z, −2.1 m) - only the last report is beyond −1.5 m.
+    Moored positions every 30 min until 23:00Z (a scan ignores everything received after its decision time)."""
+    lat, lon = next((b.lat, b.lon) for t in reg.TERMINALS for b in t.berths if b.berth_id == "NL_GATE_J1")
+    records: list[ais.AisRecord] = [_slow_static(ARRIVAL - 2 * H, 11.5),
+                                    _slow_position(ARRIVAL - H, (lat + 0.03, lon), 10.0)]
+    records += [_slow_position(ARRIVAL + k * 0.5 * H, (lat, lon), 0.1) for k in range(27)]
+    records += [_slow_static(ARRIVAL + 2.5 * H, 10.8), _slow_static(ARRIVAL + 5 * H, 10.2),
+                _slow_static(ARRIVAL + 7.5 * H, 9.4)]
+    return [r.to_record() for r in sorted(records, key=lambda r: r.received_at_utc)]
+
+
+def slow_discharge_engine(trigger: pd.Timestamp) -> tuple[ee.EventEngine, ec.EntsogClient, GasDayTransport]:
+    clock = Clock(trigger)
+    transport = GasDayTransport(step_up_at_arrival())
+    client = ec.EntsogClient(getter=transport, clock=clock, sleeper=lambda _s: None)
+    return ee.EventEngine(clock=clock, kill_switch=lambda: False, nominations=client), client, transport
+
+
+def test_v23_anchored_baseline_prevents_overlap() -> None:
+    """Data-bleed regression. Berth arrival 10:00Z, slow discharge, the draught drop crosses −1.5 m only at 17:30Z,
+    final trigger 18:00Z; the shippers renominated the Gate send-out from 20 000 to 21 300 MWh/h from the arrival hour
+    on. v2.3 measures the baseline over [10:00Z yesterday, 10:00Z today) = 20 000 MWh/h → +1 300 MWh/h ≥ the allowance
+    of 1 000 → the market anticipated the discharge → no signal. The trailing v2.1 window [18:00Z yesterday, 18:00Z
+    today) already holds 8 h of the step-up (mean 20 433) and drowns it to +867 → "stagnant" → a false SELL."""
+    engine, client, transport = slow_discharge_engine(TRIGGER)
+
+    assert engine.run_ais_discrepancy_scan(slow_discharge_records(), current_sti=0.05) == []
+
+    report = engine.last_scan
+    assert report is not None and report.nomination_errors == ()                 # decided on known numbers, not fail-closed
+    [candidate] = report.candidates
+    assert candidate.delta_m == pytest.approx(-2.1)
+    assert candidate.visit_start_utc == ARRIVAL and candidate.drop_onset_utc == ARRIVAL + 7.5 * H
+    assert ee.baseline_anchor(candidate) == ARRIVAL                              # the arrival, not the drop onset
+    # the ENTSOG call: baseline exclusively from [anchor − 24 h, anchor) ...
+    baseline = client.last_baseline
+    assert baseline is not None and baseline.anchor_utc == ARRIVAL and baseline.decision_utc == TRIGGER
+    assert (baseline.window_start_utc, baseline.window_end_utc) == (pd.Timestamp("2026-10-03T10:00Z"), ARRIVAL)
+    assert len(baseline.hours) == 24 and all(h.period_end_utc <= ARRIVAL for h in baseline.hours)
+    assert baseline.mean_mwh_h == pytest.approx(20_000.0)
+    # ... the forward check unchanged: the periods overlapping [trigger, trigger + 6 h)
+    profile = client.last_profile
+    assert profile is not None and profile.hours[0].period_start_utc == TRIGGER
+    assert profile.horizon_end_utc == TRIGGER + 6 * H and profile.max_mwh_h == pytest.approx(21_300.0)
+    # the step-up after the arrival is read as an increase, not drowned in the baseline
+    [reason] = report.skipped
+    assert reason.startswith(f"NL_GATE:{SLOW_MMSI}@20261004T100000Z: NL_GATE: Nominierung 21,300 MWh/h = +1,300 MWh/h "
+                             "vs. 24-h-Basis 20,000 MWh/h verankert bei Ankunft 2026-10-04T10:00:00.000000Z")
+    assert reason.endswith("Markt hat die Entladung antizipiert")
+    # one request: from the gas day of the anchored baseline start (10-03) through the horizon end (10-04)
+    assert [(q["from"], q["to"]) for q in transport.calls] == [("2026-10-03", "2026-10-05")]
+
+    # counterfactual - the trailing v2.1 window over the same ENTSOG answer would have drowned the step-up
+    trailing = client.get_terminal_baseline_24h("NL_GATE")
+    assert trailing == pytest.approx(20_000.0 + 1_300.0 * 8 / 24)               # 8 of its 24 hours after the arrival
+    assert ee.nominations_stagnant(21_300.0, trailing) and not ee.nominations_stagnant(21_300.0, 20_000.0)
+    bled = engine.process_ais_discrepancy("NL_GATE", candidate.delta_m, 21_300.0, baseline_24h_mwh=trailing,
+                                          current_sti=0.05, vessel_ref="trailing-v2.1")
+    assert bled is not None and bled.action == "SELL" and "(+867 MWh/h vs 24h base)" in bled.reasoning
+
+
+@pytest.mark.parametrize("trigger", [ARRIVAL + 7.5 * H, TRIGGER, ARRIVAL + 12 * H])
+def test_v23_anchored_baseline_does_not_drift_with_the_trigger_time(trigger: pd.Timestamp) -> None:
+    """The window is a property of the berth visit: every scan of the same discharge measures the same baseline. The
+    trailing window slid further into the step-up with every scan (17:30Z: +921, 18:00Z: +867, 22:00Z: +650 MWh/h - all
+    "stagnant")."""
+    engine, client, _ = slow_discharge_engine(trigger)
+    assert engine.run_ais_discrepancy_scan(slow_discharge_records(), current_sti=0.05) == []
+    assert engine.last_scan is not None and engine.last_scan.nomination_errors == ()
+    assert client.last_baseline is not None and client.last_baseline.window_end_utc == ARRIVAL
+    assert client.last_baseline.mean_mwh_h == pytest.approx(20_000.0)
+    assert any("+1,300 MWh/h" in s and "antizipiert" in s for s in engine.last_scan.skipped)
+    trailing = client.get_terminal_baseline_24h("NL_GATE")
+    assert ee.nominations_stagnant(21_300.0, trailing)                           # v2.1 would have fired here
+
+
+def test_v23_baseline_anchor_is_the_berth_arrival() -> None:
+    candidate = ee.AisDropCandidate("NL_GATE", SLOW_MMSI, None, ARRIVAL, None, 11.5, 9.4, -2.1, ARRIVAL + 7.5 * H,
+                                    ARRIVAL + 7.5 * H, 294.0)
+    assert ee.baseline_anchor(candidate) == ARRIVAL != candidate.drop_onset_utc
+    unregistered = dataclasses.replace(ee.SPEC)
+    object.__setattr__(unregistered, "ais_baseline_anchor", "drop_onset")       # bypasses __post_init__
+    with pytest.raises(ee.EngineSpecError, match="Basis-Anker"):
+        ee.baseline_anchor(candidate, unregistered)
+
+
+def test_v23_anchored_signal_names_the_anchor_and_keeps_the_v21_numbers() -> None:
+    anchor = NOW - 8 * H
+    anchored = make_engine().process_ais_discrepancy("NL_GATE", -2.1, 24_520.0, baseline_24h_mwh=24_520.0,
+                                                     baseline_anchor_utc=anchor, current_sti=0.05)
+    trailing = make_engine().process_ais_discrepancy("NL_GATE", -2.1, 24_520.0, baseline_24h_mwh=24_520.0,
+                                                     current_sti=0.05)
+    assert anchored is not None and trailing is not None and anchored.action == "SELL"
+    assert anchored.reasoning.startswith("Physical LNG unloading detected (-2.1m draft) with stagnant ENTSOG "
+                                         "nominations (+0 MWh/h vs 24h anchored baseline at arrival)")
+    assert "vs. 24-h-Basis Ø 24,520 MWh/h (verankert bei Ankunft am Liegeplatz 2026-10-01T04:00:00.000000Z" in \
+        anchored.reasoning
+    assert trailing.reasoning.startswith("Physical LNG unloading detected (-2.1m draft) with stagnant ENTSOG "
+                                         "nominations (+0 MWh/h vs 24h base)") and "verankert" not in trailing.reasoning
+    assert (anchored.volume_mwh, anchored.confidence_score, anchored.target_instrument) == (
+        trailing.volume_mwh, trailing.confidence_score, trailing.target_instrument)     # same rule, same numbers
+    assert make_engine().process_ais_discrepancy("NL_GATE", -2.1, 24_520.0, baseline_24h_mwh=24_520.0,
+                                                 baseline_anchor_utc=NOW, current_sti=0.05) is not None   # A = τ: ok
+
+
+@pytest.mark.parametrize(("baseline", "nomination"), [(10_000.0, 10_999.9), (10_000.0, 11_000.0),
+                                                      (30_000.0, 31_500.0), (30_000.0, 31_501.0)])
+def test_v23_anchor_does_not_change_the_decision_rule(baseline: float, nomination: float) -> None:
+    anchored = make_engine().process_ais_discrepancy("NL_GATE", -2.1, nomination, baseline_24h_mwh=baseline,
+                                                     baseline_anchor_utc=NOW - 3 * H, current_sti=0.05)
+    trailing = make_engine().process_ais_discrepancy("NL_GATE", -2.1, nomination, baseline_24h_mwh=baseline,
+                                                     current_sti=0.05)
+    assert (anchored is None) == (trailing is None) == (not ee.nominations_stagnant(nomination, baseline))
+
+
+def test_v23_anchored_headline_format() -> None:
+    assert ee.ais_unloading_headline(-3.04, 1_234.6, anchored=True) == (
+        "Physical LNG unloading detected (-3.0m draft) with stagnant ENTSOG nominations "
+        "(+1,235 MWh/h vs 24h anchored baseline at arrival)")
+    assert ee.ais_unloading_headline(-2.0, -150.0, anchored=True).endswith("(-150 MWh/h vs 24h anchored baseline at "
+                                                                            "arrival)")
+
+
+@pytest.mark.parametrize(("baseline", "anchor", "match"), [
+    (None, "2026-10-01T04:00:00Z", "ohne baseline_24h_mwh"),                      # an anchor belongs to a baseline
+    (24_520.0, "2026-10-01T04:00:00", "ohne Zeitzone"),                           # naive
+    (24_520.0, "gestern", "nicht lesbar"),
+    (24_520.0, "2026-10-01T12:00:00.000001Z", "nach der Entscheidungszeit"),      # 1 µs after τ = NOW
+])
+def test_v23_malformed_anchor_is_refused(baseline: float | None, anchor: str, match: str) -> None:
+    with pytest.raises(ee.SignalInputError, match=match):
+        make_engine().process_ais_discrepancy("NL_GATE", -2.1, 24_520.0, baseline_24h_mwh=baseline,
+                                              baseline_anchor_utc=anchor, current_sti=0.05)
 
 
 # =====================================================================================================================

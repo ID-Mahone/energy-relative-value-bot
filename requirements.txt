@@ -27,5 +27,11 @@ python-dotenv>=1.0.1
 lightgbm>=4.5.0
 shap>=0.46.0
 
+# Module 5.5 quantamental stat-arb (src/execution/optimizer.py: CVXPY with its bundled CLARABEL / OSQP solvers;
+# src/execution/ibkr_client.py: ib_insync only builds reviewed, never-transmitted order objects - ib_async, the maintained
+# drop-in fork of the archived ib_insync, is used instead when ib_insync is absent)
+cvxpy>=1.6.0
+ib_insync>=0.9.86
+
 # Tests
 pytest>=8.0.0

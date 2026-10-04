@@ -4,9 +4,10 @@
 - **Python:** 3.12 (Docker `python:3.12-slim`), strict type hints, docstrings, no broad `except` blocks.
 - **Containers:** `bot-scheduler` (live engine), `bot-dashboard` (Streamlit), `bot-research` (profile `research`),
   `bot-ais-recorder` (profile `ais`, §4q), `bot-remit-primary` / `bot-remit-tp` (profile `remit`, §4r),
-  `bot-signal-engine` / `bot-signal-ais` (profile `signals`, §4t, §4u).
+  `bot-signal-engine` / `bot-signal-ais` / `bot-paper-trader` (profile `signals`, §4t, §4u, §4v).
 - **Secrets:** exclusively via environment (`ENTSOE_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `DISCORD_WEBHOOK_URL`,
-  `WEBHOOK_URL`, `AGSI_API_KEY`, `AISSTREAM_API_KEY`, `EEX_DATASOURCE_USER`, `EEX_DATASOURCE_PASSWORD`).
+  `WEBHOOK_URL`, `AGSI_API_KEY`, `AISSTREAM_API_KEY`, `EEX_DATASOURCE_USER`, `EEX_DATASOURCE_PASSWORD`; IBKR settings
+  `IBKR_HOST`, `IBKR_PORT`, `IBKR_CLIENT_ID`, `IBKR_ACCOUNT` for the module 5.5 skeleton, §4w - nothing connects yet).
 
 ## 2. Module Map (single source of truth per concern)
 
@@ -26,6 +27,18 @@ src/
 │   ├── cached_entsoe.py           # ENTSO-E DE-LU day-ahead, incremental cache, 15-min → hourly
 │   ├── multi_region_weather.py / gas_fetcher.py
 ├── execution/hourly_job.py        # Live cycle: exits → |Z|-ranked entries → atomic DuckDB commit
+├── execution/price_feed.py        # PAPER (§4v): yfinance TTF=F quotes stamped at observation time, causal reads,
+│                                  # current price (weekend = Friday close), stale feed fails closed
+├── execution/paper_trader.py      # PAPER (§4v): signal log → simulated fill (first quote after T0 ± 0.05 €/MWh, 720 MWh)
+│                                  # → 72 h MTM → exit; ledger data/paper_trades.json; frozen paper-trader-v1-2026-10-04
+├── execution/equity_router.py     # M5.5 (§4w): TTF/NBP TradeSignal → three-statement alpha over 14 EU energy equities
+│                                  # (equity-router-v3-2026-10-04: v1 priors, calculate_pair_costs 10 bps/leg + FTT/SDRT,
+│                                  # 15 bps margin, FLEET_PIVOT_EU ×2.5; v2 static 100 bps hurdle retired)
+├── execution/optimizer.py         # M5.5 (§4w): CVXPY max αᵀw − λwᵀΣw − κᵀ|Δw|, Σw = 0 (+ Σwβ = 0), Σ|w| ≤ 1, |wᵢ| ≤ 0.2,
+│                                  # null-space projection to ≤ 1e-12, fail-closed to zero weights
+├── execution/ibkr_client.py       # M5.5 (§4w): target weights → IBKR order stubs (ib_insync objects, transmit=False), dry run
+├── signals/trajectory_engine.py   # M6 (§4x): MacroPivotScanner - mid-ocean diversions to Europe (destination / >90° held 12 h)
+│                                  # → MacroSignal FLEET_PIVOT_EU (>2 tankers / 48 h); trajectory-engine-v1-2026-10-04
 ├── research/
 │   ├── compare_subsystems.py      # Loaders, pair matrices (ratio + β-spread), simulate_trades()
 │   ├── performance.py             # MtM business-day returns, Sharpe, moments, drawdown
@@ -142,11 +155,13 @@ src/
 │                                  # AIS carriers with COG/SOG vectors), draft_analytics (draught timeline + injection calculator
 │                                  # = detector rule), remit_ticker (unplanned outages, mapper badges, Δ_Latenz vs. TP),
 │                                  # storage_monitor (AGSI+ 5-year corridor, STI), signal_feed (module-5 signal log: KPIs,
-│                                  # confidence meter + bars, table, §4t) - pure data functions + render_* per tab
+│                                  # confidence meter + bars, table, §4t), paper_pnl (paper ledger: signed green/red PnL
+│                                  # table, PnL sparklines since T0, §4v) - pure data functions + render_* per tab
 └── legacy_fundamentals/           # QUARANTINE: 12 fundamental modules restored verbatim from main/stash (ENTSO-E load/
                                    # generation, veto oracle + EIC map, Open-Meteo archive, gas/CO2, stress index, T+1 DA);
                                    # provenance-checked, never imported by live/research code - audit: docs/FUNDAMENTAL_AUDIT.md
-app.py                             # Dashboard / command center: live ledger, terminal tabs (§4s), signal feed (§4t), trial
+app.py                             # Dashboard / command center: live ledger, terminal tabs (§4s), signal feed (§4t), paper
+                                   # trading & PnL (§4v), trial
                                    # registry, CSS analytics
 .streamlit/config.toml             # dark terminal theme (palette of src/dashboard/components/common.py)
 ```
@@ -2482,8 +2497,9 @@ has been tested against returns; `data/dsr_trial_log.json` is unchanged** (AST g
 pinned in `FROZEN_SPEC_SHA256` and `tests/test_event_engine.py`; the engine refuses to start if the registry moved
 (fail-closed). Superseded 2026-10-02 by `event-engine-v2-2026-10-02` (§4u: + AIS discrepancy scan with ENTSOG
 nominations) - every v1 rule is unchanged, the v1 hash is re-derived from the v2 payload in the tests - and by
-`event-engine-v2.1-2026-10-02` (§4u: relative baseline delta of the AIS scan; v1 and v2 hashes re-derived; **frozen
-target specification of trial N = 8**). The signal log *is* the record of a forward test: evaluating it against TTF / power prices is a new,
+`event-engine-v2.1-2026-10-02` (§4u: relative baseline delta of the AIS scan; v1 and v2 hashes re-derived) and on
+2026-10-04 by `event-engine-v2.3-2026-10-04` (§4u "v2.3": 24 h baseline anchored at the berth arrival; v1, v2 and v2.1
+hashes re-derived; **frozen target specification of trial N = 8**; there is no event-engine v2.2). The signal log *is* the record of a forward test: evaluating it against TTF / power prices is a new,
 separately registered trial (**N = 8** or later, paper §6.2) - before that, the confidence score is an uncalibrated,
 deterministic number, not a probability.
 
@@ -2589,8 +2605,9 @@ Open items:
 2. ~~AIS path is not wired live~~ - wired 2026-10-02 (§4u): ENTSOG send-out nominations per terminal + the detector's
    berth visits (`run_ais_discrepancy_scan`, `bot-signal-ais`); specification `event-engine-v2-2026-10-02` (all v1
    rules unchanged). ~~At today's send-out levels the 1 000 MWh/h level threshold is almost never crossed~~ - replaced
-   2026-10-02 by the relative baseline delta `event-engine-v2.1-2026-10-02` (§4u), the target specification of trial
-   N = 8; read §4u "Consequence for trial N = 8" before registering the AIS part.
+   2026-10-02 by the relative baseline delta `event-engine-v2.1-2026-10-02` (§4u) and on 2026-10-04 by its anchored
+   baseline `event-engine-v2.3-2026-10-04` (§4u "v2.3"), the target specification of trial N = 8; read §4u
+   "Consequence for trial N = 8" before registering the AIS part.
 3. Gas-supply REMIT (Gassco / GIE UMMs) is not polled - the `gas_supply` route is only reachable with a flat event.
 4. `src/notifications/alert_service.py` (pre-existing) logs `requests` exceptions unredacted - with the Telegram token in
    the URL; route it through `alert_manager.redact` in a separate change.
@@ -2600,7 +2617,8 @@ Open items:
 returns.** The AIS path of §4t now runs on real inputs: the AIS record log (§4q) gives the draught drop at the berth,
 the ENTSOG Transparency Platform gives the terminal's official (re)nominated send-out, and `EventEngine` emits a SELL
 when the drop is visible on AIS but not yet in the nominations. **Nothing is routed to a broker; no rule has been tested
-against returns; `data/dsr_trial_log.json` is unchanged** (AST guards in the tests). Specifications (current, v2.1):
+against returns; `data/dsr_trial_log.json` is unchanged** (AST guards in the tests). Specifications (v2.1 - current
+since 2026-10-04: `event-engine-v2.3-2026-10-04` / `962b732f…1dc8d09` with the same ENTSOG hash, see "v2.3" below):
 `entsog-lng-sendout-v1.1-2026-10-02` (SHA-256 `50ce250e…dd90e2d`: point registry + send-out rule + 24 h baseline) and
 `event-engine-v2.1-2026-10-02` (`069e4044…62b84d`), which embeds the ENTSOG hash, the AIS detector hash
 `ais-lng-v1-2026-10-01` (`fd271b02…a72651f`) and the terminal registry hash; the engine refuses to start if any of the
@@ -2757,15 +2775,17 @@ Known design limitation (kept as specified): the 24 h window ending at ⌊τ⌋ 
 to 12 h before τ). A nomination step-up h hours before τ enters the baseline with weight h / 24 and shrinks the measured
 increase by that share (a +1 300 MWh/h step 8 h before τ reads as +867 → stagnant). A baseline anchored before the berth
 arrival would remove the overlap; it would be a new version (v2.2), to be decided before any price is read.
+→ **Fixed in `event-engine-v2.3-2026-10-04` (anchored baseline, see "v2.3" below); the label v2.2 was never frozen.**
 
-**Trial N = 8 - target specification (frozen 2026-10-02):**
-- signal rules = `event-engine-v2.1-2026-10-02` / `069e404485cf05cf165318441a73024d5afa27aad585525f71a1c4e87c62b84d`,
-  embedding `entsog-lng-sendout-v1.1-2026-10-02` / `50ce250e1fe72d20846b42e4dbc981b107bb0148c126112f1b7055103dd90e2d`,
+**Trial N = 8 - target specification (frozen 2026-10-02, re-targeted to v2.3 on 2026-10-04 before any price contact):**
+- signal rules = `event-engine-v2.3-2026-10-04` / `962b732f0dc6dfd3de1b768a9f9788c0e645fc51f9f3949ccae1ed5bc1dc8d09` (supersedes
+  `event-engine-v2.1-2026-10-02` / `069e404485cf05cf165318441a73024d5afa27aad585525f71a1c4e87c62b84d`, which the v2.3
+  payload still re-derives), embedding `entsog-lng-sendout-v1.1-2026-10-02` / `50ce250e1fe72d20846b42e4dbc981b107bb0148c126112f1b7055103dd90e2d`,
   `ais-lng-v1-2026-10-01` / `fd271b02…a72651f` and the terminal registry `b58817c7…416e98a` - pinned together in
   `tests/test_event_engine.py::test_trial_n8_target_specification_is_frozen`; `--verify-spec` exits 5 and the engine
   refuses to start on any drift;
-- record = `data/signals_log.json` records with `engine_spec = "event-engine-v2.1-2026-10-02"` (earlier records belong to
-  v1 / v2) + `data/ais/records/` + `data/fundamental/entsog/snapshots/` - back up all three;
+- record = `data/signals_log.json` records with `engine_spec = "event-engine-v2.3-2026-10-04"` (earlier records belong to
+  v1 / v2 / v2.1) + `data/ais/records/` + `data/fundamental/entsog/snapshots/` - back up all three;
 - still to be registered **before the first price is read** (§4t open item 1): price source per instrument, entry delay
   after the signal stamp, return horizon, cost model, test statistic, treatment of `risk_gated` signals, and the trial
   entry N = 8 in `data/dsr_trial_log.json` (not touched by this change - AST guards). Any rule change after that
@@ -2819,6 +2839,63 @@ inclusive, first report as D_now, next visit's report attributed) - all 32 fail 
 (Python 3.12, pandas 3.0.6); `mypy --strict` clean on both modules. v2.1: full suite 1537 passed (Python 3.12.14,
 pandas 3.0.6); `mypy --strict --follow-imports=silent` clean on both modules.
 
+**v2.3 (2026-10-04) - anchored baseline (fix of the baseline overlap / data bleed).** A discharge takes many hours and
+its draught drop reaches the AIS feed late (crews report hours into the discharge, often only after sailing), so when
+the drop finally crosses −1.5 m (onset ≤ 12 h before τ) a nomination step-up that answered the berth arrival has already
+flowed into the trailing window [⌊τ⌋ − 24 h, ⌊τ⌋) and diluted the measured increase by its share h / 24. The dilution
+only ever works towards "stagnant", i.e. towards a SELL the market had already priced: a +1 300 MWh/h step at the
+arrival reads as +921 / +867 / +650 MWh/h at scans 7.5 / 8 / 12 h later - all below the 1 000 MWh/h allowance.
+
+| | v2.1 (trailing) | v2.3 (anchored) |
+|---|---|---|
+| Baseline_24h | mean over [⌊τ⌋ − 24 h, ⌊τ⌋) | mean over [⌊A⌋ − 24 h, ⌊A⌋), A = berth arrival of the visit |
+| Nom_Next_6h | max over the periods overlapping [τ, τ + 6 h) | unchanged |
+| decision, confidence, volume, gates | Nom_Increase < 1 000 MWh/h or ≤ 105 % → SELL | unchanged |
+| headline | "… (+Y MWh/h vs 24h base)" | "… (+Y MWh/h vs 24h anchored baseline at arrival)"; the reasoning names A |
+
+* **Anchor = berth arrival** (`AisDropCandidate.visit_start_utc` = first moored position of the frozen detector
+  `ais-lng-v1-2026-10-01`), floored to the hour like the trailing window (the hour that contains the arrival is out).
+  Not the scan's drop onset: that is the first report beyond the threshold, hours into the discharge - an onset anchor
+  would still let the response to the arrival bleed in. The arrival is also stable per visit, so the reference level no
+  longer drifts towards the discharge from one 5-min scan to the next.
+* **ENTSOG call:** `get_terminal_baseline_24h(terminal, anchor=A)` (new keyword of `src.data.entsog_client`): same 24
+  complete hours, value choice (Renomination > Nomination), Σ legs, full coverage and mean, values as known at τ; the
+  request reaches back to the gas day of ⌊A⌋ − 24 h and still ends with the horizon, so baseline and horizon come from
+  one answer / snapshot. A > τ or a naive A → `EntsogAnchorError` before any request (fail-closed). The anchor is a call
+  argument, not a spec field: `entsog-lng-sendout-v1.1-2026-10-02` / `50ce250e…dd90e2d` is **unchanged**.
+* **Engine:** new hashed field `ais_baseline_anchor = "berth_arrival"` (only registered value; `V23_FIELDS`). Readings
+  are cached per (terminal, A) and scan. `process_ais_discrepancy(..., baseline_anchor_utc=A)` - an anchor without a
+  baseline, a naive anchor or one after τ → `SignalInputError`; without an anchor the call is the v2.1 rule as before.
+* **Hash lineage:** `event-engine-v2.3-2026-10-04` / `962b732f0dc6dfd3de1b768a9f9788c0e645fc51f9f3949ccae1ed5bc1dc8d09`;
+  `v21_projection_sha256()` re-derives v2.1 `069e4044…62b84d`, `v2_projection_sha256()` v2 `1d5b5ff1…755794ae`,
+  `v1_projection_sha256()` v1 `13f33834…c2c575`; `--verify-spec` checks all four. There is no event-engine v2.2 (the
+  v2.2 of module 6 is `macro-engine-v2.2`, a different specification).
+* **Trial N = 8:** the target specification moves from v2.1 to v2.3. Legitimate only because no module-5 signal has
+  been priced: on 2026-10-04 the working tree held neither `data/signals_log.json` nor `data/paper_trades.json`. Any
+  later rule change is a new trial.
+* **Known limitations (recorded, not tuned):** (1) the further the arrival lies before τ, the older the reference level
+  (the scan accepts visits still at the berth or departed ≤ 12 h ago; a crew that reports the draught only after
+  sailing makes A a day or more older than τ) - day-to-day nomination changes then enter the increase; (2) a send-out
+  ramp the shippers scheduled *before* the arrival (slots are known days ahead) is still in the anchored window - the
+  anchor removes the bleed of the discharge, not anticipation; (3) a second carrier arriving after a first one carries
+  the first one's step-up in its own pre-arrival window (each visit is anchored at its own arrival); (4) if the AIS
+  record window (5 d) truncates a very long visit, A is the first position inside the window.
+
+Tests (v2.3): `tests/test_event_engine.py` - mission test `test_v23_anchored_baseline_prevents_overlap` (arrival 10:00Z,
+drop beyond −1.5 m only at 17:30Z, trigger 18:00Z, ENTSOG 20 000 → 21 300 MWh/h from the arrival hour; asserts the
+baseline window [10-03T10:00Z, 10-04T10:00Z) = 20 000, the forward window from 18:00Z, the skip "+1,300 MWh/h …
+antizipiert", one request from gas day 10-03, and the counterfactual: the trailing window over the same answer reads
++867 → a false SELL), drift test at 17:30 / 18:00 / 22:00Z, anchor = arrival, anchor validation, unchanged decision rule
+and numbers, headline, v1 / v2 / v2.1 projections, trial pin; `tests/test_entsog_client.py` - anchored window / request
+window / cache, gap inside vs. between the windows, bad anchors before any request, per-visit anchors, every scan test
+on the anchored headline. Mutation-checked: 20 targeted v2.3 mutations (anchor dropped / = drop onset / = latest
+report, window from τ despite the anchor, ceil instead of floor, request window not widened, anchor after τ or naive
+accepted (client and engine), anchor without baseline accepted, headline not anchored, readings cached per terminal
+only, horizon read before the baseline, anchor not stored, v2.1 freeze check off, v2.1 / v1 projections keeping the v2.3
+field, skip text without anchor, unregistered anchor accepted by the spec or by `baseline_anchor`) - all 20 fail the
+suite. Full suite 1647 passed (Python 3.12, pandas 3.0.6, numpy 2.5.3); `mypy --strict --follow-imports=silent` clean
+on both modules, both test files and `src/execution/paper_trader.py`.
+
 Open items:
 1. Back up `data/fundamental/entsog/snapshots/` together with `data/signals_log.json` and `data/ais/records/` - the three
    together are the forward-test record of the AIS path.
@@ -2835,8 +2912,300 @@ Open items:
 6. EET baseline coverage: GTS published no hourly renomination for EET gas day 2026-10-01 (physical flow only) - watch
    whether this recurs; every gap day silences EET for 24 h (fail-closed by design; physical flow is a different,
    ex-post quantity and must not fill the gap).
-7. Baseline overlap with the discharge (v2.1 "Known design limitation"): an arrival-anchored baseline would be v2.2 and
-   must be decided before any price contact - or explicitly accepted for trial N = 8.
+7. ~~Baseline overlap with the discharge (v2.1 "Known design limitation"): an arrival-anchored baseline would be v2.2 and
+   must be decided before any price contact - or explicitly accepted for trial N = 8.~~ - decided 2026-10-04 before any
+   price contact: arrival-anchored baseline, `event-engine-v2.3-2026-10-04` (see "v2.3" above).
+
+### 4v. Module 5 - paper-trading engine & PnL tab (branch `feature/signal-execution-engine`)
+**Status (2026-10-04): simulation only - no order leaves the process. Execution protocol frozen while
+`data/signals_log.json` held no signal, i.e. before any module-5 signal was priced.** The Interactive Brokers account is
+pending; until then a local simulator prices every emitted `TradeSignal` on the Yahoo TTF proxy and the dashboard shows
+the PnL. The paper ledger is the **first price contact** of the signal log - see open item 1.
+
+Pieces:
+* `src/execution/price_feed.py` - `YahooPriceFeed`: 5 min bars merged with daily closes; a quote is stamped with the
+  instant it became *observable* (intraday close at bar start + interval, daily close at the end of the exchange day).
+  Reads are causal: `asof(t)` = last quote observed ≤ t, `first_after(t)` = first quote observed > t. `latest_quote()` =
+  current price; on Saturday / Sunday (Amsterdam time) that is the Friday close (`weekend_fallback`). Non-positive closes
+  are dropped (Yahoo returned `Open = 0.0` for TTF=F on 2026-10-02 - opens are never read); a last quote older than
+  5 days raises `PriceFeedError` (fail-closed). yfinance is imported lazily.
+* `src/execution/paper_trader.py` - `PaperTradingEngine.execute_signal(signal)` → `ExecutionRecord`;
+  `update_marks()` (one price request per ticker and cycle); `PaperLedger` (`data/paper_trades.json`, atomic rewrite
+  under `fcntl` lock, corrupt file quarantined, ledger rebuilt from the signal log); `run_paper_follow` = the main loop of
+  `bot-paper-trader` (signal log → orders → fills / marks / exits, every 300 s).
+* `src/dashboard/components/paper_pnl.py` - tab **🧾 Paper Trading & PnL** (after the signal feed): KPI row (current TTF,
+  open MTM, realised, waiting), table of every executed signal (Signal Time, Action, Status, Entry Price, Current Price,
+  PnL (EUR) green > 0 / red < 0, always signed with ▲ / ▼), PnL sparklines since T0 for the latest five signals (step
+  line, zero line, 72 h mark, end value), rejected / expired signals with the reason. Reads the ledger only - the
+  dashboard never requests a price.
+
+Execution protocol `paper-trader-v1-2026-10-04` (`PaperTradingSpec`, SHA-256 `d0a22d8fffea…` pinned in
+`FROZEN_PAPER_SPEC_SHA256` and `tests/test_paper_trader.py`):
+
+| Rule | Value |
+|---|---|
+| Eligible | BUY / SELL on `TTF_PROMPT` (→ `TTF=F`), not risk-gated; NEUTRAL, gated, power base-load, NBP → `REJECTED` |
+| T0 | `TradeSignal.timestamp` (decision time); latest quote ≤ T0 stored as `t0_reference_price` (information only) |
+| Fill | first quote observed **strictly after** T0; BUY pays market + 0.05, SELL receives market − 0.05 EUR/MWh |
+| Size | 720 MWh = one ICE Endex TTF month lot (1 MW × 720 h, Nov-26), fixed |
+| Marks / MTM | every new quote after the fill, append-only (a revised Yahoo bar never rewrites a fill or a mark); PnL = (mark − entry) × direction × 720 |
+| Exit | first quote observed after T0 + 72 h, adverse slippage again (long sells at − 0.05, short buys back at + 0.05) → `CLOSED`, realised round trip |
+| Expiry | no quote in (T0, T0 + 72 h) → `EXPIRED` (never traded) |
+
+Deviations from the mission text (decided before any signal existed):
+1. **"Holt den aktuellen TTF-Preis (T0)" as the fill:** recorded (`t0_reference_price`), not filled. Yahoo `TTF=F` prints
+   1-13 times per day in the 5 min grid (2026-09-23 … 10-02); the latest quote at T0 can be hours - on a weekend days -
+   old, and a fill there books the price move between that print and the signal, i.e. exactly the move an event signal
+   predicts. Measured on real Yahoo data with a *synthetic* AIS SELL at 2026-09-29 10:00 UTC: latest quote at T0 = the
+   09-28 daily close 73.437, first print after T0 = 70.055 (11:40 UTC) - a stale fill would have credited the SELL with
+   +2 435 EUR it could not have earned.
+2. **"Fallback am Wochenende: Close-Preis vom Freitag":** implemented for the current price (price feed, dashboard
+   header, marks). A signal on a weekend is filled at Monday's first print, never at the Friday close (the weekend gap
+   was not tradable).
+3. **"Zieht 0.05 EUR Slippage ab":** read as *adverse* slippage (a BUY pays more), on entry and exit - round trip
+   0.10 EUR/MWh = 72 EUR per lot. Open positions are marked at the market (MTM, no exit cost); the exit slippage is booked
+   at the close.
+4. **Ticker "TTF=F oder TTE.AS":** `TTE.AS` does not exist on Yahoo (404, 2026-10-04); `TTE.PA` is the TotalEnergies
+   equity (EUR/share), not a TTF proxy → `TTF=F` only, no silent fallback; a record keeps the ticker it was filled with.
+5. **Size:** the signal's `volume_mwh` is the energy of the triggering event (an AIS discharge ≈ 1.2 TWh), not an order
+   size, and its confidence is uncalibrated → fixed one lot.
+6. **"Hänge den PaperTradingEngine in die Hauptschleife":** the paper loop follows `data/signals_log.json`, where both
+   signal loops (`bot-signal-engine`, `bot-signal-ais`) publish - every emitted signal is executed exactly once
+   (idempotent by `signal_id`), also those emitted while the paper process was down. The signal engine stays price-blind
+   (`tests/test_event_engine.py` forbids price imports there) and the REMIT fast path gains no network latency; the fill
+   does not depend on when the order is registered (it is anchored at T0).
+
+Operations:
+```bash
+docker compose --profile signals up -d bot-paper-trader   # follows data/signals_log.json every 300 s → data/paper_trades.json
+python3 -m src.execution.paper_trader --once              # one cycle, then the ledger as a table
+python3 -m src.execution.paper_trader --status            # ledger only (no network)
+python3 -m src.execution.paper_trader --price             # current TTF=F (weekend: Friday close)
+python3 -m src.execution.paper_trader --verify-spec       # exit 5 if the freeze is broken
+python3 -m pytest -q tests/test_paper_trader.py tests/test_paper_pnl.py
+```
+```python
+from src.execution.paper_trader import PaperTradingEngine
+engine = PaperTradingEngine()                 # Yahoo feed, in-memory (pass ledger=PaperLedger() to persist)
+record = engine.execute_signal(signal)        # PENDING until the first quote after T0, then OPEN with entry ± slippage
+```
+
+Tests: `tests/test_paper_trader.py` (70, offline: frozen hash, spec validation, slippage direction on entry and exit for
+BUY / SELL, rounding, invalid input, round trip = 2 × slippage × size, PnL sign, eligibility (gated / NEUTRAL / power /
+NBP rejected without a price request), idempotence, causal fill strictly after T0 incl. a feed that leaks future quotes,
+weekend signal filled Monday not at the Friday close, append-only marks under a Yahoo history rewrite, exit at the first
+quote after 72 h, expiry, feed failure → PENDING and retry, one request per ticker, ledger round trip / atomicity /
+quarantine + rebuild, follow loop incl. a future signal and an unreadable signal log, CLI; price feed: observation stamps
+of intraday and daily bars, invalid closes, malformed bars, MultiIndex, merge, causal boundaries, weekend = Friday close,
+intraday → daily fallback, no data / stale feed fail closed, Amsterdam weekend boundaries; AST guards, signal engine
+price-blind, compose service) and `tests/test_paper_pnl.py` (14: visibility, table columns and values, signed / coloured
+PnL, only PnL cells coloured, metrics, sparkline path / colours / labels / pending frame, missing / corrupt ledger, the
+component never fetches prices, app wiring, the tab in Streamlit's AppTest with a populated, missing, stale and corrupt
+ledger). Mutation-checked: 16 targeted mutations (SELL entry sign, exit slippage not adverse, fill at the price known at
+T0, `first_after` inclusive, no causal cut, gated executed, daily close stamped at day start, weekend flag off, PnL colours
+swapped, exit at the last quote before the window, fill after the window, marks recomputed, non-positive close kept, sync
+not idempotent, PnL without direction, dashboard look-ahead) - all 16 fail the suite. Full suite 1530 passed (Python
+3.12, pandas 3.0.6, Streamlit 1.65, plotly 7.1; the two `plant_unit_master` extract tests and
+`tests/test_plant_ownership_registry.py` need `data/reference/`, not present in that environment); `mypy --strict
+--follow-imports=silent` clean on the three new modules and both test files; `app.py` keeps its four pre-existing
+findings (untyped yfinance, `Styler.map` typing), no new one. Headless Streamlit render of the tab with a sample ledger:
+no exception, no clipped label.
+
+Open items:
+1. **Register trial N = 8 before the first signal is filled** (§4t open item 1): the evaluation protocol is now concrete
+   (this paper spec + metric, e.g. mean realised PnL per lot net of both slippages, DSR on the trial count). Once
+   `bot-paper-trader` runs next to a non-empty signal log, prices sit next to the log; no threshold of
+   `event-engine-v2.3-2026-10-04` or of this paper spec may be tuned on what the tab shows (new version + new trial).
+   ~~Accept or fix the v2.1 baseline-overlap limitation (§4u open item 7) before that.~~ - fixed 2026-10-04 by the
+   anchored baseline `event-engine-v2.3-2026-10-04` (§4u "v2.3"), before any signal was priced.
+2. IBKR (expected Monday): ICE Endex TTF quotes and paper fills instead of Yahoo - a new paper-spec version; run both in
+   parallel for a while and report simulated vs. broker fill (the slippage assumption is then measurable).
+3. Power base-load instruments (all REMIT power BUYs) and NBP have no proxy and are rejected - most REMIT signals stay
+   unpriced. A power proxy (EEX base futures via IBKR) is a new spec version.
+4. A NEUTRAL REMIT withdrawal does not close an open paper position (fixed 72 h protocol). Gas-supply REMIT is not polled
+   (§4t open item 3), so a TTF REMIT BUY cannot occur live yet.
+5. No position cap: concurrent AIS signals at several terminals stack lots (each signal = one independent trade).
+
+### 4w. Module 5.5 - quantamental stat-arb: equity router, CVXPY optimizer, IBKR skeleton & StatArb tab (branch `feature/signal-execution-engine`)
+**Status (2026-10-04): research / paper only - no return contact, no order transmitted. Router, optimizer and execution
+specifications were frozen before any equity price or return was read for this book.** The mission pivots from
+directional TTF bets to a beta-neutral stat-arb book on EU energy equities: a module-5 gas signal is translated into an
+alpha vector over a static universe through a three-statement model, then into dollar- and market-beta-neutral target
+weights by CVXPY, then into never-transmitted IBKR order stubs. Every number of the alpha layer is an *uncalibrated
+analyst prior*; the covariance is a placeholder. `data/dsr_trial_log.json` is not touched.
+
+Pieces:
+* `src/execution/equity_router.py` - `FundamentalEquityRouter.generate_alpha_vector(signal)` → ticker → alpha (decimal
+  return over the 72 h signal horizon); `explain()` returns the per-statement components and the reason a vector is zero;
+  `round_trip_cost_bps(date)` (reference 35 bps + purchase tax), `market_betas()`, `allowed_sides()`, `undercosted()`;
+  `hypothetical_signal()` builds a labelled what-if signal that is never logged. Price-blind (AST test).
+* `src/execution/optimizer.py` - `PortfolioOptimizer.calculate_optimal_weights(alpha_vector, cov_matrix)` → ticker →
+  weight; `optimize()` returns `OptimizationResult` (status, solver, Σwα, costs, wᵀΣw, gross, Fᵀw).
+  `placeholder_covariance(n)`, `identity_covariance(n)`.
+* `src/execution/ibkr_client.py` - `IBKRExecutionEngine.build_plan(weights, nav_eur, prices, fx_to_eur,
+  current_positions)` → `ExecutionPlan` of `OrderStub`s; `submit(plan)` logs (dry run only); `to_ib_objects(stub)` builds
+  `ib_insync` `Stock` + `LimitOrder` / `MarketOrder` with `transmit=False` for review. Connection settings from
+  `IBKR_HOST` / `IBKR_PORT` / `IBKR_CLIENT_ID` / `IBKR_ACCOUNT` (nothing connects in v1).
+* `src/dashboard/components/statarb_portfolio.py` - tab **🧮 Quantamental StatArb** (after Paper Trading & PnL): KPI row
+  (Net Exposure Σw with Σwβ beside it, Gross Exposure Σ|w|, Expected Signal Alpha Σwα in bps with the alpha net of the
+  book's round-trip costs), alpha-layer table (ticker, IS_Revenue_Beta, IS_COGS_Beta, BS_Exposure, CF_Collateral,
+  hedge, prior β, alpha score, weight, status), Plotly horizontal weight bars (long green ▲, short red ▼, signed labels).
+  Signal source: latest gas-hub signal of `data/signals_log.json` (≤ now) or a marked what-if scenario; toggles "Kosten
+  im Objective" (default on) and "Markt-β-neutral" (default on). The optimizer is imported lazily, so a missing cvxpy
+  does not take the other terminal tabs down.
+
+Alpha model `equity-router-v2-2026-10-04` (`EquityRouterSpec`, SHA-256 `726719783d3b…` pinned in
+`FROZEN_ROUTER_SPEC_SHA256` and `tests/test_equity_router.py`; the universe, every prior and the hurdle are part of the
+hash; v1 = `978a9820d54d…`, same priors without the hurdle):
+
+| Rule | Value |
+|---|---|
+| Signal | BUY / SELL on `TTF_PROMPT` or `NBP_PROMPT`, not risk-gated, stamped in [now − 72 h, now]; NEUTRAL, gated, power base-load, stale or future-stamped → zero vector with the reason |
+| Gas shock | g_p = ±confidence × 5 % (prompt), g_s = 0.35 × g_p (12-month strip) |
+| Income statement | (1 − hedge_ratio) × (is_revenue_beta − is_cogs_beta) × g_s - betas in equity-return units |
+| Balance sheet | bs_inventory_exposure × min(g_p, 0): IAS 2 lower of cost and NRV → write-down on a fall, no write-up |
+| Cash flow | − cf_collateral_exposure × max(g_p, 0): margin calls of short-forward hedge books on a rise |
+| Universe | RWE, E.ON, Uniper (not investable), Engie, Enel, Fortum, Ørsted, Equinor, Shell (Euronext Amsterdam), TotalEnergies, Eni, Repsol, BP, OMV |
+| Costs | 35 bps + purchase tax via `cost_model.DEFAULT_TAX_MODEL` (FR FTT 0.4 %, IT FTT 0.2 %, UK SDRT 0.5 %); registered overrides ES FTT 0.2 % (Repsol) and SDRT 0.5 % (Shell AEB, conservative) |
+| Spread hurdle (v2) | `MIN_SPREAD_BPS` = 100 bps: S = max α (long-able) − min α (short-able, other name) < 1 % → signal `risk_gated`, zero vector, flat book, reason "Signal blocked: Expected max spread (… bps) is below the hurdle rate of 100 bps."; non-investable names (Uniper) form no leg; undefined S → blocked |
+
+Optimizer `statarb-optimizer-v1-2026-10-04` (`OptimizerSpec`, SHA-256 `621f8d0ff5a6…` pinned in
+`FROZEN_OPTIMIZER_SPEC_SHA256` and `tests/test_portfolio_optimizer.py`):
+
+| Rule | Value |
+|---|---|
+| Objective | max αᵀw − λ·wᵀΣw − κᵀ\|w − w₀\|, λ = 5; κ = round-trip cost per unit of traded weight (the increment is entered and exited within the horizon); `include_costs=False` = the mission's "expected return − risk penalty" |
+| Constraints | Σwᵢ = 0; optional Fᵀw = 0 per factor (dashboard: prior market betas → beta-neutral); Σ\|wᵢ\| ≤ 1.0; −0.20 ≤ wᵢ ≤ 0.20; a forbidden side (not shortable / not investable) → bound 0 |
+| Covariance | placeholder σ²·h·I with σ = 2 %/day, h = 3 trading days (scaled identity, no correlation) |
+| Solver | CLARABEL, fallback OSQP; status must be `optimal` and the raw solution feasible within 1e-6 |
+| Exactness | weights < 1e-7 → 0; active weights projected onto the null space of the equality rows (w ← w − A⁺Aw) → \|Σw\|, \|Σwβ\| ≤ 1e-12 (measured ≈ 3e-17); linearly dependent factors are dropped with a warning |
+| Fail-closed | solver error / non-optimal status / failed post-check → all weights 0, status `solver_failed`, error log; malformed input (NaN alpha, non-symmetric or non-PSD covariance, unknown ticker, negative cost) raises `OptimizerInputError` |
+
+Execution skeleton `ibkr-skeleton-v1-2026-10-04` (`ExecutionSpec`, SHA-256 `fcb7b20fd841…` pinned in
+`FROZEN_EXECUTION_SPEC_SHA256` and `tests/test_ibkr_client.py`): target shares = trunc(w·NAV / (price·FX)) toward zero,
+order = target − current position, marketable limit ±10 bps DAY (market on request), orders < 500 EUR skipped except a
+full close, residual net notional of the integer book reported. Whole plan refused (no partial book) on: kill switch,
+unknown contract, non-finite weight, |Σw| > 1e-6, gross > 1, a target or held leg without a positive price or FX rate, a
+non-integer position. `transmit=False` on every stub, `LIVE_ORDER_ROUTING_ENABLED = False`, `submit(dry_run=False)`
+raises, and an AST test forbids `connect` / `placeOrder` / `IB(` in the module. London prices from Yahoo are in pence
+(`to_major_unit`).
+
+Deviations from the mission text (decided before any data contact):
+1. **"Dummy-Diagonalmatrix (Identitätsmatrix)":** the placeholder is the identity *scaled by the horizon variance*
+   (σ²·h·I). The plain identity assumes 100 % volatility per horizon; with alphas in decimal returns the risk term would
+   dominate ≈ 800-fold and every book would be ≈ 0 (`test_matches_closed_form_with_diagonal_covariance` checks both
+   against the closed form w* = (α − ᾱ)/(2λs)). `identity_covariance(n)` remains available.
+2. **"Beta-neutral … Summe aller Gewichte = 0":** Σw = 0 is dollar neutrality; with heterogeneous betas such a book keeps
+   a market exposure (`test_dollar_neutral_alone_is_not_beta_neutral`). The optimizer takes factor loadings, the
+   dashboard enforces Σwβ = 0 as well (prior betas until estimated ones exist). "Exactly" = to floating-point rounding:
+   an interior-point solver alone leaves ≈ 1e-9, the null-space projection closes it.
+3. **Three statements:** the mission lists two income-statement betas and one balance-sheet exposure. The cash-flow
+   statement (collateral calls - the 2022 liquidity crises of Uniper and Fortum) and a hedge ratio were added: utilities
+   sell one to two years forward (paper §5), so without the unhedged share a prompt move would be credited to their
+   equity several times over.
+4. **Cost term:** the objective is extended by the round-trip costs (README "Execution reality"); the dashboard toggle
+   switches back to the plain objective and still reports what that book would cost.
+5. **Uniper** is in the universe but not investable: free float ≈ 1 % (federal stake ≈ 99 %), privatisation with a
+   bidder process under way (Sept 2026) - the price carries a take-over premium, borrow is effectively unavailable;
+   its weight is pinned to 0.
+6. **ib_insync** is archived (2024); `ib_async` is its maintained drop-in fork. The skeleton imports `ib_insync` lazily
+   (as specified) and falls back to `ib_async`; planning needs neither.
+
+Measured at the freeze (synthetic what-if signals, no prices - not a test of the hypothesis): the cross-sectional spread
+a gas signal implies under the v1 priors is of the order of two round trips. SELL 0.8: Equinor −54.4 bps vs Ørsted
+−1.4 bps (spread 53 bps) against ≥ 70 bps for the two legs → the cost-aware book is flat; up to confidence 0.8 it is flat
+in both directions; at confidence 1.0 BUY (Equinor long, RWE / Ørsted short) it trades 5 % gross for +0.15 bps net. The
+gross-of-cost book at SELL 0.8 earns +17.5 bps before and −29.1 bps after its own costs (46.7 bps). Pinned in
+`test_frozen_priors_barely_clear_round_trip_costs`; changing a prior to make the book trade is a new router version.
+
+**v2 - cost-aware routing (2026-10-04).** Two legs cost ≈ 70 bps per round trip against a gross alpha of ≈ 53 bps, so
+`FundamentalEquityRouter.explain()` / `generate_alpha_vector()` now compare the expected gross spread of the best
+tradeable pair with the hurdle `min_spread_bps` (frozen 100 bps; constructor override for what-if only) and block the
+signal below it. Measured on the unchanged v1 priors: the largest reachable spread at confidence 1.0 is 66.25 bps (SELL,
+Ørsted long / Equinor short) and 78.4 bps (BUY, Equinor long / RWE short) - **no gas signal of any confidence clears
+100 bps; the v2 book is permanently flat** (`test_frozen_hurdle_blocks_every_v1_signal`). The naive max − min over the
+whole universe would reach 103 bps on a BUY at 1.0 only through Uniper, which cannot be shorted - hence the restriction
+to tradeable legs. At 50 bps SELL needs confidence ≥ 0.755, BUY ≥ 0.638. A test-only spec with a 10 % shock proves the
+gate end to end: 80 bps → zero vector → `no_trade` with and without the cost term; 120 bps → passes unchanged, optimal
+book (cost-aware: 0.40 gross, +9.5 bps net). Tab 7 adds the slider `MIN_SPREAD_BPS` (50-200 bps, what-if), the KPI
+"Expected Gross Spread (bps)" with its distance to the hurdle, a red "Hurdle Rate verfehlt" warning, a column "α vor
+Hurdle (bps)" and a simulation row (logged gas signals over the hurdle, break-even confidence per direction). Lowering
+the hurdle in the live path to make the book trade is a new router version and a new pre-registered trial.
+
+Verification (2026-10-04): 90 new tests - `tests/test_portfolio_optimizer.py` (32: random-problem neutrality proof on
+60 books, beta neutrality, closed forms for diagonal and dense Σ, binding leverage / bounds, costs, sides, fail-closed
+paths), `test_equity_router.py` (22), `test_ibkr_client.py` (25), `test_statarb_portfolio.py` (11, AppTest renders) -
+plus the event-engine, signal-feed, paper-trader / PnL and terminal-component suites: 399 passed on Python 3.12, cvxpy
+1.9.3 (CLARABEL), ib_insync 0.9.86 (the one failure needs `docker-compose.yml`, absent from that test copy); `mypy
+--strict --follow-imports=silent` clean on the four new modules and four test files; `app.py` keeps its pre-existing
+findings, no new one. Headless Streamlit render of the tab (scenario, costs on / off): no exception, all 14 rows visible.
+
+Open items:
+1. Replace the placeholder covariance by an estimated one (shrinkage, e.g. Ledoit-Wolf, in-sample window only) and the
+   prior market betas by estimated betas - a new optimizer version; FX legs (NOK, DKK, GBP) carry an FX exposure neither
+   constraint neutralises.
+2. The three-statement betas are priors: an event study of equity returns around module-5 signals is a new
+   pre-registered trial (N ≥ 9) - never a recalibration of v1 on what the tab shows.
+3. IBKR account: confirm contract ids, LSE `priceMagnifier`, tick sizes (the limit is rounded to 4 decimals),
+   short availability and borrow fees (not in the cost term); SDRT treatment of Shell's Amsterdam line.
+4. A position / turnover ledger for the book (w₀ is an input today; the dashboard always starts flat).
+
+**v3 - dynamic pair costs + macro upscaling (2026-10-04, `equity-router-v3-2026-10-04`, SHA-256 `7809c8d0debd…`;
+priors unchanged since v1, `FROZEN_PRIORS_SHA256` = `f49a037d69c3…` re-derived from the v1 payload).** The static 100 bps
+hurdle of v2 is gone. `FundamentalEquityRouter.calculate_pair_costs(long_ticker, short_ticker)` prices one long/short
+round trip as 10 bps slippage per leg + the purchase tax of both listings (each leg is bought once per round trip),
+date-exact from `cost_model.DEFAULT_TAX_MODEL` plus the ES / Shell overrides; the best tradeable pair (max α_long −
+α_short − cost) must keep a net edge ≥ 15 bps (`min_margin_bps`), else zero vector, `risk_gated`, flat book. The
+optimizer's per-name κ is the same model (10 bps + tax), so pair cost = κ_long + κ_short. A `FLEET_PIVOT_EU` macro
+signal (§4x) stamped within 72 h multiplies a *SELL* gas signal's alphas by 2.5 before the hurdle.
+
+| Pair (2026-10-05) | Slippage | Taxes | Pair cost | Required gross spread |
+|---|---|---|---|---|
+| Ørsted long / Equinor short | 20 bps | 0 + 0 | 20 bps | 35 bps |
+| Enel long / Engie short | 20 bps | IT 20 + FR 40 | 80 bps | 95 bps |
+| TotalEnergies long / BP short | 20 bps | FR 40 + UK 50 | 110 bps | 125 bps |
+
+Deviations from the mission text (decided before any return contact):
+1. **Tax rates "FR FTT 0.30 %, IT FTT 0.10 %":** outdated - France raised its FTT to 0.40 % from 2025-04-01, Italy
+   doubled its on-exchange rate to 0.20 % from 2026-01-01 (Legge di Bilancio 2026). The router reads the date-exact cost
+   model (rule change #14, legally cited): a 2024 trade prices TTE at 0.30 %, a 2025 trade ENEL at 0.10 % (tested).
+2. **Macro × 2.5 only for a consistent direction:** FLEET_PIVOT_EU means more cargoes for Europe → bearish TTF. Scaling a
+   BUY with it would amplify a signal the macro contradicts; the reason states "widerspricht BUY, kein Upscaling".
+3. **10 bps per leg vs. measured spreads:** the project measured 30-40 bps round-trip spreads per stock (Corwin-Schultz
+   / EDGE). At 35 bps per leg no plain signal clears the hurdle even at confidence 1.0; only a FLEET_PIVOT_EU-upscaled
+   SELL 0.8 does (tested: `test_measured_spreads_keep_every_plain_book_flat`). The tab's slider shows the sensitivity.
+
+Measured at the freeze (what-if signals, no prices): break-even confidence SELL 0.53 (with FLEET_PIVOT_EU 0.21), BUY
+0.45. Cost-aware book SELL 0.8: gross 0.40, +10.2 bps alpha, 4.0 bps costs, **+6.2 bps net** of NAV over 72 h; SELL 0.8
+with FLEET_PIVOT_EU: gross 0.79, +32.0 bps net. These are arithmetic consequences of uncalibrated priors - any test of
+the book against returns is a new pre-registered trial (N ≥ 9).
+
+### 4x. Module 6 - fleet trajectory engine: mid-ocean LNG diversions → FLEET_PIVOT_EU (branch `feature/signal-execution-engine`)
+**Status (2026-10-04): alert / paper only, not wired into a live loop, no price contact.** `src/signals/trajectory_engine.py`
+(`trajectory-engine-v1-2026-10-04`, SHA-256 `99e1fccd8d72…` pinned in `FROZEN_TRAJECTORY_SPEC_SHA256` and
+`tests/test_trajectory_engine.py`). Not to be confused with the module-6 macro pivot engine on branch
+`feature/macro-pivot-engine` (commit `adf4d9e`, route-share pivots → 2-leg spreads), which is not merged here.
+
+| Rule | Value |
+|---|---|
+| HEADING diversion | COG (heading if no COG, SOG ≥ 5 kn) turns > 90° against a steady 12 h baseline (≥ 3 reports, resultant ≥ 0.8) and stays > 90° off for 12 h (no gap > 6 h); onset mid-ocean; new course within ±30° of the bearing to the Western Approaches (49.5° N, 6° W) or Gibraltar, baseline course not |
+| DESTINATION diversion | crew destination changes from a non-empty non-European entry (incl. `FOR ORDERS`) to a European one (terminal names / UN-LOCODEs, `UKC`, `EUROPE`); last fix ≤ 6 h before the change mid-ocean |
+| Mid-ocean | ≥ 200 nm from the 12 registered NW-European berths and ~38 reference ports (US Gulf, Africa, Mediterranean, Arctic, Iberia, Baltic) |
+| Eligibility | latest static ≤ decision: AIS type 80-89 and LOA ≥ 250 m (unknown → excluded); optional fleet MMSI allow-list |
+| Fleet signal | ≥ 3 distinct vessels (> 2) whose confirming report was received in the last 48 h → `MacroSignal(signal_type="FLEET_PIVOT_EU", implied_action="SELL", target TTF_PROMPT)`; cooldown 48 h; log `data/macro_fleet_signals.json` |
+| Causality | only records received ≤ decision; a diversion counts from the receipt of its confirming report |
+
+**Coverage caveat (decisive):** the frozen AIS recorder (`ais-ingest-v1`) keeps positions within 5 km of a NW-European
+berth plus a 72 h follow-up of tankers that left one - inbound tankers in the open Atlantic are not in the log, so the
+scanner is silent on it by construction (`--scan` reports "keine Mid-Ocean-Positionen"). It needs satellite AIS or a
+global aisstream subscription with a fleet MMSI filter (≤ 200 MMSIs). The tanker family 80-89 also contains crude
+carriers - a curated LNG fleet list is the stronger filter.
+
+Verification (2026-10-04): `tests/test_trajectory_engine.py` (26: each rule with a firing and a non-firing case,
+causality, eligibility, fleet size / window / cooldown, log round trip); router v3 (`test_equity_router.py` 31),
+optimizer (32 incl. pair-hurdle → flat book), IBKR (25), StatArb tab (15 AppTest renders) - 440 passed with the event
+engine, signal feed, paper trader / PnL and terminal suites on Python 3.12 (the one failure needs `docker-compose.yml`,
+absent from that test copy); `mypy --strict --follow-imports=silent` clean on all five modules and five test files.
 
 ## 5. Known Research Limitations
 - Bar alignment: venues stamping bars off the full hour (observed: hh:55) are mapped to `ceil(stamp, 1h)`.

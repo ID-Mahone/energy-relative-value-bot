@@ -64,6 +64,21 @@ Baseline rule (v1.1, ``entsog-lng-sendout-v1.1-2026-10-02`` - input of the relat
   τ + 6 h), so the horizon and the baseline of one scan come from the same answer (cache) and the same snapshot record;
   every row of that answer passes the contract checks below, the baseline rows included.
 
+Anchored baseline (caller option; input of event engine v2.3, DOCUMENTATION.md §4u)
+------------------------------------------------------------------------------------
+* ``get_terminal_baseline_24h(terminal, anchor=A)`` moves the reference instant of the window from the decision time
+  τ to an earlier instant A (the engine passes the berth arrival of the discharging carrier): window
+  [⌊A⌋ − 24 h, ⌊A⌋) - the same 24 complete hourly periods, value choice, coverage rule and mean, so nothing nominated
+  for an hour at or after ⌊A⌋ can enter the baseline;
+* values are those known at τ (a value published after τ + ``max_clock_skew_s`` is refused as before) - a
+  renomination of a pre-anchor hour is past information at τ, not look-ahead;
+* the request then starts at the gas day containing ⌊A⌋ − 24 h and still ends with the horizon (τ + 6 h), so the
+  forward horizon of the same scan is served from the same answer (cache) and snapshot record;
+* A > τ or a naive A is refused before any request (:class:`EntsogAnchorError`, fail-closed);
+* the anchor is an argument of the call, not a field of this specification: window length and aggregation are
+  unchanged, so ``FROZEN_SPEC_SHA256`` is unchanged. *Which* instant anchors the window is frozen in the event-engine
+  specification (``EventEngineSpec.ais_baseline_anchor``).
+
 v1.1 = v1 + the two baseline fields: :func:`v1_projection_sha256` re-derives the v1 hash ``bc6cccfc…3ee7517`` from the
 v1.1 payload - the point registry and the forward send-out rule are unchanged.
 
@@ -81,6 +96,7 @@ Usage::
     from src.data.entsog_client import EntsogClient
     EntsogClient().get_latest_terminal_sendout("NL_GATE")        # → MWh/h (max of the next 6 hours)
     EntsogClient().get_terminal_baseline_24h("NL_GATE")          # → MWh/h (mean of the last 24 hourly periods)
+    EntsogClient().get_terminal_baseline_24h("NL_GATE", anchor=arrival)   # → MWh/h (mean of the 24 h before arrival)
 """
 
 from __future__ import annotations
@@ -147,6 +163,10 @@ class EntsogDataError(EntsogError):
 
 class EntsogCoverageError(EntsogDataError):
     """A registered leg has no (re)nomination for at least one period of the horizon - send-out unknown."""
+
+
+class EntsogAnchorError(EntsogError):
+    """The anchor of a baseline window is naive or lies after the decision time - baseline refused (causality)."""
 
 
 class EntsogUnmappedTerminalError(EntsogError):
@@ -357,14 +377,39 @@ def horizon_periods(now: pd.Timestamp, spec: EntsogSpec = SPEC) -> list[pd.Times
 
 
 def baseline_periods(now: pd.Timestamp, spec: EntsogSpec = SPEC) -> list[pd.Timestamp]:
-    """UTC starts of the ``baseline_hours`` complete hourly periods before the running hour: [⌊now⌋ − 24 h, ⌊now⌋)."""
+    """UTC starts of the ``baseline_hours`` complete hourly periods before the running hour of the reference instant
+    ``now``: [⌊now⌋ − 24 h, ⌊now⌋). ``now`` is the decision time (trailing baseline) or the anchor (anchored baseline)."""
     end = now.floor("h")
     return [end - pd.Timedelta(hours=spec.baseline_hours - k) for k in range(spec.baseline_hours)]
 
 
-def request_window(now: pd.Timestamp, spec: EntsogSpec = SPEC) -> tuple[pd.Timestamp, pd.Timestamp]:
-    """First and last gas day of one terminal request: baseline start ⌊now⌋ − 24 h through horizon end now + 6 h."""
-    first = gas_day(now.floor("h") - pd.Timedelta(hours=spec.baseline_hours), spec)
+def baseline_reference(now: pd.Timestamp, anchor: pd.Timestamp | None = None) -> pd.Timestamp:
+    """Reference instant of the baseline window: the decision time ``now`` (trailing) or the ``anchor`` (UTC).
+
+    Raises:
+        EntsogAnchorError: naive anchor, or anchor after ``now`` (a baseline may only end at a past instant).
+    """
+    if anchor is None:
+        return now
+    if anchor.tzinfo is None:
+        raise EntsogAnchorError(f"Basis-Anker {anchor!r} ohne Zeitzone - UTC-Zeitstempel erwartet.")
+    reference = anchor.tz_convert("UTC")
+    if reference > now:
+        raise EntsogAnchorError(f"Basis-Anker {_iso(reference)} liegt nach der Entscheidungszeit {_iso(now)} - "
+                                "Basis verweigert (Kausalität).")
+    return reference
+
+
+def request_window(now: pd.Timestamp, spec: EntsogSpec = SPEC, *,
+                   anchor: pd.Timestamp | None = None) -> tuple[pd.Timestamp, pd.Timestamp]:
+    """First and last gas day of one terminal request: baseline start ⌊R⌋ − 24 h (R = ``anchor`` or ``now``) through
+    horizon end now + 6 h - the anchored baseline and the horizon come from the same answer.
+
+    Raises:
+        EntsogAnchorError: see :func:`baseline_reference`.
+    """
+    reference = baseline_reference(now, anchor)
+    first = gas_day(reference.floor("h") - pd.Timedelta(hours=spec.baseline_hours), spec)
     last = gas_day(now + pd.Timedelta(hours=spec.horizon_hours), spec)
     return first, last
 
@@ -428,8 +473,9 @@ class SendoutProfile:
 
 @dataclass(frozen=True, slots=True)
 class BaselineProfile:
-    """Nominated send-out of a terminal over the ``baseline_hours`` before the running hour, as known at
-    ``decision_utc`` (window [⌊τ⌋ − 24 h, ⌊τ⌋))."""
+    """Nominated send-out of a terminal over the ``baseline_hours`` before the running hour of the reference instant,
+    as known at ``decision_utc``: window [⌊τ⌋ − 24 h, ⌊τ⌋) (trailing, ``anchor_utc`` None) or [⌊A⌋ − 24 h, ⌊A⌋)
+    (anchored at ``anchor_utc`` = A)."""
 
     terminal_id: str
     decision_utc: pd.Timestamp
@@ -438,6 +484,7 @@ class BaselineProfile:
     hours: tuple[HourlySendout, ...]
     fetched_at_utc: pd.Timestamp
     spec_version: str
+    anchor_utc: pd.Timestamp | None = None
 
     @property
     def mean_mwh_h(self) -> float:
@@ -461,7 +508,8 @@ class BaselineProfile:
 
     def describe(self) -> str:
         """One line for logs and signal reasoning."""
-        return (f"ENTSOG {self.terminal_id} {len(self.hours)}-h-Basis: Ø {self.mean_mwh_h:,.0f} MWh/h (min "
+        anchored = "" if self.anchor_utc is None else f" vor Anker {_iso(self.anchor_utc)}"
+        return (f"ENTSOG {self.terminal_id} {len(self.hours)}-h-Basis{anchored}: Ø {self.mean_mwh_h:,.0f} MWh/h (min "
                 f"{self.min_mwh_h:,.0f}, max {self.max_mwh_h:,.0f}) über [{_iso(self.window_start_utc)}, "
                 f"{_iso(self.window_end_utc)}), {'/'.join(self.indicators)}, zuletzt publiziert "
                 f"{_iso(self.last_published_utc)}")
@@ -624,25 +672,30 @@ def build_profile(terminal_id: str, rows: Iterable[Mapping[str, Any]], *, now: p
 
 
 def build_baseline(terminal_id: str, rows: Iterable[Mapping[str, Any]], *, now: pd.Timestamp,
-                   fetched_at: pd.Timestamp | None = None, spec: EntsogSpec = SPEC) -> BaselineProfile:
+                   fetched_at: pd.Timestamp | None = None, spec: EntsogSpec = SPEC,
+                   anchor: pd.Timestamp | None = None) -> BaselineProfile:
     """Raw ``operationalData`` rows of a terminal → nominated send-out over the ``baseline_hours`` complete periods
-    before the running hour (pure, offline; same value choice and contract as :func:`build_profile`).
+    before the running hour of ``now`` - or of ``anchor`` (anchored baseline, values as known at ``now``) - (pure,
+    offline; same value choice and contract as :func:`build_profile`).
 
     Raises:
+        EntsogAnchorError: naive anchor or anchor after ``now``.
         EntsogUnmappedTerminalError: terminal without mapping.
         EntsogCoverageError: a leg lacks a value for a period of the baseline window (baseline unknown).
         EntsogDataError: any other contract violation.
     """
+    reference = baseline_reference(now, anchor)
     points, best = _latest_rows(terminal_id, rows, now, spec)
-    periods = baseline_periods(now, spec)
+    periods = baseline_periods(reference, spec)
     end = periods[-1] + pd.Timedelta(hours=1)
     hours, missing = _terminal_hours(points, best, periods, spec)
     if missing:
+        anchored = "" if anchor is None else f" vor Anker {_iso(reference)}"
         raise EntsogCoverageError(f"{terminal_id}: keine (Re-)Nominierung für {len(missing)} Leg-Stunde(n) der "
-                                  f"{spec.baseline_hours}-h-Basis [{_iso(periods[0])}, {_iso(end)}): "
+                                  f"{spec.baseline_hours}-h-Basis{anchored} [{_iso(periods[0])}, {_iso(end)}): "
                                   f"{_shown(missing)} - Basis unbekannt (fail-closed).")
     return BaselineProfile(terminal_id, now, periods[0], end, tuple(hours), now if fetched_at is None else fetched_at,
-                           spec.version)
+                           spec.version, None if anchor is None else reference)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -745,8 +798,9 @@ class EntsogClient:
         except OSError as exc:
             logger.error("❌ ENTSOG-Snapshot %s nicht schreibbar: %s - Vintage dieser Abfrage geht verloren.", path, exc)
 
-    def _rows(self, points: TerminalPoints, now: pd.Timestamp) -> tuple[list[dict[str, Any]], pd.Timestamp]:
-        first, last = request_window(now, self.spec)                       # baseline start … horizon end
+    def _rows(self, points: TerminalPoints, now: pd.Timestamp, *,
+              anchor: pd.Timestamp | None = None) -> tuple[list[dict[str, Any]], pd.Timestamp]:
+        first, last = request_window(now, self.spec, anchor=anchor)        # baseline start … horizon end
         cache_key = ",".join(leg.point_direction for leg in points.legs)      # DE_WHV1 / DE_WHV2 share one point
         entry = self._cache.get(cache_key)
         if entry is not None and self.cache_ttl_s > 0 and entry.first_gas_day <= first and entry.last_gas_day >= last \
@@ -785,34 +839,38 @@ class EntsogClient:
         """
         return self.get_sendout_profile(terminal_code).max_mwh_h
 
-    def get_baseline_profile(self, terminal_code: str) -> BaselineProfile:
+    def get_baseline_profile(self, terminal_code: str, *, anchor: pd.Timestamp | None = None) -> BaselineProfile:
         """Hourly nominated send-out of a terminal over the ``baseline_hours`` before the running hour (as of the client
-        clock), from the same cached answer as :meth:`get_sendout_profile`.
+        clock) - or, with ``anchor``, before the running hour of the anchor ([⌊A⌋ − 24 h, ⌊A⌋), values as known at the
+        clock) - from the same cached answer as :meth:`get_sendout_profile`.
 
         Raises:
             EntsogUnmappedTerminalError: no frozen mapping for the terminal.
+            EntsogAnchorError: naive anchor or anchor after the clock (checked before any request).
             EntsogCoverageError: a leg lacks a value for a period of the baseline window (baseline unknown).
             EntsogFetchError: transport failure.
             EntsogDataError: contract violation.
         """
         points = self.spec.points_for(terminal_code)
         now = _utc(self._clock(), "clock")
-        rows, fetched_at = self._rows(points, now)
-        baseline = build_baseline(terminal_code, rows, now=now, fetched_at=fetched_at, spec=self.spec)
+        baseline_reference(now, anchor)                                     # refuse a bad anchor before any request
+        rows, fetched_at = self._rows(points, now, anchor=anchor)
+        baseline = build_baseline(terminal_code, rows, now=now, fetched_at=fetched_at, spec=self.spec, anchor=anchor)
         self.last_baseline = baseline
         logger.debug("%s", baseline.describe())
         return baseline
 
-    def get_terminal_baseline_24h(self, terminal_code: str) -> float:
-        """Average hourly nominated send-out of the terminal over the last 24 hours in MWh/h: the **mean** of the 24
-        complete hourly periods [⌊τ⌋ − 24 h, ⌊τ⌋) (Σ legs, latest renomination per hour) - the reference level of the
-        relative trigger (Nom_Increase = Nom_Next_6h − Baseline_24h, event engine v2.1).
+    def get_terminal_baseline_24h(self, terminal_code: str, *, anchor: pd.Timestamp | None = None) -> float:
+        """Average hourly nominated send-out of the terminal over 24 hours in MWh/h: the **mean** of the 24 complete
+        hourly periods [⌊τ⌋ − 24 h, ⌊τ⌋) - or, anchored, [⌊A⌋ − 24 h, ⌊A⌋) with A = ``anchor`` (Σ legs, latest
+        renomination per hour) - the reference level of the relative trigger (Nom_Increase = Nom_Next_6h −
+        Baseline_24h; event engine v2.1 trailing, v2.3 anchored at the berth arrival).
 
         Raises:
             EntsogError: see :meth:`get_baseline_profile` - never a mean over an incomplete window, never 0.0 for an
-                unknown baseline.
+                unknown baseline, never a window ending after the decision time.
         """
-        return self.get_baseline_profile(terminal_code).mean_mwh_h
+        return self.get_baseline_profile(terminal_code, anchor=anchor).mean_mwh_h
 
 
 # ---------------------------------------------------------------------------------------------------------------------

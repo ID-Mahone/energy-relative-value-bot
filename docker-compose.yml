@@ -97,6 +97,19 @@ services:
     # every 5 min; raw ENTSOG answers → data/fundamental/entsog/snapshots/, no orders
     command: python3 -m src.signals.event_engine --follow-ais --ais-interval 300
 
+  bot-paper-trader:
+    build: .
+    container_name: energy_bot_paper_trader
+    profiles: ["signals"]
+    restart: unless-stopped
+    volumes:
+      - .:/app
+    environment:
+      - PYTHONUNBUFFERED=1
+    # paper simulation only (§4v): follows data/signals_log.json (written by bot-signal-engine / bot-signal-ais),
+    # fills on Yahoo TTF=F (first quote after T0 ± 0.05 EUR/MWh) → data/paper_trades.json, no orders
+    command: python3 -m src.execution.paper_trader --follow --interval 300
+
   bot-research:
     build: .
     container_name: energy_bot_research

@@ -2,9 +2,12 @@
 
 Terminal tabs (``src/dashboard/components``, DOCUMENTATION.md §4s): maritime GIS (AIS × LNG terminal geofences),
 LNG draught analytics + injection calculator, zero-latency REMIT incident ticker (Nord Pool / EEX vs. ENTSO-E TP),
-AGSI+ storage monitor, and (§4t) the live signal feed of the module-5 event engine (alert / paper mode). All numbers
-shown are read from persisted state or live feeds - no synthetic placeholders. If a feed is unavailable the dashboard
-says so explicitly.
+AGSI+ storage monitor, (§4t) the live signal feed of the module-5 event engine (alert / paper mode), (§4v) the
+paper-trading tab (simulated fills and PnL of those signals, read from the paper ledger) and (§4w) the quantamental
+stat-arb tab (module 5.5: three-statement alpha priors × CVXPY weights - a hypothesis book on uncalibrated priors and a
+placeholder covariance, labelled as such; its what-if scenario is marked and never logged). All other numbers shown
+are read from persisted state or live feeds - no synthetic placeholders. If a feed is unavailable the dashboard says
+so explicitly.
 """
 
 from __future__ import annotations
@@ -59,8 +62,10 @@ TERMINAL_IMPORT_ERROR: ImportError | None = None
 try:
     from src.dashboard.components.draft_analytics import render_draft_analytics
     from src.dashboard.components.maritime_gis import render_maritime_gis
+    from src.dashboard.components.paper_pnl import render_paper_pnl
     from src.dashboard.components.remit_ticker import render_remit_ticker
     from src.dashboard.components.signal_feed import render_signal_feed
+    from src.dashboard.components.statarb_portfolio import render_statarb_portfolio
     from src.dashboard.components.storage_monitor import render_storage_monitor
 except ImportError as exc:
     logger.error("❌ Terminal-Komponenten nicht importierbar: %s", exc, exc_info=True)
@@ -206,11 +211,14 @@ else:
 
 st.title("⚡ Energy Relative-Value Command Center")
 st.caption("Alert/Paper-Modus · keine validierte Alpha (README) · Terminal-Tabs zeigen Messungen und Hypothesen; "
-           "der Signal-Feed (Modul 5) zeigt ungetestete Event-Signale - Alerts, keine Orders.")
-tab_live, tab_gis, tab_draft, tab_remit, tab_storage, tab_signals, tab_research, tab_css = st.tabs([
+           "der Signal-Feed (Modul 5) zeigt ungetestete Event-Signale - Alerts, keine Orders; Paper Trading "
+           "simuliert deren Ausführung (keine Broker-Orders); Quantamental StatArb (Modul 5.5) zeigt ein Hypothesen-Buch "
+           "auf unkalibrierten Priors.")
+(tab_live, tab_gis, tab_draft, tab_remit, tab_storage, tab_signals, tab_paper, tab_statarb, tab_research,
+ tab_css) = st.tabs([
     "🔴 Live Production Mode", "🗺️ Maritime GIS", "📉 LNG Draft Analytics", "⚡ REMIT Incident Ticker",
-    "🛢️ Storage & Regime", "⚡ Live Signal Feed", "🔬 Research & DSR Trial Registry",
-    "⛽ Clean Spark Spread & Gas Analytics",
+    "🛢️ Storage & Regime", "⚡ Live Signal Feed", "🧾 Paper Trading & PnL", "🧮 Quantamental StatArb",
+    "🔬 Research & DSR Trial Registry", "⛽ Clean Spark Spread & Gas Analytics",
 ])
 
 
@@ -309,6 +317,14 @@ with tab_storage:
 with tab_signals:
     if not _terminal_unavailable():
         render_signal_feed()
+
+with tab_paper:
+    if not _terminal_unavailable():
+        render_paper_pnl()
+
+with tab_statarb:
+    if not _terminal_unavailable():
+        render_statarb_portfolio()
 
 # --- TAB: research ------------------------------------------------------------
 with tab_research:

@@ -94,3 +94,11 @@ data/.signals_log.json.*.tmp
 # ENTSOG send-out nominations (src.data.entsog_client): raw answers used by the AIS discrepancy scan. NOT reproducible:
 # the API serves only the current (re)nomination - the snapshots are the vintage of what was known at decision time.
 data/fundamental/entsog/
+
+# Paper-trading engine (src.execution.paper_trader, §4v): simulated fills / marks of the module-5 signals + its lock,
+# quarantined corrupt copies, atomic-write temp files. Derived state: rebuildable from data/signals_log.json and the Yahoo
+# history (5 min bars ≤ 60 days) - back it up together with the signal log once the forward test is registered.
+data/paper_trades.json
+data/paper_trades.json.lock
+data/paper_trades.json.corrupt-*
+data/.paper_trades.json.*.tmp
